@@ -12,6 +12,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.focusdu.app.FocusDuApp
+import com.focusdu.app.MainActivity
 import com.focusdu.app.R
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -85,11 +86,32 @@ class PomodoroService : Service() {
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
+            .setContentIntent(contentIntent(s))   // 点击通知回到对应页面（X30 补：此前通知点击无任何反应）
+            .setAutoCancel(s.phase == Phase.FINISHED)
             .setOnlyAlertOnce(true)
             .setOngoing(s.phase == Phase.FOCUS || s.phase == Phase.BREAK)
             .addAction(0, pauseResume.first, pauseResume.second)
             .addAction(0, "放弃本轮", actionIntent(ACTION_GIVE_UP))
             .build()
+    }
+
+    /**
+     * 点击通知的落点按相位分流：专注/暂停 → P06 番茄钟，休息 → P09 休息页，
+     * 结束 → P12 本轮报告。单实例 MainActivity 经 extra 在 onNewIntent 里完成跳转。
+     */
+    private fun contentIntent(s: PomodoroState): PendingIntent =
+        PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_NAV_TARGET, navTargetFor(s))
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun navTargetFor(s: PomodoroState): String = when (s.phase) {
+        Phase.FOCUS, Phase.FOCUS_PAUSED -> MainActivity.NAV_TARGET_FOCUS
+        Phase.BREAK -> MainActivity.NAV_TARGET_BREAK
+        else -> MainActivity.NAV_TARGET_REPORT
     }
 
     private fun action(action: String, label: String) = label to actionIntent(action)
