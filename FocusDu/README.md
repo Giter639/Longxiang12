@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe 真引擎已默认绑定（精度指标待真机验证）｜CI 全绿（106 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose 真引擎已默认绑定（精度指标待真机验证）｜CI 全绿（153 个验收单测）
 
 ## 一句话架构
 
@@ -14,7 +14,7 @@
 埋点 `Tracker.log()` → Room → 指标引擎重算 → 报告。**没有第二条数据通路。**
 
 ```
-CameraXStreamer(R3 已实装) → MediaPipeVisionEngine(R4 已默认绑定) → StateStreamDebouncer(防抖+断流兜底)
+CameraXStreamer(R3 已实装) → MediaPipeVisionEngine(FaceLandmarker + PoseLandmarker，R4 已默认绑定) → StateStreamDebouncer(防抖+断流兜底)
         → P07 实时小窗 / StateSpanLogger(持续段埋点) / RiskEventWire(演示接线→R4事件源替换)
         → ReminderEngine(分级提醒: 短时只记录/边缘触发/冷却≥3min/25min≤3次) → P08 / P06 横幅
 PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 自动跳 P09 → 休息校验 RestValidator
@@ -54,7 +54,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 **R3（采集/设备）——代码已完成，待真机验收**：CameraX、校准、权限、P10 前台检测与软拦截均已接入；剩余重点是 OPPO 真机下的延迟、紧急放行、性能和兼容验证。
 
-**R4（算法）——已接入，待真机标定**：`MediaPipeVisionEngine` 已成为默认绑定，模型资产与判定层均已接入 `main`。后续重点是在 arm64 OPPO 真机验证距离、姿态、光照、眨眼、困倦等精度指标，并完成肩线 Pose 增强。
+**R4（算法）——已接入，待真机标定**：`MediaPipeVisionEngine` 已默认绑定 FaceLandmarker + PoseLandmarker，肩线与躯干前倾由身体关键点输出；身体姿态优先于离屏/离开。后续重点是在 arm64 OPPO 真机验证距离、姿态、光照、眨眼、困倦等精度指标。
 
 **R2（需求/质量）**：不动代码。文案只改 `strings.xml`；口径定稿走 `docs/指标口径表.md`（4 个待确认点签字后改 `MetricDefs.kt` 常量并升版本号）。
 
@@ -71,7 +71,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 ## CI
 
-每次 push / PR 自动：构建 APK + 跑全部 **106 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集及 R4 算法判定层等）。
+每次 push / PR 自动：构建 APK + 跑全部 **153 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集及 R4 算法判定层等）。
 `main` 分支保护：**CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（含 ADMIN）。
 
 ## 已知边界

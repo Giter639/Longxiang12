@@ -17,7 +17,7 @@ class ReportAdvisorTest {
     ) = RoundMetrics(
         focusMs = focusMs, effectiveStudyMs = focusMs, highRiskMs = 0, riskRate = riskRate,
         nearMs = nearMs, headDownMs = headDownMs, drowsyMs = drowsyMs,
-        lightAnomalyMs = lightAnomalyMs, sedentaryMs = 0,
+        lightAnomalyMs = lightAnomalyMs, sedentaryMs = 0, offScreenMs = 0, awayMs = 0,
         reminderCount = reminderCount, improvementCount = 0, improvementRate = improvementRate,
         breakMs = breakMs, effectiveRestCount = effectiveRestCount, effectiveRestMs = 0,
         sampleCount = 100, expectedSamples = 100, completeness = completeness,
@@ -82,6 +82,15 @@ class ReportAdvisorTest {
             )
         )
         assertTrue(tips.size <= 3)
+    }
+
+    @Test
+    fun `low completeness returns only data insufficient guidance`() {
+        val tips = ReportAdvisor.advise(metrics(riskRate = 0.99, completeness = 0.0))
+
+        assertEquals(1, tips.size)
+        assertTrue(tips.single().contains("数据不足"))
+        assertTrue(tips.single().contains("完整度"))
     }
 
     @Test

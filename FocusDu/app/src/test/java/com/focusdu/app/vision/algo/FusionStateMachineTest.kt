@@ -67,6 +67,24 @@ class FusionStateMachineTest {
     }
 
     @Test
+    fun `body posture wins over away and off screen`() {
+        val m = FusionStateMachine()
+        var s = FusionState.NORMAL
+        repeat(4) { i ->
+            s = m.update(
+                i * 500L,
+                input(
+                    posture = PostureDetector.EVENT_LEANING_FORWARD,
+                    atDesk = false,
+                    offScreen = 1f,
+                    face = false,
+                ),
+            )
+        }
+        assertEquals(FusionState.HEAD_DOWN, s)
+    }
+
+    @Test
     fun `离屏——在工位但视线离开屏幕`() {
         val m = FusionStateMachine()
         var s = FusionState.NORMAL

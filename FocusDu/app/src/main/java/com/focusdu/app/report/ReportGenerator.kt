@@ -7,6 +7,8 @@ import com.focusdu.app.data.RollingCleaner
 import com.focusdu.app.data.db.AppDatabase
 import com.focusdu.app.data.db.ReportEntity
 import com.focusdu.app.track.Tracker
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 /**
@@ -20,7 +22,15 @@ class ReportGenerator(
     private val clock: MonotonicClock,
     private val cleaner: RollingCleaner,
 ) {
-    suspend fun generate(sessionId: Long): ReportEntity? {
+    private val generationMutex = Mutex()
+
+    suspend fun generate(sessionId: Long): ReportEntity? =
+        generationMutex.withLock { generateLocked(sessionId) }
+
+    private suspend fun generateLocked(sessionId: Long): ReportEntity? {
+        db.reportDao().bySession(sessionId)?.let { return it }
+        val session = db.sessionDao().byId(sessionId) ?: return null
+        if (session.outcome == null) return null
         val t0 = clock.nowMs()
         val events = db.trackEventDao().bySession(sessionId)
         if (events.isEmpty()) return null
@@ -63,8 +73,24 @@ class ReportGenerator(
             TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
         }
         val sampleCount = db.visionSampleDao().countForSession(sessionId)
-        val m = MetricsCalculator.calculate(events, sampleCount)
+        val calculated = MetricsCalculator.calculate(events, sampleCount)
+        val stored = db.reportDao().bySession(sessionId)
+        val m = if (stored == null) calculated else calculated.withStoredReliability(stored)
         val sections = mutableListOf<ReportSection>()
+
+        if (!m.canSupportConclusions) {
+            return listOf(
+                ReportSection("本轮摘要", listOf(
+                    "专注时长 ${fmtMin(m.focusMs)}",
+                    "指标状态：视觉数据不足，本轮不判断有效学习、风险率与改善率",
+                )),
+                ReportSection("数据可信度", buildList {
+                    add("有效样本 ${m.sampleCount}/${m.expectedSamples}，完整度 ${(m.completeness * 100).roundToInt()}%")
+                    m.missingDataFlags.forEach { add("缺失：$it") }
+                }),
+                ReportSection("下一步建议", ReportAdvisor.advise(m)),
+            )
+        }
 
         sections += ReportSection("本轮摘要", listOf(
             "专注时长 ${fmtMin(m.focusMs)}",
@@ -79,6 +105,8 @@ class ReportGenerator(
             "困倦 ${fmtMin(m.drowsyMs)}",
             "光照异常 ${fmtMin(m.lightAnomalyMs)}",
             "久坐 ${fmtMin(m.sedentaryMs)}",
+            "离屏 ${fmtMin(m.offScreenMs)}",
+            "离开 ${fmtMin(m.awayMs)}",
         ))
 
         sections += ReportSection("干预效果", if (m.reminderCount == 0) listOf(
@@ -97,7 +125,9 @@ class ReportGenerator(
 
         val current = db.reportDao().recent(10).firstOrNull { it.sessionId == sessionId }
         if (current != null) {
-            val history = db.reportDao().recent(10).filter { it.sessionId != sessionId }
+            val history = db.reportDao().recent(10).filter {
+                it.sessionId != sessionId && it.completeness >= MetricDefs.MIN_RELIABLE_COMPLETENESS
+            }
             val cmp = HistoryComparator.compare(current, history)
             sections += ReportSection("历史对比", if (cmp.ready) cmp.rows.map { r ->
                 val ref = r.medianLast7
@@ -114,6 +144,28 @@ class ReportGenerator(
         return sections
     }
 
+    /**
+     * Raw samples are deleted after the first report is stored. Reconstruct the display-level
+     * reliability from the persisted report instead of treating the cleaned table as a new 0% run.
+     */
+    private fun RoundMetrics.withStoredReliability(stored: ReportEntity): RoundMetrics {
+        val recoveredSamples = if (stored.completeness <= 0.0) {
+            0
+        } else {
+            (stored.completeness * expectedSamples).roundToInt().coerceAtLeast(1)
+        }
+        val missing = if (recoveredSamples > 0) {
+            missingDataFlags.filterNot { it == "视觉样本缺失" }
+        } else {
+            missingDataFlags
+        }
+        return copy(
+            sampleCount = recoveredSamples,
+            completeness = stored.completeness,
+            missingDataFlags = missing,
+        )
+    }
+
     private fun fmtVal(v: Double): String =
         if (v == v.toLong().toDouble()) "${v.toLong()}" else "%.1f".format(v)
 
@@ -122,15 +174,20 @@ class ReportGenerator(
 
     private fun buildSummary(m: RoundMetrics): String = buildString {
         appendLine("口径版本：${MetricDefs.VERSION}")
-        appendLine("专注时长：${fmtMin(m.focusMs)}｜有效学习：${fmtMin(m.effectiveStudyMs)}")
-        appendLine("高风险占比：${(m.riskRate * 100).roundToInt()}%（很近 ${fmtMin(m.nearMs)} · 低头 ${fmtMin(m.headDownMs)} · 困倦 ${fmtMin(m.drowsyMs)} · 光照异常 ${fmtMin(m.lightAnomalyMs)} · 久坐 ${fmtMin(m.sedentaryMs)}）")
-        if (m.improvementRate < 0) {
-            appendLine("提醒：本轮无提醒触发")
-        } else {
-            appendLine("提醒：共 ${m.reminderCount} 次，60s 内恢复 ${m.improvementCount} 次（改善率 ${(m.improvementRate * 100).roundToInt()}%）")
-        }
-        appendLine("休息：共 ${fmtMin(m.breakMs)}，有效休息 ${m.effectiveRestCount} 次（累计 ${fmtMin(m.effectiveRestMs)}）")
+        appendLine("专注时长：${fmtMin(m.focusMs)}")
         appendLine("数据可信度：样本 ${m.sampleCount}/${m.expectedSamples}，完整度 ${(m.completeness * 100).roundToInt()}%")
+        if (!m.canSupportConclusions) {
+            appendLine("指标状态：视觉数据不足，本轮不判断有效学习、风险率与改善率")
+        } else {
+            appendLine("有效学习：${fmtMin(m.effectiveStudyMs)}")
+            appendLine("高风险占比：${(m.riskRate * 100).roundToInt()}%（很近 ${fmtMin(m.nearMs)} · 低头 ${fmtMin(m.headDownMs)} · 困倦 ${fmtMin(m.drowsyMs)} · 光照异常 ${fmtMin(m.lightAnomalyMs)} · 久坐 ${fmtMin(m.sedentaryMs)} · 离屏 ${fmtMin(m.offScreenMs)} · 离开 ${fmtMin(m.awayMs)}）")
+            if (m.improvementRate < 0) {
+                appendLine("提醒：本轮无提醒触发")
+            } else {
+                appendLine("提醒：共 ${m.reminderCount} 次，60s 内恢复 ${m.improvementCount} 次（改善率 ${(m.improvementRate * 100).roundToInt()}%）")
+            }
+            appendLine("休息：共 ${fmtMin(m.breakMs)}，有效休息 ${m.effectiveRestCount} 次（累计 ${fmtMin(m.effectiveRestMs)}）")
+        }
         val tips = ReportAdvisor.advise(m)
         appendLine("下一步建议：${tips.joinToString("；") { it }}")
         if (m.missingDataFlags.isNotEmpty()) {

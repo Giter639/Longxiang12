@@ -16,6 +16,8 @@ data class RoundMetrics(
     val drowsyMs: Long,
     val lightAnomalyMs: Long,
     val sedentaryMs: Long,
+    val offScreenMs: Long,
+    val awayMs: Long,
     // 干预效果
     val reminderCount: Int,
     val improvementCount: Int,
@@ -29,7 +31,10 @@ data class RoundMetrics(
     val expectedSamples: Int,
     val completeness: Double,
     val missingDataFlags: List<String>,
-)
+) {
+    val canSupportConclusions: Boolean
+        get() = sampleCount > 0 && completeness >= MetricDefs.MIN_RELIABLE_COMPLETENESS
+}
 
 /**
  * T6-02 指标计算引擎：纯函数，只吃埋点事件流。
@@ -46,6 +51,8 @@ object MetricsCalculator {
         var drowsyMs = 0L
         var lightAnomalyMs = 0L
         var sedentaryMs = 0L
+        var offScreenMs = 0L
+        var awayMs = 0L
         var highRiskMs = 0L
         var breakMs = 0L
         var effectiveRestCount = 0
@@ -69,6 +76,8 @@ object MetricsCalculator {
                                 "HEAD_DOWN" -> headDownMs += e.metricMs
                                 "DROWSY" -> drowsyMs += e.metricMs
                                 "LIGHT_ANOMALY" -> lightAnomalyMs += e.metricMs
+                                "OFF_SCREEN" -> offScreenMs += e.metricMs
+                                "AWAY" -> awayMs += e.metricMs
                                 MetricDefs.SEDENTARY_STATE -> sedentaryMs += e.metricMs
                             }
                         }
@@ -107,6 +116,8 @@ object MetricsCalculator {
             drowsyMs = drowsyMs,
             lightAnomalyMs = lightAnomalyMs,
             sedentaryMs = sedentaryMs,
+            offScreenMs = offScreenMs,
+            awayMs = awayMs,
             reminderCount = reminderCount,
             improvementCount = improvementCount,
             improvementRate = improvementRate,

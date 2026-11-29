@@ -12,6 +12,11 @@ object ReportAdvisor {
         if (m.focusMs == 0L) {
             return listOf("本轮没有专注数据——先在 P06 完成一轮番茄再来看建议")
         }
+        if (!m.canSupportConclusions) {
+            return listOf(
+                "本轮视觉数据完整度仅 ${(m.completeness * 100).toInt()}%，数据不足，暂不判断姿态、有效学习和改善率——请检查机位、权限与光线后重新测试",
+            )
+        }
         val tips = mutableListOf<String>()
 
         if (m.riskRate >= 0.5) {
@@ -26,12 +31,14 @@ object ReportAdvisor {
             "低头" to m.headDownMs,
             "困倦" to m.drowsyMs,
             "光照异常" to m.lightAnomalyMs,
+            "离开/离屏" to (m.offScreenMs + m.awayMs),
         ).filter { it.second > 0 }.maxByOrNull { it.second }
         when (buckets?.first) {
             "近距离用眼" -> tips += "近距离用眼占比最高——注意屏幕摆远一点/字调大，身体后靠"
             "低头" -> tips += "低头时间最长——建议垫高屏幕或调整椅子高度"
             "困倦" -> tips += "困倦特征明显——本轮结束后建议起身活动、补水"
             "光照异常" -> tips += "光照异常——调整台灯位置或角度，避免逆光和眩光"
+            "离开/离屏" -> tips += "离开或离屏时间最长——先检查机位，让脸和肩部稳定留在画面内"
         }
 
         if (m.reminderCount > 0 && m.improvementRate >= 0 && m.improvementRate < 0.5) {
