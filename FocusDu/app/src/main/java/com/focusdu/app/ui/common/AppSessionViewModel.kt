@@ -17,6 +17,7 @@ import com.focusdu.app.guard.GuardPermissionSnapshot
 import com.focusdu.app.guard.LaunchableApp
 import com.focusdu.app.imu.ImuEngineMode
 import com.focusdu.app.imu.ble.BleImuEngine
+import com.focusdu.app.pomodoro.Phase
 import com.focusdu.app.pomodoro.PomodoroMode
 import com.focusdu.app.pomodoro.PomodoroService
 import com.focusdu.app.reminder.RiskType
@@ -63,6 +64,13 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     // ---- 番茄（T3-01/T3-02） ----
     fun startPomodoro(mode: PomodoroMode) = viewModelScope.launch {
         container.reminderEngine.resetForNewRound()
+        // 进程被杀后 T3-02 会恢复未结束的轮次：用户此时点开始 = 重新开始，
+        // 先结束旧轮再启动，否则引擎 start 抛「当前轮次未结束」闪退（模拟器复现实锤）
+        if (container.pomodoroEngine.state.value.phase !in
+            listOf(Phase.IDLE, Phase.FINISHED)
+        ) {
+            container.pomodoroEngine.giveUp()
+        }
         val todayStart = calendarDayStart()
         val round = container.pomodoroStore.recentSessions(50).count { it.startedAtWall >= todayStart } + 1
         container.pomodoroEngine.start(mode, round)

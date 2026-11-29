@@ -14,6 +14,10 @@ import androidx.core.app.NotificationManagerCompat
 import com.focusdu.app.FocusDuApp
 import com.focusdu.app.MainActivity
 import com.focusdu.app.R
+import com.focusdu.app.reminder.ReminderAction
+import com.focusdu.app.reminder.ReminderDecision
+import com.focusdu.app.reminder.ReminderMessageResolver
+import com.focusdu.app.reminder.RiskLevel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -58,6 +62,59 @@ class PomodoroService : Service() {
                 }
             }
         }
+        observeReminders()
+    }
+
+    /**
+     * X34：分级提醒发声。只对引擎真正放行的 REMIND 决策发通知（走高优先级提醒渠道，
+     * 有声+震动+横幅）——静默/延后/冷却压制等决策天然无声；写题不看屏幕也能听到。
+     * decisions 是累积列表流：用 seenReminderIds 只对新增条目发一次。
+     */
+    private val seenReminderIds = mutableSetOf<String>()
+
+    private fun observeReminders() {
+        container.appScope.launch {
+            container.reminderEngine.decisions.collect { list ->
+                if (list.isEmpty()) {
+                    seenReminderIds.clear()   // 新一轮已清空
+                    return@collect
+                }
+                list.filter { it.action == ReminderAction.REMIND && it.reminderId != null }
+                    .filter { seenReminderIds.add(it.reminderId!!) }
+                    .forEach { postReminderNotification(it) }
+            }
+        }
+    }
+
+    private fun postReminderNotification(d: ReminderDecision) {
+        val persona = container.reminderPreferences.persona.value
+        val message = getString(ReminderMessageResolver.resourceId(d.event, persona))
+        val levelText = getString(
+            when (d.event.level) {
+                RiskLevel.LIGHT -> R.string.reminder_level_light
+                RiskLevel.MODERATE -> R.string.reminder_level_moderate
+                RiskLevel.SEVERE -> R.string.reminder_level_severe
+            }
+        )
+        val contentIntent = android.app.PendingIntent.getActivity(
+            this, REQUEST_CODE_REMINDER,
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_NAV_TARGET, MainActivity.NAV_TARGET_REMINDERS)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(this, FocusDuApp.CHANNEL_REMINDER)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(getString(R.string.reminder_notif_title_fmt, levelText))
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(this)
+                .notify(NOTIF_ID_REMINDER_BASE + (d.reminderId!!.hashCode() and 0xFFFF), notification)
+        }   // 未授予通知权限时静默丢弃（引导页已引导授权）
     }
 
     private fun startForegroundSafely() {
@@ -134,5 +191,7 @@ class PomodoroService : Service() {
         const val ACTION_RESUME = "com.focusdu.app.action.RESUME"
         const val ACTION_GIVE_UP = "com.focusdu.app.action.GIVE_UP"
         const val NOTIF_ID = 1001
+        const val REQUEST_CODE_REMINDER = 2001
+        const val NOTIF_ID_REMINDER_BASE = 2000
     }
 }
