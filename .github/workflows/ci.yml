@@ -1,12 +1,16 @@
 name: CI
 
 # 触发：所有 PR + main 分支的 push（合并后兜底验证）+ 手动运行
-# 每次运行通过单测后自动产出 debug APK 产物（Actions 页面 → 本次运行 → Artifacts 下载），无需手动打包
+# 每次运行通过单测后自动产出 debug/release APK 产物（Actions 页面 → 本次运行 → Artifacts 下载），无需手动打包；
+# main 的 push 还会额外更新「latest-build」滚动预发布包（固定地址，永远最新签名包），小修小补无需发正式 release
 on:
   workflow_dispatch:
   pull_request:
   push:
     branches: [main]
+
+permissions:
+  contents: write   # latest-build 滚动包需要写 Releases
 
 jobs:
   build-test:
@@ -61,6 +65,22 @@ jobs:
             FocusDu/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      # latest-build 滚动包（仅 main push）：固定地址 https://github.com/Giter639/Longxiang12/releases/tag/latest-build
+      # 每次合并后删旧建新，永远指向最新 commit 的 release 签名包——日常小修不用发正式 D 版 release
+      - name: Update rolling latest-build release (main only)
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION=$(grep -o 'versionName = "[^"]*"' FocusDu/app/build.gradle.kts | cut -d'"' -f2)
+          cp FocusDu/app/build/outputs/apk/release/app-release.apk "FocusDu-${VERSION}-${SHORT_SHA}-release.apk"
+          gh release delete latest-build --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create latest-build "FocusDu-${VERSION}-${SHORT_SHA}-release.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "最新构建 main@${SHORT_SHA}（${VERSION}）" \
+            --notes "main 分支 ${SHORT_SHA} 的自动构建（release 签名，可覆盖安装）。每次合并自动覆盖更新，日常小修无需发正式 D 版 release；正式里程碑发版见 Releases 列表。"
 
       - name: Upload test reports (on failure)
         if: failure()
