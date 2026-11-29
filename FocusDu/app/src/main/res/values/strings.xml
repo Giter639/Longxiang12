@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">专注有度</string>
+    <string name="app_name">学境•SenseX</string>
 
     <!-- ============================================================
          页面标题（P01–P14，对应 docs/页面清单.md）
@@ -111,7 +111,7 @@
 
     <!-- T7-01 首次引导（三屏） -->
     <string name="onboarding_value_title">记录学习过程，也照顾学习状态</string>
-    <string name="onboarding_value_body">专注有度会把用眼距离、头部姿态、久坐和手机干扰放在同一条专注时间线里。出现持续风险时，它只给出低打扰提醒；每次专注结束后，在本机生成报告。</string>
+    <string name="onboarding_value_body">学境•SenseX会把用眼距离、头部姿态、久坐和手机干扰放在同一条专注时间线里。出现持续风险时，它只给出低打扰提醒；每次专注结束后，在本机生成报告。</string>
     <string name="onboarding_value_note">只做学习过程提醒，不做医学诊断，也不输出专注度或疲劳度分数。</string>
 
     <string name="onboarding_flow_title">一次专注，五步完成</string>
