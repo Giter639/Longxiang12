@@ -33,6 +33,7 @@ data class PomodoroCheckpointEntity(
     val breakTargetMs: Long,
     val roundIndex: Int,
     val earlyBreakTriggered: Boolean,
+    val bootCount: Int = 0,               // X36：保存时的系统开机次数——跨重启后单调时钟已重置，恢复前先比对
 )
 
 /** 埋点落盘（口径重算的数据底座，验收：与埋点重算误差 <1%） */

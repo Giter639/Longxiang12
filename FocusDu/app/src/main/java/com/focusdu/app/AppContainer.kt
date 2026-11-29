@@ -72,7 +72,12 @@ class AppContainer(context: Context) {
 
     val reminderEngine = ReminderEngine(clock, tracker)
     val reminderPreferences = ReminderPreferences(appContext)
-    val pomodoroEngine = PomodoroEngine(clock, appScope, tracker, pomodoroStore)
+    val pomodoroEngine = PomodoroEngine(clock, appScope, tracker, pomodoroStore,
+        bootCountProvider = {
+            android.provider.Settings.Global.getInt(
+                appContext.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0,
+            )
+        })
     val guardPermissions = GuardPermissions(appContext)
     val guardSettings = GuardSettings(appContext)
     val launchableApps = LaunchableAppRepository(appContext)

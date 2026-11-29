@@ -47,6 +47,7 @@ class PomodoroEngine(
     private val scope: CoroutineScope,
     private val tracker: Tracker,
     private val store: PomodoroStore,
+    private val bootCountProvider: () -> Int = { 0 },
 ) {
     private val _state = MutableStateFlow(PomodoroState())
     val state: StateFlow<PomodoroState> = _state
@@ -169,6 +170,13 @@ class PomodoroEngine(
     suspend fun recoverIfPossible(maxStaleMs: Long = 12 * 60 * 60_000L): Boolean = mutex.withLock {
         val c = store.loadCheckpoint() ?: return@withLock false
         val now = clock.nowMs()
+        // X36：跨设备重启后 elapsedRealtime 从 0 重新计——旧检查点的时间基准已失效，
+        // 比对系统开机次数（BOOT_COUNT），不一致即作废（不恢复，清检查点）。
+        // 同一次开机内的息屏恢复（T3-02 口径）不受影响。
+        if (c.bootCount != bootCountProvider()) {
+            store.clearCheckpoint()
+            return@withLock false
+        }
         if (now - c.savedAtElapsed > maxStaleMs) {
             store.clearCheckpoint()
             return@withLock false
@@ -269,6 +277,7 @@ class PomodoroEngine(
                 pauseStartElapsed = pauseStart, savedAtElapsed = clock.nowMs(),
                 focusTargetMs = focusTarget, breakTargetMs = breakTarget,
                 roundIndex = roundIndex, earlyBreakTriggered = early,
+                bootCount = bootCountProvider(),
             )
         )
     }
