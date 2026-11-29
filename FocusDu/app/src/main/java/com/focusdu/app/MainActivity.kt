@@ -1,5 +1,6 @@
 package com.focusdu.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
@@ -25,13 +26,14 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     private var lastPhase: Phase? = null
+    private lateinit var nav: androidx.navigation.NavController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         val navHost = supportFragmentManager.findFragmentById(R.id.nav_host) as NavHostFragment
-        val nav = navHost.navController
+        nav = navHost.navController
         findViewById<MaterialToolbar>(R.id.toolbar).setupWithNavController(nav)
 
         // targetSdk 35 在 Android 15+ 强制 edge-to-edge：内容会画进状态栏/导航栏底下。
@@ -59,6 +61,7 @@ class MainActivity : AppCompatActivity() {
         nav.addOnDestinationChangedListener { _, destination, _ ->
             backToHome.isEnabled = destination.id != R.id.p05HomePage
         }
+        findViewById<LinearLayout>(R.id.root_layout).post { handleNavExtra(intent) }   // 通知点击的冷启动跳转（等导航图就绪）
 
         // 番茄期间的相机绑定到本页面的生命周期（退到后台自动停流，回前台自动恢复）
         val container = (application as FocusDuApp).container
@@ -80,5 +83,29 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleNavExtra(intent)   // 通知点击的热启动跳转（singleTask 单实例）
+    }
+
+    /** 通知栏点击带出的目标页；只在实际相位对应的页面间跳转，空闲期忽略 */
+    private fun handleNavExtra(intent: Intent?) {
+        if (!::nav.isInitialized) return
+        val dest = when (intent?.getStringExtra(EXTRA_NAV_TARGET)) {
+            NAV_TARGET_FOCUS -> R.id.p06PomodoroPage
+            NAV_TARGET_BREAK -> R.id.p09RestPage
+            NAV_TARGET_REPORT -> R.id.p12RoundReportPage
+            else -> return
+        }
+        if (nav.currentDestination?.id != dest) nav.navigate(dest)
+    }
+
+    companion object {
+        const val EXTRA_NAV_TARGET = "com.focusdu.app.extra.NAV_TARGET"
+        const val NAV_TARGET_FOCUS = "focus"
+        const val NAV_TARGET_BREAK = "break"
+        const val NAV_TARGET_REPORT = "report"
     }
 }
