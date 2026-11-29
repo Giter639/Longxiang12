@@ -1,8 +1,11 @@
 package com.focusdu.app
 
 import android.os.Bundle
+import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.setupWithNavController
@@ -30,6 +33,19 @@ class MainActivity : AppCompatActivity() {
         val navHost = supportFragmentManager.findFragmentById(R.id.nav_host) as NavHostFragment
         val nav = navHost.navController
         findViewById<MaterialToolbar>(R.id.toolbar).setupWithNavController(nav)
+
+        // targetSdk 35 在 Android 15+ 强制 edge-to-edge：内容会画进状态栏/导航栏底下。
+        // 把系统栏高度作为根布局 padding，全页面（工具栏+内容）统一避让，否则顶部与消息栏重叠。
+        val root = findViewById<LinearLayout>(R.id.root_layout)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.statusBars()
+                    or WindowInsetsCompat.Type.displayCutout()
+                    or WindowInsetsCompat.Type.navigationBars()
+            )
+            v.setPadding(0, bars.top, 0, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
 
         // 非首页时接管返回键：弹回栈到首页；首页自身不拦截（可正常退出）
         val backToHome = object : OnBackPressedCallback(false) {

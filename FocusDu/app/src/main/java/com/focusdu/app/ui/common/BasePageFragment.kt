@@ -54,6 +54,18 @@ abstract class BasePageFragment : Fragment(R.layout.fragment_page) {
         findNavController().navigate(destinationId)
     }
 
+    /**
+     * 返回首页（X29 修复）：用 popBackStack 弹回栈里已有的 P05，而不是 navigate 压入一个新副本。
+     * 此前 navigate 会造成栈里出现多个 P05：系统返回键在 P05 上被回调禁用（设计如此），
+     * 按返回会一层层弹回旧页面，表现为「要按多次返回才能真正退出」。
+     */
+    protected fun returnToHome() {
+        val nav = findNavController()
+        if (!nav.popBackStack(R.id.p05HomePage, false)) {
+            nav.navigate(R.id.p05HomePage)
+        }
+    }
+
     // ---- 设计系统组件 ----
 
     /** 白底描边圆角卡片；title 非空时在卡内加粗体小标题。返回卡体容器供页面堆内容 */

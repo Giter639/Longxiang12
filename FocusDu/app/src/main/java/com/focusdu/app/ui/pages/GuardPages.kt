@@ -50,7 +50,7 @@ class P10GuardInterceptPage : BasePageFragment() {
         addButton(getString(R.string.p10_refresh_permissions)) {
             refreshPermissionStatus()
         }
-        addButton(getString(R.string.p10_back_home)) { navigateTo(R.id.p05HomePage) }
+        addButton(getString(R.string.p10_back_home)) { returnToHome() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             val apps = withContext(Dispatchers.IO) { vm.loadLaunchableApps() }
@@ -145,7 +145,7 @@ class P11PersonaThemePage : BasePageFragment() {
             }
             personaButtons[persona] = button
         }
-        addButton(getString(R.string.p10_back_home)) { navigateTo(R.id.p05HomePage) }
+        addButton(getString(R.string.p10_back_home)) { returnToHome() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.reminderPersona.collect { selected ->
