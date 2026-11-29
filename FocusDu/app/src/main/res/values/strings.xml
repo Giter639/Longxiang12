@@ -18,6 +18,7 @@
     <string name="p10_title">专注守护</string>
     <string name="p11_title">提醒人格与主题</string>
     <string name="p12_title">本轮报告</string>
+    <string name="p12_report_unreliable">本轮视觉数据不足，报告不判断有效学习、风险率和改善率。请检查机位、权限和光线后重新测试。</string>
     <string name="p13_title">历史趋势</string>
     <string name="p14_title">前后对比</string>
 

@@ -50,6 +50,28 @@ class MetricsCalculatorTest {
     }
 
     @Test
+    fun `risk breakdown includes off screen and away durations`() {
+        val events = listOf(
+            event(0, EventTypes.FOCUS_START),
+            event(10_000, EventTypes.STATE_SPAN, refId = "FOCUS", metricMs = 60_000, detail = "OFF_SCREEN"),
+            event(20_000, EventTypes.STATE_SPAN, refId = "FOCUS", metricMs = 30_000, detail = "AWAY"),
+            event(30_000, EventTypes.STATE_SPAN, refId = "FOCUS", metricMs = 20_000, detail = "DROWSY"),
+            event(120_000, EventTypes.FOCUS_END, metricMs = 120_000),
+        )
+
+        val m = MetricsCalculator.calculate(events, sampleCount = 120)
+
+        assertEquals(60_000L, m.offScreenMs)
+        assertEquals(30_000L, m.awayMs)
+        assertEquals(20_000L, m.drowsyMs)
+        assertEquals(110_000L, m.highRiskMs)
+        assertEquals(
+            m.highRiskMs,
+            m.nearMs + m.headDownMs + m.drowsyMs + m.lightAnomalyMs + m.sedentaryMs + m.offScreenMs + m.awayMs,
+        )
+    }
+
+    @Test
     fun `重算结果与首次完全一致`() {
         val m1 = MetricsCalculator.calculate(fixture(), 1_200)
         val m2 = MetricsCalculator.calculate(fixture().shuffled(), 1_200)   // 乱序重算（内部排序）

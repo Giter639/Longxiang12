@@ -62,12 +62,12 @@ wb.save("任务卡.xlsx")
 - 机型参数表在 `FocusDu/docs/R3机型适配与验证.md`。
 
 **R4（算法）**：
-- ✅ 已完成：`vision/MediaPipeVisionEngine`（FaceLandmarker LIVE_STREAM + NV21 解码 + 判定层调度）、
-  `vision/FaceFeatureMapper`（纯映射，单测锚定欧拉角往返/faceScale/blendshape/亮度）、模型资产 `assets/face_landmarker.task`、
+- ✅ 已完成：`vision/MediaPipeVisionEngine`（FaceLandmarker + PoseLandmarker LIVE_STREAM + NV21 解码 + 判定层调度）、
+  `vision/FaceFeatureMapper` / `vision/PosePostureMapper`（脸部与身体特征纯映射，单测锚定角度与关键点缺失）、模型资产 `assets/face_landmarker.task`、`assets/pose_landmarker_lite.task`、
   判定层 `vision/algo/`（基线/距离/姿态/久坐/光照/离屏/眨眼/困倦/分级/六态融合）；
 - **MediaPipeVisionEngine 已是默认绑定**；`AppContainer` 保留一行切换 Mock 的注释入口；
 - 真机联调时：验证 `setBaseline` 注入、真机标定 `FaceFeatureMapper` 的 PITCH/YAW/FORWARD 符号常量，并补齐精度报告；
-- ⚠️ 肩线检测降级：FaceLandmarker 无肩部关键点，`shoulderTiltDeg` 恒 0，T2-02 肩线子项待 MediaPipe Pose 增强；
+- ✅ 身体姿态增强：PoseLandmarker 输出肩线与躯干前倾；身体姿态优先于离屏/离开，避免脸部短暂丢失时吞掉姿态事件；
 - ✅ 已完成（X24/X26）：`imu/ImuStateClassifier`（IMU 规则状态机，五态判定）+ `imu/VisionImuArbiter`（视觉×IMU 主备切换仲裁）——
   双源经仲裁输出单一状态流喂 StateStreamDebouncer，埋点/提醒无双计；视觉断流/遮挡时 IMU 兜底（规则与参数见 docs/接口协议IMU-v0.md 第 6/8 节）；
 - 算法事件源（PostureDetector.activeEvent / SittingMonitor.sedentaryEvent）就绪后，用事件流替换 `reminder/RiskEventWire.kt`（当前是骨架演示接线）。
@@ -79,7 +79,7 @@ wb.save("任务卡.xlsx")
 
 ### 测试要求（CI 是硬闸门）
 
-- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **106 个测试全绿**才算完成；
+- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **153 个测试全绿**才算完成；
 - 测试是验收锚点：`PomodoroEngineTest`（息屏恢复<2s）、`ReminderEngineTest`（冷却/上限）、`MetricsCalculatorTest`（口径重算）、`RestValidatorTest`、`ReportAdvisorTest`、`CalibrationSessionTest` 等——改引擎行为必须同步更新/新增测试；
 - CI（`.github/workflows/ci.yml`）在每个 PR 上跑同一套；分支保护要求 **CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（对 ADMIN 同样生效）。
 

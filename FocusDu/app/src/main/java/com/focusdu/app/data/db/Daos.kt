@@ -66,6 +66,9 @@ interface ReportDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(r: ReportEntity)
 
+    @Query("SELECT * FROM reports WHERE sessionId = :sessionId LIMIT 1")
+    suspend fun bySession(sessionId: Long): ReportEntity?
+
     @Query("SELECT * FROM reports ORDER BY generatedAtWall DESC LIMIT :n")
     suspend fun recent(n: Int): List<ReportEntity>
 }

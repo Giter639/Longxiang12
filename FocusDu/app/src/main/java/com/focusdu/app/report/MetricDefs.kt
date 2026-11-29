@@ -28,6 +28,9 @@ object MetricDefs {
      */
     const val SAMPLE_PER_SEC = 1
 
+    /** 低于该完整度时，只展示“数据不足”，不输出学习效果、风险率或改善率结论。 */
+    const val MIN_RELIABLE_COMPLETENESS = 0.5
+
     /**
      * 口径草案：
      * - 专注时长 = Σ FOCUS_END.metricMs（不含暂停）

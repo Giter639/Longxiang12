@@ -24,18 +24,25 @@ class P12RoundReportPage : BasePageFragment() {
         addButton("生成本轮报告") {
             viewLifecycleOwner.lifecycleScope.launch {
                 val report = vm.generateReport()
-                binding.pageStatus.text = report?.summaryText
+                binding.pageStatus.text = report?.let(::displaySummary)
                     ?: "暂无可生成报告的会话 —— 先在 P06 开始并完成（或放弃）一轮番茄"
                 report?.let { renderSections(vm.reportSections(it.sessionId)) }
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
             vm.latestReport()?.let { r ->
-                binding.pageStatus.text = r.summaryText
+                binding.pageStatus.text = displaySummary(r)
                 renderSections(vm.reportSections(r.sessionId))
             }
         }
     }
+
+    private fun displaySummary(report: com.focusdu.app.data.db.ReportEntity): String =
+        if (report.completeness < com.focusdu.app.report.MetricDefs.MIN_RELIABLE_COMPLETENESS) {
+            getString(R.string.p12_report_unreliable)
+        } else {
+            report.summaryText
+        }
 
     /** 动态渲染区块卡片（重复渲染前先清掉旧的，保留按钮）；UI 改版：白卡+粗体标题+灰字条目 */
     private fun renderSections(sections: List<com.focusdu.app.report.ReportGenerator.ReportSection>) {
@@ -90,7 +97,9 @@ class P13HistoryTrendPage : BasePageFragment() {
 
         fun refresh() {
             viewLifecycleOwner.lifecycleScope.launch {
-                val reports = vm.recentReports(7).sortedBy { it.generatedAtWall }
+                val reports = vm.recentReports(7)
+                    .filter { it.completeness >= com.focusdu.app.report.MetricDefs.MIN_RELIABLE_COMPLETENESS }
+                    .sortedBy { it.generatedAtWall }
                 if (reports.size < 2) {
                     chart.setData(emptyList())
                     binding.pageStatus.text = "完成至少 2 轮番茄后显示趋势（当前 ${reports.size} 轮）"
@@ -131,7 +140,14 @@ class P14ComparisonPage : BasePageFragment() {
                     binding.pageStatus.text = "暂无本轮报告 —— 先完成一轮番茄并在 P12 生成报告"
                     return@launch
                 }
-                val history = vm.recentReports(10).filter { it.sessionId != current.sessionId }
+                if (current.completeness < com.focusdu.app.report.MetricDefs.MIN_RELIABLE_COMPLETENESS) {
+                    binding.pageStatus.text = getString(R.string.p12_report_unreliable)
+                    return@launch
+                }
+                val history = vm.recentReports(10).filter {
+                    it.sessionId != current.sessionId &&
+                        it.completeness >= com.focusdu.app.report.MetricDefs.MIN_RELIABLE_COMPLETENESS
+                }
                 val result = HistoryComparator.compare(current, history)
                 binding.pageStatus.text = if (!result.ready) {
                     "数据不足：${result.reason}"
