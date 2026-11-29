@@ -40,6 +40,8 @@ class SessionCameraGate(
     private var calibrationActive = false
     private var owner: LifecycleOwner? = null
     private var boundOwner: LifecycleOwner? = null
+    private var sessionPreview: PreviewView? = null
+    private var appliedPreview: PreviewView? = null
 
     /** 最近一次番茄取流启动失败的原因，启动成功后清空。P07 据此说明「为什么没有检测数据」 */
     var lastError: Throwable? = null
@@ -67,6 +69,16 @@ class SessionCameraGate(
     fun setSessionWanted(wanted: Boolean) {
         sessionWanted = wanted
         schedule { applyLocked() }
+    }
+
+    /**
+     * 番茄取流期间动态挂/摘预览画面（X33）：传 PreviewView 挂载、传 null 摘除。
+     * 只重启相机绑定（分析流与预览用例并行，识别不受影响）；空闲期挂载会在下次取流启动时生效。
+     */
+    fun setSessionPreview(view: PreviewView?) {
+        val changed = sessionPreview !== view
+        sessionPreview = view
+        schedule { applyLocked(forceRebind = changed) }
     }
 
     /** 校准页开始采集：接管相机（带预览）。启动失败时交还相机并把异常原样抛出 */
@@ -98,8 +110,8 @@ class SessionCameraGate(
         scope.launch { mutex.withLock { block() } }
     }
 
-    /** 锁内执行：按当前意愿决定番茄取流的开或关 */
-    private suspend fun applyLocked() {
+    /** 锁内执行：按当前意愿决定番茄取流的开或关（带当前预览诉求） */
+    private suspend fun applyLocked(forceRebind: Boolean = false) {
         val o = owner ?: run {
             stopBound()
             return
@@ -110,13 +122,17 @@ class SessionCameraGate(
             stopBound()
             return
         }
-        if (boundOwner === o && streamer.streaming.value) return
+        if (!forceRebind && boundOwner === o && streamer.streaming.value &&
+            appliedPreview === sessionPreview
+        ) return
         try {
-            streamer.start(o, null, SESSION_TARGET_FPS)
+            streamer.start(o, sessionPreview, SESSION_TARGET_FPS)
             boundOwner = o
+            appliedPreview = sessionPreview
             lastError = null
         } catch (t: Throwable) {
             boundOwner = null
+            appliedPreview = null
             lastError = t
         }
     }
@@ -124,6 +140,7 @@ class SessionCameraGate(
     private fun stopBound() {
         if (boundOwner == null) return
         boundOwner = null
+        appliedPreview = null
         streamer.stop()
     }
 }
