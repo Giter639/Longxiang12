@@ -20,6 +20,37 @@ import kotlin.math.abs
 class PomodoroEngineTest {
 
     @Test
+    fun `跨设备重启（bootCount 不一致）不恢复且清检查点`() = runTest {
+        val clock = FakeMonotonicClock()
+        val store = FakePomodoroStore()
+        // 上一次开机：BOOT_COUNT=5 时保存的检查点
+        val oldEngine = PomodoroEngine(clock, backgroundScope, FakeTracker(), store, bootCountProvider = { 5 })
+        oldEngine.start(PomodoroMode.STANDARD, 1)
+        clock.advance(60_000L)
+        oldEngine.tick()
+
+        // 设备重启后：BOOT_COUNT=6，单调时钟基准已变——恢复必须作废
+        val newEngine = PomodoroEngine(clock, backgroundScope, FakeTracker(), store, bootCountProvider = { 6 })
+        assertFalse(newEngine.recoverIfPossible())
+        assertNull(store.loadCheckpoint())   // 检查点已作废清除
+        assertEquals(Phase.IDLE, newEngine.state.value.phase)
+    }
+
+    @Test
+    fun `同一次开机内 bootCount 一致 息屏恢复不受影响`() = runTest {
+        val clock = FakeMonotonicClock()
+        val store = FakePomodoroStore()
+        val engine = PomodoroEngine(clock, backgroundScope, FakeTracker(), store, bootCountProvider = { 7 })
+        engine.start(PomodoroMode.STANDARD, 1)
+        clock.advance(10 * 60_000L)
+        engine.tick()
+
+        val recovered = PomodoroEngine(clock, backgroundScope, FakeTracker(), store, bootCountProvider = { 7 })
+        assertTrue(recovered.recoverIfPossible())   // 同 boot：息屏续计口径不变
+        assertEquals(Phase.FOCUS, recovered.state.value.phase)
+    }
+
+    @Test
     fun `息屏30分钟后恢复 误差小于2秒`() = runTest {
         val clock = FakeMonotonicClock()
         val store = FakePomodoroStore()
