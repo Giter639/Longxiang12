@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity() {
             NAV_TARGET_FOCUS -> R.id.p06PomodoroPage
             NAV_TARGET_BREAK -> R.id.p09RestPage
             NAV_TARGET_REPORT -> R.id.p12RoundReportPage
+            NAV_TARGET_REMINDERS -> R.id.p08ReminderCenterPage
             else -> return
         }
         if (nav.currentDestination?.id != dest) nav.navigate(dest)
@@ -107,5 +108,6 @@ class MainActivity : AppCompatActivity() {
         const val NAV_TARGET_FOCUS = "focus"
         const val NAV_TARGET_BREAK = "break"
         const val NAV_TARGET_REPORT = "report"
+        const val NAV_TARGET_REMINDERS = "reminders"
     }
 }

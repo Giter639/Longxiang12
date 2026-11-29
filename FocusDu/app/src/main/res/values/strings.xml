@@ -284,4 +284,8 @@
     <string name="p06_camera_hide">隐藏摄像头画面</string>
     <string name="p06_camera_idle_hint">相机未开启：开始专注后此处显示实时画面</string>
     <string name="p06_camera_paused_hint">相机已暂停</string>
+    <string name="reminder_level_light">轻微</string>
+    <string name="reminder_level_moderate">中度</string>
+    <string name="reminder_level_severe">严重</string>
+    <string name="reminder_notif_title_fmt">学境•SenseX · %1$s提醒</string>
 </resources>
