@@ -89,6 +89,9 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         )
     fun drainDeferredForRest() = container.reminderEngine.drainDeferredForRest()
 
+    // ---- 番茄页摄像头预览开关（X33） ----
+    fun setSessionPreview(view: PreviewView?) = container.sessionCamera.setSessionPreview(view)
+
     // ---- IMU 设备绑定（X23） ----
     fun imuRequiredPermissions(): List<String> =
         (container.imuEngine as? BleImuEngine)?.requiredPermissions() ?: emptyList()

@@ -32,6 +32,11 @@ class P06PomodoroPage : BasePageFragment() {
     private var pauseResumeBtn: com.google.android.material.button.MaterialButton? = null
     private var ring: RingCountdownView? = null
     private var banner: TextView? = null
+    private var cameraToggleBtn: com.google.android.material.button.MaterialButton? = null
+    private var cameraCardRef: com.google.android.material.card.MaterialCardView? = null
+    private var cameraHintRef: TextView? = null
+    private var previewView: androidx.camera.view.PreviewView? = null
+    private var cameraPreviewShown = false
     private var reminderCountAtStart = 0
     private val handler = Handler(Looper.getMainLooper())
 
@@ -43,6 +48,55 @@ class P06PomodoroPage : BasePageFragment() {
             )
         }
         binding.pageBody.addView(ring, 0)
+
+        // 摄像头预览开关（X33）：显示/隐藏互切；分析流与预览并行，开关不影响识别
+        val cameraToggle = com.google.android.material.button.MaterialButton(requireContext()).apply {
+            text = getString(R.string.p06_camera_show)
+            isAllCaps = false
+            cornerRadius = resources.getDimensionPixelSize(R.dimen.button_radius)
+            backgroundTintList = ContextCompat.getColorStateList(requireContext(), R.color.focusdu_primary_tint)
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_primary_dark))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+        }
+        cameraToggleBtn = cameraToggle
+        cameraToggle.setOnClickListener { toggleCameraPreview() }
+        binding.pageBody.addView(cameraToggle, 1)
+
+        val cameraCard = com.google.android.material.card.MaterialCardView(requireContext()).apply {
+            radius = resources.getDimensionPixelSize(R.dimen.card_radius).toFloat()
+            strokeColor = ContextCompat.getColor(requireContext(), R.color.focusdu_card_stroke)
+            strokeWidth = 1
+            cardElevation = 0f
+            visibility = android.view.View.GONE
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        cameraCardRef = cameraCard
+        val preview = androidx.camera.view.PreviewView(requireContext()).apply {
+            implementationMode = androidx.camera.view.PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 480
+            )
+        }
+        previewView = preview
+        cameraCard.addView(preview)
+        val cameraHint = TextView(requireContext()).apply {
+            text = getString(R.string.p06_camera_idle_hint)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_text_hint))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(10))
+        }
+        cameraHintRef = cameraHint
+        cameraCard.addView(cameraHint)
+        binding.pageStatus.visibility = android.view.View.GONE   // P06 状态由环形倒计时承载，空状态卡会留白
+        binding.pageBody.addView(cameraCard, 2)
 
         // 三种模式并排选择（次级样式，等宽）
         val modeRow = addButtonRow()
@@ -89,6 +143,14 @@ class P06PomodoroPage : BasePageFragment() {
                     }
                 }
                 pauseResumeBtn?.text = if (s.phase == Phase.FOCUS_PAUSED) "继续" else "暂停"
+                cameraHintRef?.text = when (s.phase) {
+                    Phase.FOCUS, Phase.BREAK -> ""
+                    Phase.FOCUS_PAUSED -> getString(R.string.p06_camera_paused_hint)
+                    else -> getString(R.string.p06_camera_idle_hint)
+                }
+                cameraHintRef?.visibility =
+                    if (s.phase == Phase.FOCUS || s.phase == Phase.BREAK) android.view.View.GONE
+                    else android.view.View.VISIBLE
             }
         }
 
@@ -110,6 +172,28 @@ class P06PomodoroPage : BasePageFragment() {
     private fun togglePause() {
         if (vm.pomodoro.value.phase == Phase.FOCUS_PAUSED) vm.resume() else vm.pause()
     }
+
+    /** 显示/隐藏摄像头画面；摘除时释放预览绑定，识别分析流不受影响 */
+    private fun toggleCameraPreview() {
+        cameraPreviewShown = !cameraPreviewShown
+        cameraCardRef?.visibility =
+            if (cameraPreviewShown) android.view.View.VISIBLE else android.view.View.GONE
+        cameraToggleBtn?.text = getString(
+            if (cameraPreviewShown) R.string.p06_camera_hide else R.string.p06_camera_show
+        )
+        if (cameraPreviewShown) {
+            previewView?.let { vm.setSessionPreview(it) }
+        } else {
+            vm.setSessionPreview(null)
+        }
+    }
+
+    override fun onDestroyView() {
+        vm.setSessionPreview(null)   // 页面销毁时摘除预览绑定，避免持有已销毁的视图
+        super.onDestroyView()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun fmt(ms: Long): String {
         val t = ms / 1000

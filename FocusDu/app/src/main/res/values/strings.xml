@@ -279,4 +279,8 @@
     <string name="p07_imu_state_fmt">判定：%1$s</string>
     <string name="p07_imu_state_idle">等待样本</string>
     <string name="p07_imu_state_interrupted">检测中断</string>
+    <string name="p06_camera_show">显示摄像头画面</string>
+    <string name="p06_camera_hide">隐藏摄像头画面</string>
+    <string name="p06_camera_idle_hint">相机未开启：开始专注后此处显示实时画面</string>
+    <string name="p06_camera_paused_hint">相机已暂停</string>
 </resources>
