@@ -29,9 +29,10 @@ class DeepSeekClient(
         model: String,
         messages: List<ChatMessage>,
         maxTokens: Int = 900,
+        endpointOverride: String? = null,
     ): String = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) throw AiServiceException(AiErrorKind.NOT_CONFIGURED)
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(endpointOverride ?: endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs

@@ -269,10 +269,19 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     // ---- AI focus coach: P07 uses local evidence; P12 uses opt-in DeepSeek calls ----
     fun aiSettingsSnapshot(): AiSettingsSnapshot = container.aiSettings.snapshot()
 
-    fun saveAiConfig(apiKey: String?, model: String) {
-        container.aiSettings.saveConfig(apiKey, model)
-        _aiCoachUi.update { it.copy(error = null) }
-    }
+    fun saveAiConfig(apiKey: String?, model: String, endpoint: String): Boolean =
+        runCatching {
+            container.aiSettings.saveConfig(apiKey, model, endpoint)
+        }.fold(
+            onSuccess = {
+                _aiCoachUi.update { it.copy(error = null) }
+                true
+            },
+            onFailure = {
+                _aiCoachUi.update { it.copy(error = AiErrorKind.BAD_REQUEST) }
+                false
+            },
+        )
 
     fun clearAiApiKey() {
         container.aiSettings.clearApiKey()

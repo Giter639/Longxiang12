@@ -21,6 +21,9 @@ class AiSettings(context: Context) {
     fun snapshot(): AiSettingsSnapshot = AiSettingsSnapshot(
         configured = prefs.contains(KEY_CIPHERTEXT),
         model = prefs.getString(KEY_MODEL, DEFAULT_MODEL).orEmpty().ifBlank { DEFAULT_MODEL },
+        endpoint = prefs.getString(KEY_ENDPOINT, AiEndpoint.DEFAULT)
+            .orEmpty()
+            .ifBlank { AiEndpoint.DEFAULT },
     )
 
     fun apiKey(): String? {
@@ -29,9 +32,11 @@ class AiSettings(context: Context) {
     }
 
     /** A null apiKey keeps the existing encrypted key; a blank string clears it. */
-    fun saveConfig(apiKey: String?, model: String) {
+    fun saveConfig(apiKey: String?, model: String, endpoint: String) {
+        val normalizedEndpoint = AiEndpoint.normalize(endpoint)
         val editor = prefs.edit()
             .putString(KEY_MODEL, model.trim().ifBlank { DEFAULT_MODEL })
+            .putString(KEY_ENDPOINT, normalizedEndpoint)
         if (apiKey != null) {
             if (apiKey.isBlank()) {
                 editor.remove(KEY_CIPHERTEXT)
@@ -89,6 +94,7 @@ class AiSettings(context: Context) {
         private const val PREFS_NAME = "focusdu_ai"
         private const val KEY_CIPHERTEXT = "deepseek_api_key_v1"
         private const val KEY_MODEL = "deepseek_model"
+        private const val KEY_ENDPOINT = "deepseek_endpoint"
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "focusdu_deepseek_api_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

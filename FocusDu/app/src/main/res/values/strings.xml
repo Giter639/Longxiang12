@@ -373,6 +373,7 @@
     <string name="p12_ai_source_deepseek">来源：DeepSeek · %1$s</string>
     <string name="p12_ai_source_cached">来源：本机缓存的上一次 DeepSeek 解读 · %1$s</string>
     <string name="p12_ai_config_title">配置 DeepSeek</string>
+    <string name="p12_ai_endpoint_label">API 地址</string>
     <string name="p12_ai_key_new_hint">输入 DeepSeek API Key</string>
     <string name="p12_ai_key_existing_hint">留空可保留现有 API Key</string>
     <string name="p12_ai_model_label">模型</string>
@@ -391,7 +392,7 @@
     <string name="p12_ai_need_report">本轮报告还没有生成，请先完成一轮专注并生成本轮报告。</string>
     <string name="p12_ai_error_not_configured">尚未配置 DeepSeek API Key，请先完成本机配置。</string>
     <string name="p12_ai_error_auth">DeepSeek 鉴权失败，请检查 API Key 是否有效。</string>
-    <string name="p12_ai_error_bad_request">请求未通过，请检查模型名称，或缩短追问内容后重试。</string>
+    <string name="p12_ai_error_bad_request">请求配置无效，请检查 API 地址和模型名称，或缩短追问内容后重试。</string>
     <string name="p12_ai_error_not_found">DeepSeek 服务或所选模型不可用，请检查模型配置。</string>
     <string name="p12_ai_error_timeout">DeepSeek 请求超时，请稍后重试。</string>
     <string name="p12_ai_error_rate_limited">DeepSeek 请求过于频繁，请稍后再试。</string>
