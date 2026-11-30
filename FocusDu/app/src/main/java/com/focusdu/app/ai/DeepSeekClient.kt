@@ -20,6 +20,7 @@ data class ChatMessage(
  * Requests are non-streaming on purpose: report generation is a discrete user action.
  */
 class DeepSeekClient(
+    private val endpoint: String = ENDPOINT,
     private val connectTimeoutMs: Int = 15_000,
     private val readTimeoutMs: Int = 45_000,
 ) {
@@ -30,7 +31,7 @@ class DeepSeekClient(
         maxTokens: Int = 900,
     ): String = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) throw AiServiceException(AiErrorKind.NOT_CONFIGURED)
-        val connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
