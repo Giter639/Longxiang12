@@ -183,17 +183,16 @@ class CameraXStreamer(
             val isFront = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
             val fpsRange = chooseFpsRange(cameraInfo, targetFps)
 
-            val analysisBuilder = ImageAnalysis.Builder()
-                .setResolutionSelector(
-                    ResolutionSelector.Builder()
-                        .setResolutionStrategy(
-                            ResolutionStrategy(
-                                Size(640, 480),
-                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
-                            )
-                        )
-                        .build()
+            val resolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        Size(640, 480),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                    )
                 )
+                .build()
+            val analysisBuilder = ImageAnalysis.Builder()
+                .setResolutionSelector(resolutionSelector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
 
@@ -242,7 +241,9 @@ class CameraXStreamer(
 
             val useCases = mutableListOf<UseCase>(analysis)
             if (previewView != null) {
-                val preview = Preview.Builder().build()
+                val preview = Preview.Builder()
+                    .setResolutionSelector(resolutionSelector)
+                    .build()
                 preview.surfaceProvider = previewView.surfaceProvider
                 useCases += preview
             }
