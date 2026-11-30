@@ -51,6 +51,21 @@ class PomodoroEngineTest {
     }
 
     @Test
+    fun `自定义专注时长写入真实目标和检查点`() = runTest {
+        val clock = FakeMonotonicClock()
+        val store = FakePomodoroStore()
+        val engine = PomodoroEngine(clock, backgroundScope, FakeTracker(), store)
+
+        engine.startCustom(roundIndex = 1, focusMinutes = 42)
+
+        val state = engine.state.value
+        assertEquals(PomodoroMode.CUSTOM, state.mode)
+        assertEquals(42 * 60_000L, state.focusTargetMs)
+        assertEquals(5 * 60_000L, state.breakTargetMs)
+        assertEquals(42 * 60_000L, store.loadCheckpoint()?.focusTargetMs)
+    }
+
+    @Test
     fun `息屏30分钟后恢复 误差小于2秒`() = runTest {
         val clock = FakeMonotonicClock()
         val store = FakePomodoroStore()

@@ -60,6 +60,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val restrictedPackages = container.guardSettings.restrictedPackages
     val reminderPersona = container.reminderPreferences.persona
     val trainingScene = container.scenePreferences.scene
+    val customFocusMinutes = container.pomodoroPreferences.customFocusMinutes
 
     // ---- 番茄（T3-01/T3-02） ----
     fun startPomodoro(mode: PomodoroMode) = viewModelScope.launch {
@@ -79,6 +80,24 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
             Intent(container.appContext, PomodoroService::class.java),
         )
     }
+
+    fun startCustomPomodoro() = viewModelScope.launch {
+        container.reminderEngine.resetForNewRound()
+        if (container.pomodoroEngine.state.value.phase !in listOf(Phase.IDLE, Phase.FINISHED)) {
+            container.pomodoroEngine.giveUp()
+        }
+        val todayStart = calendarDayStart()
+        val round = container.pomodoroStore.recentSessions(50)
+            .count { it.startedAtWall >= todayStart } + 1
+        container.pomodoroEngine.startCustom(round, customFocusMinutes.value)
+        ContextCompat.startForegroundService(
+            container.appContext,
+            Intent(container.appContext, PomodoroService::class.java),
+        )
+    }
+
+    fun setCustomFocusMinutes(minutes: Int) =
+        container.pomodoroPreferences.setCustomFocusMinutes(minutes)
 
     fun pause() = container.pomodoroEngine.pause()
     fun resume() = container.pomodoroEngine.resume()

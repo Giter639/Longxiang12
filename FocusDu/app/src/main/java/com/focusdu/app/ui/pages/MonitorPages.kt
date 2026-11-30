@@ -13,6 +13,7 @@ import com.focusdu.app.reminder.ReminderMessageResolver
 import com.focusdu.app.reminder.ReminderPersona
 import com.focusdu.app.imu.ble.BleImuEngine
 import com.focusdu.app.ui.common.BasePageFragment
+import com.focusdu.app.ui.common.FocusDurationDialog
 import com.focusdu.app.ui.common.RingCountdownView
 import com.focusdu.app.ui.common.TrendLineChart
 import com.focusdu.app.vision.CameraState
@@ -30,6 +31,7 @@ class P06PomodoroPage : BasePageFragment() {
     override val hintText = "环形倒计时显示剩余进度；持续风险触发提醒时顶部横幅边缘提示（冷却/压制规则在引擎内，验收有单测）。"
 
     private var pauseResumeBtn: com.google.android.material.button.MaterialButton? = null
+    private var customModeButton: com.google.android.material.button.MaterialButton? = null
     private var ring: RingCountdownView? = null
     private var banner: TextView? = null
     private var cameraToggleBtn: com.google.android.material.button.MaterialButton? = null
@@ -103,6 +105,16 @@ class P06PomodoroPage : BasePageFragment() {
         addRowButton(modeRow, getString(R.string.p06_mode_standard)) { vm.startPomodoro(PomodoroMode.STANDARD) }
         addRowButton(modeRow, getString(R.string.p06_mode_deep)) { vm.startPomodoro(PomodoroMode.DEEP) }
         addRowButton(modeRow, getString(R.string.p06_mode_health)) { vm.startPomodoro(PomodoroMode.HEALTH_FIRST) }
+        customModeButton = addButton(
+            getString(R.string.p06_mode_custom, vm.customFocusMinutes.value)
+        ) { vm.startCustomPomodoro() }
+        addButton(getString(R.string.p06_edit_custom_duration)) {
+            FocusDurationDialog.show(
+                this,
+                vm.customFocusMinutes.value,
+                vm::setCustomFocusMinutes,
+            )
+        }
         pauseResumeBtn = addButton(getString(R.string.p06_pause)) { togglePause() }
         addButton(getString(R.string.p06_give_up)) { vm.giveUp() }
 
@@ -121,6 +133,12 @@ class P06PomodoroPage : BasePageFragment() {
         }
         binding.pageBody.addView(banner, 0)
         reminderCountAtStart = vm.reminders.value.size
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.customFocusMinutes.collect { minutes ->
+                customModeButton?.text = getString(R.string.p06_mode_custom, minutes)
+            }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.pomodoro.collect { s ->

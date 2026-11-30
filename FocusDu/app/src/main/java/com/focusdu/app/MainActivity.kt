@@ -8,10 +8,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.setupWithNavController
 import com.focusdu.app.pomodoro.Phase
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.launch
 
 /**
@@ -34,7 +36,16 @@ class MainActivity : AppCompatActivity() {
 
         val navHost = supportFragmentManager.findFragmentById(R.id.nav_host) as NavHostFragment
         nav = navHost.navController
-        findViewById<MaterialToolbar>(R.id.toolbar).setupWithNavController(nav)
+        val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
+        toolbar.setupWithNavController(nav)
+        val bottomNavigation = findViewById<BottomNavigationView>(R.id.bottom_navigation)
+        bottomNavigation.setOnItemSelectedListener { item ->
+            navigateToTopLevel(item.itemId)
+            true
+        }
+        bottomNavigation.setOnItemReselectedListener { item ->
+            navigateToTopLevel(item.itemId)
+        }
 
         // targetSdk 35 在 Android 15+ 强制 edge-to-edge：内容会画进状态栏/导航栏底下。
         // 把系统栏高度作为根布局 padding，全页面（工具栏+内容）统一避让，否则顶部与消息栏重叠。
@@ -60,6 +71,19 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, backToHome)
         nav.addOnDestinationChangedListener { _, destination, _ ->
             backToHome.isEnabled = destination.id != R.id.p05HomePage
+            toolbar.visibility = if (destination.id == R.id.p05HomePage) {
+                android.view.View.GONE
+            } else {
+                android.view.View.VISIBLE
+            }
+            bottomNavigation.visibility = if (destination.id in fullScreenDestinations) {
+                android.view.View.GONE
+            } else {
+                android.view.View.VISIBLE
+            }
+            destination.id.takeIf { it in topLevelDestinations }?.let { id ->
+                bottomNavigation.menu.findItem(id)?.isChecked = true
+            }
         }
         findViewById<LinearLayout>(R.id.root_layout).post { handleNavExtra(intent) }   // 通知点击的冷启动跳转（等导航图就绪）
 
@@ -100,7 +124,33 @@ class MainActivity : AppCompatActivity() {
             NAV_TARGET_REMINDERS -> R.id.p08ReminderCenterPage
             else -> return
         }
-        if (nav.currentDestination?.id != dest) nav.navigate(dest)
+        if (nav.currentDestination?.id != dest) nav.navigate(dest, null, null)
+    }
+
+    /**
+     * Bottom navigation is intentionally explicit. NavigationUI's generated pop/restore graph
+     * can leave the selected tab and destination out of sync; this mapping guarantees that
+     * tapping "首页" always lands on P05.
+     */
+    private fun navigateToTopLevel(destinationId: Int) {
+        if (destinationId == R.id.p05HomePage) {
+            if (!nav.popBackStack(R.id.p05HomePage, false) &&
+                nav.currentDestination?.id != R.id.p05HomePage
+            ) {
+                val options = NavOptions.Builder()
+                    .setPopUpTo(nav.graph.id, true)
+                    .setLaunchSingleTop(true)
+                    .build()
+                nav.navigate(R.id.p05HomePage, null, options)
+            }
+            return
+        }
+        if (nav.currentDestination?.id == destinationId) return
+        val options = NavOptions.Builder()
+            .setPopUpTo(R.id.p05HomePage, false)
+            .setLaunchSingleTop(true)
+            .build()
+        nav.navigate(destinationId, null, options)
     }
 
     companion object {
@@ -109,5 +159,18 @@ class MainActivity : AppCompatActivity() {
         const val NAV_TARGET_BREAK = "break"
         const val NAV_TARGET_REPORT = "report"
         const val NAV_TARGET_REMINDERS = "reminders"
+        val topLevelDestinations = setOf(
+            R.id.p05HomePage,
+            R.id.p06PomodoroPage,
+            R.id.p13HistoryTrendPage,
+            R.id.p11PersonaThemePage,
+        )
+        val fullScreenDestinations = setOf(
+            R.id.p01GuidePage,
+            R.id.p02PositioningPage,
+            R.id.p03CalibrationPage,
+            R.id.p04BaselinePage,
+            R.id.p15ImuBindingPage,
+        )
     }
 }

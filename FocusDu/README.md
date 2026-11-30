@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose 真引擎已默认绑定（精度指标待真机验证）｜CI 全绿（153 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose 真引擎已默认绑定（精度指标待真机验证）｜CI 全绿（156 个验收单测）
 
 ## 一句话架构
 
@@ -46,6 +46,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | T1-04 | 个人基线 | `vision/Baseline` + `BaselineCalculator`（MediaPipe 真引擎消费） | ✅ 代码已接入 |
 | T7-03 | Room 存储与容量滚动 | `data/db/` + `data/RollingCleaner` | ✅ |
 | T6-01/02/03 | 报告七区块卡片 / 指标引擎 / 历史对比 | `report/`（`ReportGenerator.buildSections` + `MetricsCalculator` + `HistoryComparator`） | ✅ |
+| X37 | APK UI 复刻、四栏导航、设置整合、自定义专注时长 | `MainActivity` / `HomePage.kt` / `GuardPages.kt` / `PomodoroPreferences` | ✅ |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
@@ -71,7 +72,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 ## CI
 
-每次 push / PR 自动：构建 APK + 跑全部 **153 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集及 R4 算法判定层等）。
+每次 push / PR 自动：构建 APK + 跑全部 **156 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集及 R4 算法判定层等）。
 `main` 分支保护：**CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（含 ADMIN）。
 
 ## 已知边界

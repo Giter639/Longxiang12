@@ -10,6 +10,7 @@ import com.focusdu.app.guard.GuardPermissionState
 import com.focusdu.app.guard.LaunchableApp
 import com.focusdu.app.reminder.ReminderPersona
 import com.focusdu.app.ui.common.BasePageFragment
+import com.focusdu.app.ui.common.FocusDurationDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -136,8 +137,23 @@ class P11PersonaThemePage : BasePageFragment() {
         get() = getString(R.string.p11_hint)
 
     private val personaButtons = mutableMapOf<ReminderPersona, MaterialButton>()
+    private lateinit var customDurationSummary: android.widget.TextView
 
     override fun onPageReady(view: android.view.View) {
+        addSectionLabel(getString(R.string.p11_section_focus_duration))
+        customDurationSummary = android.widget.TextView(requireContext()).apply {
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+        }
+        binding.pageBody.addView(customDurationSummary)
+        addButton(getString(R.string.p11_edit_custom_duration)) {
+            FocusDurationDialog.show(
+                this,
+                vm.customFocusMinutes.value,
+                vm::setCustomFocusMinutes,
+            )
+        }
+
         addSectionLabel(getString(R.string.p11_section_persona))
         ReminderPersona.entries.forEach { persona ->
             val button = addButton(personaLabel(persona)) {
@@ -145,7 +161,17 @@ class P11PersonaThemePage : BasePageFragment() {
             }
             personaButtons[persona] = button
         }
-        addButton(getString(R.string.p10_back_home)) { returnToHome() }
+
+        addSectionLabel(getString(R.string.p11_section_guard_device))
+        addButton(getString(R.string.p11_open_guard)) { navigateTo(R.id.p10GuardInterceptPage) }
+        addButton(getString(R.string.p11_open_imu)) { navigateTo(R.id.p15ImuBindingPage) }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.customFocusMinutes.collect { minutes ->
+                customDurationSummary.text =
+                    getString(R.string.p11_custom_duration_summary, minutes)
+            }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.reminderPersona.collect { selected ->
