@@ -303,12 +303,22 @@ class P12RoundReportPage : BasePageFragment() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(4), dp(20), 0)
         }
+        val endpointInput = android.widget.EditText(ctx).apply {
+            hint = getString(R.string.p12_ai_endpoint_label)
+            setText(settings.endpoint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+        }
         val keyInput = android.widget.EditText(ctx).apply {
             hint = getString(
                 if (settings.configured) R.string.p12_ai_key_existing_hint else R.string.p12_ai_key_new_hint
             )
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
         }
         val modelInput = android.widget.EditText(ctx).apply {
             hint = getString(R.string.p12_ai_model_label)
@@ -319,6 +329,7 @@ class P12RoundReportPage : BasePageFragment() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) }
         }
+        panel.addView(endpointInput)
         panel.addView(keyInput)
         panel.addView(modelInput)
 
@@ -332,10 +343,16 @@ class P12RoundReportPage : BasePageFragment() {
                     aiRuntimeStatus.visibility = android.view.View.VISIBLE
                     return@setPositiveButton
                 }
-                vm.saveAiConfig(
+                val saved = vm.saveAiConfig(
                     apiKey = key.ifBlank { null },
                     model = modelInput.text?.toString().orEmpty(),
+                    endpoint = endpointInput.text?.toString().orEmpty(),
                 )
+                if (!saved) {
+                    aiRuntimeStatus.text = getString(R.string.p12_ai_error_bad_request)
+                    aiRuntimeStatus.visibility = android.view.View.VISIBLE
+                    return@setPositiveButton
+                }
                 binding.pageStatus.text = getString(R.string.p12_ai_config_saved)
                 renderAiState(vm.aiCoachUi.value)
             }

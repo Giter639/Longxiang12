@@ -18,7 +18,8 @@ class DeepSeekFocusCoach(
     ): AiReportInsight {
         if (!force) cachedInsight(context.sessionId)?.let { return it }
         val apiKey = settings.apiKey() ?: throw AiServiceException(AiErrorKind.NOT_CONFIGURED)
-        val model = settings.snapshot().model
+        val config = settings.snapshot()
+        val model = config.model
         val raw = client.complete(
             apiKey = apiKey,
             model = model,
@@ -31,6 +32,7 @@ class DeepSeekFocusCoach(
                 ),
             ),
             maxTokens = 900,
+            endpointOverride = config.endpoint,
         )
         return AiResponseParser.parseInsight(raw, context.sessionId, model).also(::cacheInsight)
     }
@@ -43,9 +45,10 @@ class DeepSeekFocusCoach(
         if (normalized.isBlank()) throw AiServiceException(AiErrorKind.BAD_REQUEST)
         if (normalized.length > MAX_QUESTION_CHARS) throw AiServiceException(AiErrorKind.BAD_REQUEST)
         val apiKey = settings.apiKey() ?: throw AiServiceException(AiErrorKind.NOT_CONFIGURED)
+        val config = settings.snapshot()
         return client.complete(
             apiKey = apiKey,
-            model = settings.snapshot().model,
+            model = config.model,
             messages = listOf(
                 ChatMessage("system", QA_SYSTEM_PROMPT),
                 ChatMessage(
@@ -54,6 +57,7 @@ class DeepSeekFocusCoach(
                 ),
             ),
             maxTokens = 600,
+            endpointOverride = config.endpoint,
         ).trim().ifBlank { throw AiServiceException(AiErrorKind.INVALID_RESPONSE) }
     }
 

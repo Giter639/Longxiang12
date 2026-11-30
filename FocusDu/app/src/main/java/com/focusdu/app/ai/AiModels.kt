@@ -1,5 +1,7 @@
 package com.focusdu.app.ai
 
+import java.net.URI
+
 enum class AiErrorKind {
     NOT_CONFIGURED,
     NO_REPORT,
@@ -21,7 +23,35 @@ class AiServiceException(
 data class AiSettingsSnapshot(
     val configured: Boolean,
     val model: String,
+    val endpoint: String,
 )
+
+object AiEndpoint {
+    const val DEFAULT = "https://api.deepseek.com/chat/completions"
+
+    fun normalize(raw: String): String {
+        val candidate = raw.trim().ifBlank { DEFAULT }
+        val uri = runCatching { URI(candidate) }
+            .getOrElse { throw IllegalArgumentException("Invalid API endpoint", it) }
+        val scheme = uri.scheme?.lowercase()
+        require(scheme == "https" || scheme == "http") { "Unsupported API endpoint scheme" }
+        require(!uri.host.isNullOrBlank()) { "API endpoint must include a host" }
+        require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
+            "API endpoint must not include credentials, query, or fragment"
+        }
+        if (scheme == "http") {
+            require(uri.host == "127.0.0.1" || uri.host.equals("localhost", ignoreCase = true)) {
+                "HTTP API endpoints are only allowed for local development"
+            }
+        }
+        val path = uri.path.orEmpty()
+        val normalizedPath = when (path) {
+            "", "/", "/v1" -> "/chat/completions"
+            else -> path
+        }
+        return URI(scheme, null, uri.host, uri.port, normalizedPath, null, null).toString()
+    }
+}
 
 enum class CoachInsightSource {
     DEEPSEEK,

@@ -33,18 +33,23 @@ jobs:
       # 签名材料走 Actions secrets（公开仓库不带 keystore）；本机在 FocusDu/keystore/（不入库）。
       # secrets 缺失时跳过还原，assembleRelease 产出未签名包，不影响测试。
       - name: Restore release signing from secrets
+        id: release_signing
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KS_STORE_PASS: ${{ secrets.ANDROID_KS_STORE_PASS }}
           ANDROID_KS_KEY_ALIAS: ${{ secrets.ANDROID_KS_KEY_ALIAS }}
           ANDROID_KS_KEY_PASS: ${{ secrets.ANDROID_KS_KEY_PASS }}
-        if: ${{ env.ANDROID_KEYSTORE_B64 != '' }}
         run: |
-          mkdir -p FocusDu/keystore
-          echo "$ANDROID_KEYSTORE_B64" | base64 -d > FocusDu/keystore/focusdu-release.jks
-          printf 'storeFile=keystore/focusdu-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$ANDROID_KS_STORE_PASS" "$ANDROID_KS_KEY_ALIAS" "$ANDROID_KS_KEY_PASS" \
-            > FocusDu/keystore/keystore.properties
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            mkdir -p FocusDu/keystore
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > FocusDu/keystore/focusdu-release.jks
+            printf 'storeFile=keystore/focusdu-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$ANDROID_KS_STORE_PASS" "$ANDROID_KS_KEY_ALIAS" "$ANDROID_KS_KEY_PASS" \
+              > FocusDu/keystore/keystore.properties
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build + Unit Tests (41 acceptance anchors)
         run: |
@@ -54,9 +59,24 @@ jobs:
           ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest --no-daemon || \
             ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest --no-daemon
 
+      - name: Require release signing on main
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.release_signing.outputs.enabled != 'true' }}
+        run: |
+          echo "Release signing secrets are required on main; refusing to publish an unsigned APK." >&2
+          exit 1
+
+      - name: Verify signed release APK
+        if: ${{ steps.release_signing.outputs.enabled == 'true' }}
+        run: |
+          APK="FocusDu/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/focusdu-apksigner.txt
+          grep -Fq "CN=FocusDu Longxiang" /tmp/focusdu-apksigner.txt
+
       # 打包产物：单测全过才上传，任何人都能在 Actions 页面下载真机测试
       # 发队友一律用 app-release.apk（release 签名可覆盖安装）；app-debug.apk 仅供本机调试比对
       - name: Upload APKs
+        if: ${{ steps.release_signing.outputs.enabled == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: FocusDu-APK-${{ github.run_number }}
@@ -69,7 +89,7 @@ jobs:
       # latest-build 滚动包（仅 main push）：固定地址 https://github.com/Giter639/Longxiang12/releases/tag/latest-build
       # 每次合并后删旧建新，永远指向最新 commit 的 release 签名包——日常小修不用发正式 D 版 release
       - name: Update rolling latest-build release (main only)
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.release_signing.outputs.enabled == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
