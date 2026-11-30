@@ -11,6 +11,11 @@ import androidx.lifecycle.viewModelScope
 import com.focusdu.app.AppContainer
 import com.focusdu.app.FocusDuApp
 import com.focusdu.app.R
+import com.focusdu.app.ai.AiErrorKind
+import com.focusdu.app.ai.AiQaTurn
+import com.focusdu.app.ai.AiReportInsight
+import com.focusdu.app.ai.AiServiceException
+import com.focusdu.app.ai.AiSettingsSnapshot
 import com.focusdu.app.data.db.ReportEntity
 import com.focusdu.app.guard.GuardPermission
 import com.focusdu.app.guard.GuardPermissionSnapshot
@@ -39,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.update
 import java.util.Calendar
 
 /**
@@ -53,6 +59,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val imuMode: ImuEngineMode = container.imuMode   // X23 引擎模式（P15 绑定页标注，不伪装真数据）
     val imuEngineStatus: StateFlow<BleImuEngine.Status>? =
         (container.imuEngine as? BleImuEngine)?.status
+    val activeCoachSource: StateFlow<String> = container.stateArbiter.activeSource
     val reminders = container.reminderEngine.decisions
     val cameraStatus = container.cameraStreamer.status
     val visionMode: VisionEngineMode = container.visionMode
@@ -61,6 +68,18 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val reminderPersona = container.reminderPreferences.persona
     val trainingScene = container.scenePreferences.scene
     val customFocusMinutes = container.pomodoroPreferences.customFocusMinutes
+
+    data class AiCoachUiState(
+        val sessionId: Long? = null,
+        val insight: AiReportInsight? = null,
+        val qaTurns: List<AiQaTurn> = emptyList(),
+        val generatingInsight: Boolean = false,
+        val answering: Boolean = false,
+        val error: AiErrorKind? = null,
+    )
+
+    private val _aiCoachUi = MutableStateFlow(AiCoachUiState())
+    val aiCoachUi: StateFlow<AiCoachUiState> = _aiCoachUi.asStateFlow()
 
     // ---- 番茄（T3-01/T3-02） ----
     fun startPomodoro(mode: PomodoroMode) = viewModelScope.launch {
@@ -246,6 +265,111 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun latestReport(): ReportEntity? = container.reportGenerator.latest()
     suspend fun recentReports(n: Int): List<ReportEntity> = container.reportGenerator.recent(n)
     suspend fun reportSections(sessionId: Long) = container.reportGenerator.buildSections(sessionId)
+
+    // ---- AI focus coach: P07 uses local evidence; P12 uses opt-in DeepSeek calls ----
+    fun aiSettingsSnapshot(): AiSettingsSnapshot = container.aiSettings.snapshot()
+
+    fun saveAiConfig(apiKey: String?, model: String) {
+        container.aiSettings.saveConfig(apiKey, model)
+        _aiCoachUi.update { it.copy(error = null) }
+    }
+
+    fun clearAiApiKey() {
+        container.aiSettings.clearApiKey()
+        _aiCoachUi.update { it.copy(error = null) }
+    }
+
+    fun openAiReport(sessionId: Long) {
+        val current = _aiCoachUi.value
+        if (current.sessionId == sessionId) return
+        _aiCoachUi.value = AiCoachUiState(
+            sessionId = sessionId,
+            insight = container.deepSeekFocusCoach.cachedInsight(sessionId),
+        )
+    }
+
+    fun generateAiInsight(sessionId: Long, force: Boolean = false) {
+        val current = _aiCoachUi.value
+        if (current.sessionId == sessionId && current.generatingInsight) return
+        if (!aiSettingsSnapshot().configured) {
+            _aiCoachUi.value = current.copy(
+                sessionId = sessionId,
+                error = AiErrorKind.NOT_CONFIGURED,
+            )
+            return
+        }
+        viewModelScope.launch {
+            _aiCoachUi.update {
+                it.copy(sessionId = sessionId, generatingInsight = true, error = null)
+            }
+            try {
+                val reportContext = container.reportGenerator.coachContext(sessionId)
+                    ?: throw AiServiceException(AiErrorKind.NO_REPORT)
+                val insight = container.deepSeekFocusCoach.generateInsight(reportContext, force)
+                if (_aiCoachUi.value.sessionId == sessionId) {
+                    _aiCoachUi.update {
+                        it.copy(insight = insight, generatingInsight = false, error = null)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (_aiCoachUi.value.sessionId == sessionId) {
+                    _aiCoachUi.update {
+                        it.copy(generatingInsight = false, error = error.toAiErrorKind())
+                    }
+                }
+            }
+        }
+    }
+
+    fun askAiCoach(sessionId: Long, question: String) {
+        val normalized = question.trim()
+        val current = _aiCoachUi.value
+        if (current.sessionId == sessionId && current.answering) return
+        if (normalized.isBlank() || normalized.length > 500) {
+            _aiCoachUi.value = current.copy(sessionId = sessionId, error = AiErrorKind.BAD_REQUEST)
+            return
+        }
+        if (!aiSettingsSnapshot().configured) {
+            _aiCoachUi.value = current.copy(sessionId = sessionId, error = AiErrorKind.NOT_CONFIGURED)
+            return
+        }
+        viewModelScope.launch {
+            _aiCoachUi.update {
+                it.copy(sessionId = sessionId, answering = true, error = null)
+            }
+            try {
+                val reportContext = container.reportGenerator.coachContext(sessionId)
+                    ?: throw AiServiceException(AiErrorKind.NO_REPORT)
+                val answer = container.deepSeekFocusCoach.answer(reportContext, normalized)
+                if (_aiCoachUi.value.sessionId == sessionId) {
+                    _aiCoachUi.update {
+                        it.copy(
+                            answering = false,
+                            qaTurns = it.qaTurns + AiQaTurn(
+                                question = normalized,
+                                answer = answer,
+                                createdAtWall = System.currentTimeMillis(),
+                            ),
+                            error = null,
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (_aiCoachUi.value.sessionId == sessionId) {
+                    _aiCoachUi.update {
+                        it.copy(answering = false, error = error.toAiErrorKind())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun Throwable.toAiErrorKind(): AiErrorKind =
+        (this as? AiServiceException)?.kind ?: AiErrorKind.NETWORK
 
     /** P05 今日概览：今天的轮数 / 总专注 / 平均风险率 */
     data class TodaySummary(val rounds: Int, val focusMs: Long, val avgRiskRate: Double)

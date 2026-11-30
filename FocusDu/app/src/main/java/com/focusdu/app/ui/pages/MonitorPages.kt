@@ -5,6 +5,9 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.focusdu.app.R
+import com.focusdu.app.ai.FocusCoachReasoner
+import com.focusdu.app.ai.LiveCoachExplanation
+import com.focusdu.app.ai.LiveCoachSignal
 import com.focusdu.app.databinding.FragmentPageBinding
 import com.focusdu.app.pomodoro.Phase
 import com.focusdu.app.pomodoro.PomodoroMode
@@ -19,6 +22,7 @@ import com.focusdu.app.ui.common.RingCountdownView
 import com.focusdu.app.ui.common.TrendLineChart
 import com.focusdu.app.vision.CameraState
 import com.focusdu.app.vision.CameraStatus
+import com.focusdu.app.vision.PersonalBaseline
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.VisionEngineMode
 import kotlinx.coroutines.flow.combine
@@ -227,11 +231,43 @@ class P07VisionMonitorPage : BasePageFragment() {
         get() = getString(R.string.p07_hint)
 
     override fun onPageReady(view: android.view.View) {
+        val coachCard = addCard(getString(R.string.p07_ai_section))
+        val aiSummary = TextView(requireContext()).apply {
+            textSize = 16f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink))
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }
+        val aiEvidence = TextView(requireContext()).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+        }
+        val aiSource = TextView(requireContext()).apply {
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_text_hint))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        coachCard.addView(aiSummary)
+        coachCard.addView(aiEvidence)
+        coachCard.addView(aiSource)
+
+        var baseline: PersonalBaseline? = null
         viewLifecycleOwner.lifecycleScope.launch {
-            combine(vm.visionUi, vm.cameraStatus) { ui, camera ->
-                Triple(ui, camera, vm.visionMode)
-            }.collect { (ui, camera, mode) ->
-                binding.pageStatus.text = statusText(ui, camera, mode)
+            baseline = vm.currentBaseline()
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            combine(vm.visionUi, vm.cameraStatus, vm.activeCoachSource) { ui, camera, source ->
+                Triple(ui, camera, source)
+            }.collect { (ui, camera, source) ->
+                binding.pageStatus.text = statusText(ui, camera, vm.visionMode)
+                renderAiCoach(aiSummary, aiEvidence, aiSource, ui, camera, source, baseline)
             }
         }
 
@@ -276,6 +312,125 @@ class P07VisionMonitorPage : BasePageFragment() {
             }
         }
     }
+
+    private fun renderAiCoach(
+        summaryView: TextView,
+        evidenceView: TextView,
+        sourceView: TextView,
+        ui: StateStreamDebouncer.UiState,
+        camera: CameraStatus,
+        source: String,
+        baseline: PersonalBaseline?,
+    ) {
+        evidenceView.visibility = android.view.View.GONE
+        sourceView.visibility = android.view.View.GONE
+        if (camera.state != CameraState.STREAMING) {
+            summaryView.text = when (camera.state) {
+                CameraState.STARTING -> getString(R.string.p07_ai_waiting)
+                else -> getString(R.string.p07_ai_camera_idle)
+            }
+            return
+        }
+        when (ui) {
+            StateStreamDebouncer.UiState.Idle -> {
+                summaryView.text = getString(R.string.p07_ai_waiting)
+            }
+            is StateStreamDebouncer.UiState.Interrupted -> {
+                summaryView.text = getString(R.string.p07_ai_interrupted)
+            }
+            is StateStreamDebouncer.UiState.Live -> {
+                val explanation = FocusCoachReasoner.explain(
+                    state = ui.state,
+                    pitchDeg = ui.headPitchDeg,
+                    yawDeg = ui.headYawDeg,
+                    forwardDeg = ui.headForwardDeg,
+                    shoulderTiltDeg = ui.shoulderTiltDeg,
+                    baselinePitchDeg = baseline?.pitchDeg,
+                    drowsiness = ui.drowsiness,
+                    eyeOpenRatio = ui.eyeOpenRatio,
+                    offScreenRatio = ui.offScreenRatio,
+                    facePresent = ui.facePresent,
+                    source = source,
+                    durationMs = ui.updatedAtMs - ui.sinceMs,
+                )
+                summaryView.text = when (ui.state) {
+                    com.focusdu.app.vision.protocol.FusionState.NORMAL -> getString(R.string.p07_ai_normal)
+                    com.focusdu.app.vision.protocol.FusionState.NEAR -> getString(R.string.p07_ai_near)
+                    com.focusdu.app.vision.protocol.FusionState.HEAD_DOWN -> getString(R.string.p07_ai_head_down)
+                    com.focusdu.app.vision.protocol.FusionState.DROWSY -> getString(R.string.p07_ai_drowsy)
+                    com.focusdu.app.vision.protocol.FusionState.OFF_SCREEN -> getString(R.string.p07_ai_off_screen)
+                    com.focusdu.app.vision.protocol.FusionState.AWAY -> getString(R.string.p07_ai_away)
+                }
+                val evidence = explanation.signals.joinToString("\n") { "• ${signalText(it, ui, baseline)}" }
+                val duration = explanation.durationMs / 1000
+                evidenceView.text = buildString {
+                    appendLine(getString(R.string.p07_ai_evidence_title))
+                    append(evidence)
+                    if (duration > 0) appendLine().append(getString(R.string.p07_ai_duration, duration))
+                }
+                evidenceView.visibility = android.view.View.VISIBLE
+                sourceView.text = getString(
+                    R.string.p07_ai_source_fmt,
+                    getString(
+                        if (source == FocusCoachReasoner.SOURCE_IMU) {
+                            R.string.p07_ai_source_imu
+                        } else {
+                            R.string.p07_ai_source_vision
+                        }
+                    ),
+                )
+                sourceView.visibility = android.view.View.VISIBLE
+            }
+        }
+    }
+
+    private fun signalText(
+        signal: LiveCoachSignal,
+        ui: StateStreamDebouncer.UiState.Live,
+        baseline: PersonalBaseline?,
+    ): String = when (signal) {
+        LiveCoachSignal.PITCH_ABOVE_BASELINE -> getString(
+            R.string.p07_ai_signal_pitch_baseline,
+            ui.headPitchDeg,
+            baseline?.pitchDeg ?: 0f,
+        )
+        LiveCoachSignal.HEAD_PITCH_HIGH ->
+            getString(R.string.p07_ai_signal_pitch_high, ui.headPitchDeg)
+        LiveCoachSignal.FORWARD_LEAN ->
+            getString(R.string.p07_ai_signal_forward, ui.headForwardDeg)
+        LiveCoachSignal.SHOULDER_TILT ->
+            getString(R.string.p07_ai_signal_shoulder, ui.shoulderTiltDeg)
+        LiveCoachSignal.DISTANCE_NEAR -> getString(R.string.p07_ai_signal_near)
+        LiveCoachSignal.EYES_CLOSING ->
+            getString(R.string.p07_ai_signal_eyes, ui.eyeOpenRatio)
+        LiveCoachSignal.DROWSINESS_LEVEL ->
+            getString(R.string.p07_ai_signal_drowsiness, drowsinessLabel(ui.drowsiness))
+        LiveCoachSignal.LOOKING_AWAY -> getString(
+            R.string.p07_ai_signal_look_away,
+            ui.headYawDeg,
+            ui.offScreenRatio * 100f,
+        )
+        LiveCoachSignal.FACE_NOT_VISIBLE -> getString(R.string.p07_ai_signal_face_missing)
+        LiveCoachSignal.IMU_FALLBACK -> getString(R.string.p07_ai_signal_imu_fallback)
+        LiveCoachSignal.IMU_HEAD_DOWN -> getString(R.string.p07_ai_signal_imu_posture)
+        LiveCoachSignal.IMU_AWAY -> getString(R.string.p07_ai_signal_imu_away)
+        LiveCoachSignal.IMU_STABLE -> getString(R.string.p07_ai_signal_imu_stable)
+        LiveCoachSignal.BASELINE_STABLE -> getString(
+            if (baseline == null) R.string.p07_ai_signal_no_baseline else R.string.p07_ai_signal_baseline_stable
+        )
+        LiveCoachSignal.POSTURE_STATE_PERSISTED -> getString(R.string.p07_ai_signal_posture_persisted)
+    }
+
+    private fun drowsinessLabel(value: String): String = getString(
+        when (value) {
+            "mild" -> R.string.reminder_level_light
+            "moderate" -> R.string.reminder_level_moderate
+            "severe" -> R.string.reminder_level_severe
+            else -> R.string.reminder_level_light
+        }
+    )
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /** 相机没在取流时先说明原因（没开番茄 / 启动中 / 启动失败），避免「等待数据」让人以为是卡死 */
     private fun statusText(
