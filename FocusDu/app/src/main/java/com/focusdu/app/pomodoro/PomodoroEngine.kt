@@ -58,11 +58,38 @@ class PomodoroEngine(
     private var pauseStart = 0L        // >0 表示正处于暂停
     private var ticker: Job? = null
 
-    suspend fun start(mode: PomodoroMode, roundIndex: Int) = mutex.withLock {
+    suspend fun start(mode: PomodoroMode, roundIndex: Int) =
+        startInternal(mode, roundIndex, mode.focusMs, mode.breakMs)
+
+    suspend fun startCustom(
+        roundIndex: Int,
+        focusMinutes: Int,
+        breakMinutes: Int = 5,
+    ): Unit {
+        require(focusMinutes in 5..120) { "focusMinutes must be between 5 and 120" }
+        require(breakMinutes in 1..30) { "breakMinutes must be between 1 and 30" }
+        startInternal(
+            mode = PomodoroMode.CUSTOM,
+            roundIndex = roundIndex,
+            requestedFocusMs = focusMinutes * 60_000L,
+            requestedBreakMs = breakMinutes * 60_000L,
+        )
+    }
+
+    private suspend fun startInternal(
+        mode: PomodoroMode,
+        roundIndex: Int,
+        requestedFocusMs: Long,
+        requestedBreakMs: Long,
+    ) = mutex.withLock {
         check(_state.value.phase == Phase.IDLE || _state.value.phase == Phase.FINISHED) { "当前轮次未结束" }
         val prev = _state.value
         // 健康优先：上一轮提前休息过 → 本轮自动缩短
-        val focusTarget = if (mode.healthFirst && prev.nextFocusTargetMs > 0) prev.nextFocusTargetMs else mode.focusMs
+        val focusTarget = if (mode.healthFirst && prev.nextFocusTargetMs > 0) {
+            prev.nextFocusTargetMs
+        } else {
+            requestedFocusMs
+        }
         val sessionId = clock.nowMs()
         segStart = clock.nowMs()
         pausedAccum = 0L
@@ -74,16 +101,16 @@ class PomodoroEngine(
                 mode = mode.name,
                 roundIndex = roundIndex,
                 focusTargetMs = focusTarget,
-                breakTargetMs = mode.breakMs,
+                breakTargetMs = requestedBreakMs,
                 startedAtWall = System.currentTimeMillis(),
             )
         )
         persistCheckpoint(phase = "FOCUS", mode = mode, sessionId = sessionId, roundIndex = roundIndex,
-            focusTarget = focusTarget, breakTarget = mode.breakMs, early = false)
+            focusTarget = focusTarget, breakTarget = requestedBreakMs, early = false)
 
         _state.value = PomodoroState(
             phase = Phase.FOCUS, mode = mode, sessionId = sessionId, roundIndex = roundIndex,
-            focusTargetMs = focusTarget, breakTargetMs = mode.breakMs,
+            focusTargetMs = focusTarget, breakTargetMs = requestedBreakMs,
         )
         tracker.log(TrackEvent(sessionId, clock.nowMs(), EventTypes.FOCUS_START, detail = mode.name))
         startTicker()

@@ -12,7 +12,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="@dimen/page_padding">
+        android:paddingStart="@dimen/page_padding"
+        android:paddingTop="0dp"
+        android:paddingEnd="@dimen/page_padding"
+        android:paddingBottom="24dp">
 
         <!-- 页名由工具栏显示（X29 修复：此前 toolbar 与此处的 page_title 重复出现两次） -->
         <TextView
@@ -39,8 +42,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_lg"
-            android:textSize="14sp"
-            android:lineSpacingExtra="3dp"
+            android:textSize="16sp"
+            android:lineSpacingExtra="4dp"
             android:background="@drawable/bg_status_card"
             android:padding="14dp"
             android:textColor="@color/focusdu_ink_secondary" />

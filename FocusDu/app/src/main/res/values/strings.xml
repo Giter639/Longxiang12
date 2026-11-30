@@ -16,7 +16,7 @@
     <string name="p08_title">提醒中心</string>
     <string name="p09_title">休息一下</string>
     <string name="p10_title">专注守护</string>
-    <string name="p11_title">提醒人格与主题</string>
+    <string name="p11_title">设置</string>
     <string name="p12_title">本轮报告</string>
     <string name="p12_report_unreliable">本轮视觉数据不足，报告不判断有效学习、风险率和改善率。请检查机位、权限和光线后重新测试。</string>
     <string name="p13_title">历史趋势</string>
@@ -171,6 +171,10 @@
     <string name="persona_selected_summary">当前人格：%1$s\n%2$s</string>
     <string name="p11_owner">T5-01 文案 · X20 人格接入</string>
     <string name="p11_hint">选择提醒语气。文案只描述可观察状态并给出一个可执行动作，所有提醒都可以延后、静默或关闭。</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_focus">专注</string>
+    <string name="nav_trend">趋势</string>
+    <string name="nav_settings">设置</string>
 
     <string name="reminder_distance_light_gentle">距离有点近，往后坐一点会更舒服。</string>
     <string name="reminder_distance_light_coach">把手机放远一些，回到校准时的位置。</string>
@@ -243,6 +247,22 @@
     <string name="p05_cta_monitor">实时状态</string>
     <string name="p05_cta_calibration">坐姿校准</string>
     <string name="p05_section_entries">快捷入口</string>
+    <string name="p05_greeting">今天，也给自己一段安静的专注</string>
+    <string name="p05_live_label">实时专注状态</string>
+    <string name="p05_today_section">今日成长</string>
+    <string name="p05_growth_stage">芽叶养成计划</string>
+    <string name="p05_growth_progress">今日专注 · %1$d / 60 分钟</string>
+    <string name="p05_growth_next">完成一轮专注，再长出一片叶子</string>
+    <string name="p05_focus_snapshot_hint">今日完成轮次</string>
+    <string name="p05_risk_snapshot_hint">今日累计专注分钟</string>
+    <string name="p05_rest_snapshot_hint">今日平均风险率</string>
+    <string name="p05_section_focus">现在开始</string>
+    <string name="p05_section_insight">今日洞察</string>
+    <string name="p05_section_tools">更多工具</string>
+    <string name="p05_recent_report">最近一轮报告</string>
+    <string name="p05_recent_report_action">查看完整趋势</string>
+    <string name="p05_recent_report_empty">完成第一轮后，这里会出现你的专注记录</string>
+    <string name="p05_recent_report_fmt">%1$d 分有效学习 · 风险率 %2$d%%</string>
     <string name="p05_entry_positioning">机位引导</string>
     <string name="p05_entry_reminders">提醒中心</string>
     <string name="p05_entry_guard">专注守护</string>
@@ -260,6 +280,8 @@
     <string name="p06_mode_standard">标准 25/5</string>
     <string name="p06_mode_deep">深度 50/10</string>
     <string name="p06_mode_health">健康优先</string>
+    <string name="p06_mode_custom">自定义专注 · %1$d 分钟</string>
+    <string name="p06_edit_custom_duration">修改自定义专注时长</string>
     <string name="p06_pause">暂停</string>
     <string name="p06_give_up">放弃本轮 / 跳过休息</string>
     <!-- ============================================================
@@ -268,6 +290,18 @@
     <string name="p02_scene_label_steps">摆放步骤</string>
     <string name="p10_apps_section">限制应用清单</string>
     <string name="p11_section_persona">提醒人格</string>
+    <string name="p11_section_focus_duration">专注时长</string>
+    <string name="p11_custom_duration_summary">当前自定义专注时长：%1$d 分钟</string>
+    <string name="p11_edit_custom_duration">修改自定义专注时长</string>
+    <string name="p11_section_guard_device">守护与设备</string>
+    <string name="p11_open_guard">专注守护</string>
+    <string name="p11_open_imu">IMU 设备绑定</string>
+    <string name="custom_duration_title">自定义专注时长</string>
+    <string name="custom_duration_hint">请输入 5–120 分钟</string>
+    <string name="custom_duration_invalid">请输入 5 到 120 之间的整数分钟</string>
+    <string name="custom_duration_saved">已保存：每轮专注 %1$d 分钟</string>
+    <string name="custom_duration_cancel">取消</string>
+    <string name="custom_duration_confirm">确定</string>
     <string name="p13_chart_title">近 7 轮趋势</string>
     <string name="p07_imu_section">IMU 通道</string>
     <string name="p07_imu_conn_fmt">连接：%1$s</string>

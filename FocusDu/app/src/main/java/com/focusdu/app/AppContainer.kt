@@ -20,6 +20,7 @@ import com.focusdu.app.imu.VisionImuArbiter
 import com.focusdu.app.imu.ble.BleImuEngine
 import com.focusdu.app.perf.DevicePerformanceMonitor
 import com.focusdu.app.pomodoro.PomodoroEngine
+import com.focusdu.app.pomodoro.PomodoroPreferences
 import com.focusdu.app.pomodoro.PomodoroStore
 import com.focusdu.app.pomodoro.RoomPomodoroStore
 import com.focusdu.app.reminder.ReminderEngine
@@ -69,6 +70,7 @@ class AppContainer(context: Context) {
     val tracker: RoomTracker = RoomTracker(db, appScope)
     val cleaner = RollingCleaner(db, appScope)
     val pomodoroStore: PomodoroStore = RoomPomodoroStore(db)
+    val pomodoroPreferences = PomodoroPreferences(appContext)
 
     val reminderEngine = ReminderEngine(clock, tracker)
     val reminderPreferences = ReminderPreferences(appContext)

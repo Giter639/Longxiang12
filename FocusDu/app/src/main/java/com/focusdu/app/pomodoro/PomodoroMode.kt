@@ -12,5 +12,6 @@ enum class PomodoroMode(
 ) {
     STANDARD("标准", 25 * 60_000L, 5 * 60_000L, false),
     DEEP("深度", 50 * 60_000L, 10 * 60_000L, false),
-    HEALTH_FIRST("健康优先", 25 * 60_000L, 5 * 60_000L, true);
+    HEALTH_FIRST("健康优先", 25 * 60_000L, 5 * 60_000L, true),
+    CUSTOM("自定义", 25 * 60_000L, 5 * 60_000L, false);
 }
