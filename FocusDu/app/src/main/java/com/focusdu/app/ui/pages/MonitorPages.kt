@@ -13,6 +13,7 @@ import com.focusdu.app.reminder.ReminderMessageResolver
 import com.focusdu.app.reminder.ReminderPersona
 import com.focusdu.app.imu.ble.BleImuEngine
 import com.focusdu.app.ui.common.BasePageFragment
+import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.FocusDurationDialog
 import com.focusdu.app.ui.common.RingCountdownView
 import com.focusdu.app.ui.common.TrendLineChart
@@ -79,15 +80,14 @@ class P06PomodoroPage : BasePageFragment() {
             ).apply { topMargin = dp(8) }
         }
         cameraCardRef = cameraCard
-        val preview = androidx.camera.view.PreviewView(requireContext()).apply {
-            implementationMode = androidx.camera.view.PreviewView.ImplementationMode.COMPATIBLE
-            scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
+        val previewBox = CameraPreviewBox(requireContext()).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 480
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
             )
         }
-        previewView = preview
-        cameraCard.addView(preview)
+        previewView = previewBox.previewView
+        cameraCard.addView(previewBox)
         val cameraHint = TextView(requireContext()).apply {
             text = getString(R.string.p06_camera_idle_hint)
             textSize = 12f

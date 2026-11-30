@@ -18,6 +18,7 @@ import com.focusdu.app.guard.GuardPermissionState
 import com.focusdu.app.ui.common.AppSessionViewModel
 import com.focusdu.app.ui.common.BasePageFragment
 import com.focusdu.app.ui.common.BaselineOutcome
+import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.PlacementDiagramView
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationState
@@ -450,16 +451,15 @@ class P03CalibrationPage : BasePageFragment() {
     }
 
     override fun onPageReady(view: android.view.View) {
-        previewView = PreviewView(requireContext()).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            scaleType = PreviewView.ScaleType.FILL_CENTER
+        val previewBox = CameraPreviewBox(requireContext()).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(360),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
+        previewView = previewBox.previewView
         val previewCard = addCard()
-        previewCard.addView(previewView)
+        previewCard.addView(previewBox)
         previewCard.clipToOutline = true
         binding.pageBody.removeView(previewCard)     // addCard 默认挂到末尾，预览卡要置顶：先摘再插回首位
         binding.pageBody.addView(previewCard, 0)

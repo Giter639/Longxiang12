@@ -47,6 +47,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | T7-03 | Room 存储与容量滚动 | `data/db/` + `data/RollingCleaner` | ✅ |
 | T6-01/02/03 | 报告七区块卡片 / 指标引擎 / 历史对比 | `report/`（`ReportGenerator.buildSections` + `MetricsCalculator` + `HistoryComparator`） | ✅ |
 | X37 | APK UI 复刻、四栏导航、设置整合、自定义专注时长 | `MainActivity` / `HomePage.kt` / `GuardPages.kt` / `PomodoroPreferences` | ✅ |
+| X38 | 统一校准页与专注页摄像头预览 | `ui/common/CameraPreviewBox` + `CameraXStreamer`（共用 640×480 取流与 3:4 FIT_CENTER 显示） | ✅ |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
