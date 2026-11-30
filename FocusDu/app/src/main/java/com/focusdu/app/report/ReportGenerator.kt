@@ -1,5 +1,7 @@
 package com.focusdu.app.report
 
+import com.focusdu.app.ai.CoachReportContext
+import com.focusdu.app.ai.ReportCoachContextBuilder
 import com.focusdu.app.core.EventTypes
 import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.core.TrackEvent
@@ -64,6 +66,25 @@ class ReportGenerator(
     suspend fun latest(): ReportEntity? = db.reportDao().recent(1).firstOrNull()
 
     suspend fun recent(n: Int): List<ReportEntity> = db.reportDao().recent(n)
+
+    /** Minimal, de-identified report context for the opt-in DeepSeek report action. */
+    suspend fun coachContext(sessionId: Long): CoachReportContext? {
+        val report = db.reportDao().bySession(sessionId) ?: return null
+        val eventEntities = db.trackEventDao().bySession(sessionId)
+        if (eventEntities.isEmpty()) return null
+        val events = eventEntities.map {
+            TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
+        }
+        val sampleCount = db.visionSampleDao().countForSession(sessionId)
+        val calculated = MetricsCalculator.calculate(events, sampleCount)
+        val metrics = calculated.withStoredReliability(report)
+        return ReportCoachContextBuilder.build(
+            report = report,
+            metrics = metrics,
+            events = events,
+            localSuggestions = ReportAdvisor.advise(metrics),
+        )
+    }
 
     /** 报告结构化区块（P12 卡片化渲染用），对齐 docx 报告内容表七区块 */
     data class ReportSection(val title: String, val lines: List<String>)

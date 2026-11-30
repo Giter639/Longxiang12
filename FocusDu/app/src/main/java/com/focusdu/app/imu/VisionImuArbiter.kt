@@ -4,7 +4,9 @@ import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.vision.protocol.VisionSample
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * X26 视觉×IMU 融合仲裁（主备切换式，v0 规则可解释，答辩口径）。
@@ -43,12 +45,15 @@ class VisionImuArbiter(
     private var source = Source.VISION
     private var lastVisionAtMs: Long? = null   // null = 从未见过有效视觉样本
     private var lastImuAtMs: Long? = null      // null = 从未见过 IMU 样本
+    private val _activeSource = MutableStateFlow(SOURCE_VISION)
+    val activeSource: StateFlow<String> = _activeSource
 
     fun onVisionSample(sample: VisionSample) {
         val now = clock.nowMs()
         if (sample.conf >= 0.5f) {
             lastVisionAtMs = now
             source = Source.VISION   // 恢复即切回
+            _activeSource.value = SOURCE_VISION
             _arbitrated.tryEmit(sample)
         }
         // 低置信样本：不刷新健康度、不上仲裁流（遮挡判定交给 IMU）
@@ -66,12 +71,15 @@ class VisionImuArbiter(
             imuHealthy
         ) {
             source = Source.IMU      // 视觉断流/遮挡，IMU 兜底接管
+            _activeSource.value = SOURCE_IMU
         }
         if (source == Source.IMU) {
             _arbitrated.tryEmit(ImuVisionBridge.toVisionSample(sample))
         }
     }
 
-    /** 当前生效源（P07 观测/答辩演示用；不参与判定） */
-    fun activeSource(): String = if (source == Source.VISION) "vision" else "imu"
+    companion object {
+        const val SOURCE_VISION = "vision"
+        const val SOURCE_IMU = "imu"
+    }
 }

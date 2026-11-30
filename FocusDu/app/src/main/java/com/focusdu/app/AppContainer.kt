@@ -2,6 +2,9 @@ package com.focusdu.app
 
 import android.content.Context
 import android.util.Log
+import com.focusdu.app.ai.AiSettings
+import com.focusdu.app.ai.DeepSeekClient
+import com.focusdu.app.ai.DeepSeekFocusCoach
 import com.focusdu.app.core.AndroidMonotonicClock
 import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.data.RollingCleaner
@@ -138,6 +141,8 @@ class AppContainer(context: Context) {
     val stateArbiter = VisionImuArbiter(clock)
     val baselineStore = BaselineStore(db)
     val reportGenerator = ReportGenerator(db, tracker, clock, cleaner)
+    val aiSettings = AiSettings(appContext)
+    val deepSeekFocusCoach = DeepSeekFocusCoach(appContext, aiSettings, DeepSeekClient())
 
     private val spanLogger = StateSpanLogger(clock, tracker, pomodoroEngine.state, debouncer.ui)
     private val riskWire = RiskEventWire(clock, reminderEngine, pomodoroEngine, debouncer.ui, pomodoroEngine.state)

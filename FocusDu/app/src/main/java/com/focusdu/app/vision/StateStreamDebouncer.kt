@@ -36,6 +36,13 @@ class StateStreamDebouncer(
             val conf: Float,
             val distanceBand: String,
             val drowsiness: String,
+            val facePresent: Boolean,
+            val headPitchDeg: Float,
+            val headYawDeg: Float,
+            val headForwardDeg: Float,
+            val shoulderTiltDeg: Float,
+            val eyeOpenRatio: Float,
+            val offScreenRatio: Float,
             val sinceMs: Long,       // 该状态从何时起（单调时钟）
             val updatedAtMs: Long,
         ) : UiState
@@ -93,6 +100,13 @@ class StateStreamDebouncer(
             conf = s.conf,
             distanceBand = s.distanceBand,
             drowsiness = s.drowsiness,
+            facePresent = s.facePresent,
+            headPitchDeg = s.headPitchDeg,
+            headYawDeg = s.headYawDeg,
+            headForwardDeg = s.headForwardDeg,
+            shoulderTiltDeg = s.shoulderTiltDeg,
+            eyeOpenRatio = s.eyeOpenRatio,
+            offScreenRatio = s.offScreenRatio,
             sinceMs = since,
             updatedAtMs = now,
         )
