@@ -261,6 +261,17 @@ class P07VisionMonitorPage : BasePageFragment() {
         coachCard.addView(aiSummary)
         coachCard.addView(aiEvidence)
         coachCard.addView(aiSource)
+        // X40：明确本页判读是端侧规则引擎，不调用大模型（避免与 P12 的 DeepSeek 混淆）
+        coachCard.addView(TextView(requireContext()).apply {
+            setText(R.string.p07_ai_local_note)
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_text_hint))
+            setLineSpacing(dp(2).toFloat(), 1f)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+        })
 
         var baseline: PersonalBaseline? = null
         viewLifecycleOwner.lifecycleScope.launch {
