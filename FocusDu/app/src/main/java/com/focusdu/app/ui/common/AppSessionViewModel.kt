@@ -138,6 +138,15 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     // ---- 番茄页摄像头预览开关（X33） ----
     fun setSessionPreview(view: PreviewView?) = container.sessionCamera.setSessionPreview(view)
 
+    // ---- X41 精度样本导出（评测用） ----
+    fun exportPrecisionSamples(onResult: (String) -> Unit) = viewModelScope.launch {
+        val file = runCatching { container.sampleExporter.exportAll() }.getOrNull()
+        onResult(
+            if (file == null) container.appContext.getString(R.string.p11_export_empty)
+            else container.appContext.getString(R.string.p11_export_done, file.absolutePath)
+        )
+    }
+
     // ---- IMU 设备绑定（X23） ----
     fun imuRequiredPermissions(): List<String> =
         (container.imuEngine as? BleImuEngine)?.requiredPermissions() ?: emptyList()

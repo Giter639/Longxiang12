@@ -72,6 +72,7 @@ class AppContainer(context: Context) {
     val db = AppDatabase.build(appContext)
     val tracker: RoomTracker = RoomTracker(db, appScope)
     val cleaner = RollingCleaner(db, appScope)
+    val sampleExporter = com.focusdu.app.data.SampleExporter(appContext, db)   // X41 精度样本导出
     val pomodoroStore: PomodoroStore = RoomPomodoroStore(db)
     val pomodoroPreferences = PomodoroPreferences(appContext)
 

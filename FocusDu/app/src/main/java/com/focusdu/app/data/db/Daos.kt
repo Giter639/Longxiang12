@@ -35,6 +35,13 @@ interface VisionSampleDao {
     /** 报告生成后原始样本即无用（口径重算只用 events），立即释放空间 */
     @Query("DELETE FROM vision_samples WHERE sessionId = :sessionId")
     suspend fun deleteSession(sessionId: Long)
+
+    /** X41 精度评测：导出全部样本（报告生成前调用，之后样本会被清理） */
+    @Query("SELECT * FROM vision_samples ORDER BY sessionId, atMs")
+    suspend fun all(): List<VisionSampleEntity>
+
+    @Query("SELECT DISTINCT sessionId FROM vision_samples ORDER BY sessionId")
+    suspend fun sessionIds(): List<Long>
 }
 
 @Dao
