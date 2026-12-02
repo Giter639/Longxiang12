@@ -1,0 +1,4 @@
+
+# 调试临时文件（adb ui dump）
+ui*.xml
+nodes.txt
