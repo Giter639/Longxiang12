@@ -326,7 +326,8 @@
     <!-- ============================================================
          X39 AI 专注教练：P07 可解释状态 + P12 DeepSeek 总结/问答
          ============================================================ -->
-    <string name="p07_ai_section">AI 专注教练</string>
+    <string name="p07_ai_section">实时判读依据</string>
+    <string name="p07_ai_local_note">本页判读由端侧规则引擎依据检测到的信号生成，不联网、不调用大模型。</string>
     <string name="p07_ai_waiting">AI 正在等待有效的面部、身体与 IMU 信号。</string>
     <string name="p07_ai_interrupted">视觉与 IMU 暂时都没有有效信号，AI 不会据此猜测你的状态。</string>
     <string name="p07_ai_camera_idle">开始专注后，AI 会结合个人基线、面部姿态和身体姿态解释当前状态。</string>
