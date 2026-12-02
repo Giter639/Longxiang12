@@ -139,12 +139,15 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     fun setSessionPreview(view: PreviewView?) = container.sessionCamera.setSessionPreview(view)
 
     // ---- X41 精度样本导出（评测用） ----
-    fun exportPrecisionSamples(onResult: (String) -> Unit) = viewModelScope.launch {
+    /** @param onExported 返回 (提示文案, 可分享的文件)；文件为 null 表示无样本 */
+    fun exportPrecisionSamples(onExported: (String, java.io.File?) -> Unit) = viewModelScope.launch {
         val file = runCatching { container.sampleExporter.exportAll() }.getOrNull()
-        onResult(
-            if (file == null) container.appContext.getString(R.string.p11_export_empty)
-            else container.appContext.getString(R.string.p11_export_done, file.absolutePath)
-        )
+        val msg = if (file == null) {
+            container.appContext.getString(R.string.p11_export_empty)
+        } else {
+            container.appContext.getString(R.string.p11_export_done, file.name)
+        }
+        onExported(msg, file)
     }
 
     // ---- IMU 设备绑定（X23） ----

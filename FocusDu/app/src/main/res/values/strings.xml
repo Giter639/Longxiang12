@@ -407,7 +407,8 @@
     <string name="p06_open_live_status">查看实时状态与 AI 判读</string>
     <string name="p11_section_precision">算法精度自测</string>
     <string name="p11_export_samples">导出精度样本（CSV）</string>
-    <string name="p11_export_done">已导出：%1$s
-用 adb pull 取出后运行 tools/evaluate_precision.py</string>
+    <string name="p11_export_done">已导出 %1$s，请在分享面板发给电脑或队友</string>
+    <string name="p11_export_share">分享样本 CSV</string>
+    <string name="p11_export_share_failed">分享失败：可尝试在设置页重试，或用 adb 导出</string>
     <string name="p11_export_empty">暂无样本：请先开启一轮专注并保持相机可见</string>
 </resources>
