@@ -400,4 +400,8 @@
     <string name="p12_ai_error_network">网络连接失败，本地报告和规则建议仍可正常使用。</string>
     <string name="p12_ai_error_invalid_response">AI 返回内容不完整，已保留本地报告，请稍后重试。</string>
     <string name="p12_ai_error_no_report">没有找到可用于分析的本轮报告。</string>
+    <string name="p11_section_ai">AI 专注教练</string>
+    <string name="p11_configure_ai">配置 DeepSeek 接口</string>
+    <string name="p12_ai_key_kept">已沿用本机已保存的 Key</string>
+    <string name="p06_open_live_status">查看实时状态与 AI 判读</string>
 </resources>
