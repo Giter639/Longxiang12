@@ -78,4 +78,49 @@ class DrowsinessDetectorTest {
         assertEquals(0L, f.closedMs)
         assertFalse(f.yawnActive)
     }
+
+    @Test
+    fun `invalid eye signal ignores closed and slow blink features`() {
+        val d = DrowsinessDetector()
+
+        var f = d.update(1_000, 0.1f, 4f, 8f, 0.05f, 0.95f, true, false, true)
+        assertEquals(0L, f.closedMs)
+        assertFalse(f.slowBlink)
+
+        f = d.update(35_000, 0.1f, 4f, 8f, 0.05f, 0.95f, true, false, true)
+        assertEquals(0L, f.closedMs)
+        assertFalse(f.slowBlink)
+    }
+
+    @Test
+    fun `invalid eye signal keeps nod and yawn degradation available`() {
+        val d = DrowsinessDetector()
+        var ts = 0L
+        repeat(20) {
+            d.update(ts, 0.9f, 16f, 10f, 0.05f, 0.95f, true, false, true)
+            ts += 100
+        }
+        repeat(2) {
+            d.update(ts, 0.9f, 16f, 24f, 0.05f, 0.95f, true, false, true)
+            ts += 700
+            d.update(ts, 0.9f, 16f, 10f, 0.05f, 0.95f, true, false, true)
+            ts += 2_000
+        }
+        d.update(ts, 0.9f, 16f, 10f, 0.7f, 0.95f, true, false, true)
+        val f = d.update(ts + 1_300, 0.9f, 16f, 10f, 0.7f, 0.95f, true, false, true)
+
+        assertEquals(2, f.nodCount)
+        assertTrue(f.yawnActive)
+        assertFalse(f.slowBlink)
+    }
+
+    @Test
+    fun `invalid mouth signal does not create a yawn`() {
+        val d = DrowsinessDetector()
+
+        var f = d.update(1_000, 0.9f, 16f, 8f, 0.8f, 0.95f, true, true, false)
+        assertFalse(f.yawnActive)
+        f = d.update(3_000, 0.9f, 16f, 8f, 0.8f, 0.95f, true, true, false)
+        assertFalse(f.yawnActive)
+    }
 }

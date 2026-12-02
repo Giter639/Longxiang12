@@ -56,4 +56,14 @@ class BlinkCounterTest {
         val after = c.update(1200, 0.9f, 0.95f, false)
         assertEquals(0, after.blinksInWindow)
     }
+
+    @Test
+    fun `invalid eye signal does not count a blink`() {
+        val c = BlinkCounter()
+        c.update(0, 0.9f, 0.95f, true)
+        c.update(200, 0.1f, 0.95f, true, false)
+        val stats = c.update(400, 0.9f, 0.95f, true, false)
+
+        assertEquals(0, stats.blinksInWindow)
+    }
 }

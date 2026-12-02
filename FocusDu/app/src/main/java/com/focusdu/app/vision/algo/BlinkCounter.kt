@@ -43,8 +43,14 @@ class BlinkCounter(config: Config = Config()) {
         eyeOpen = false; closedSinceMs = UNSET; lastBlinkMs = 0; lastTsMs = 0
     }
 
-    fun update(tsMs: Long, eyeOpenRatio: Float, conf: Float, facePresent: Boolean): Stats {
-        if (conf >= cfg.minValidConf && facePresent) {
+    fun update(
+        tsMs: Long,
+        eyeOpenRatio: Float,
+        conf: Float,
+        facePresent: Boolean,
+        eyeSignalValid: Boolean = true,
+    ): Stats {
+        if (conf >= cfg.minValidConf && facePresent && eyeSignalValid) {
             if (!eyeOpen && eyeOpenRatio > cfg.openThreshold) {
                 // 闭→睁：结算一次闭合时长
                 if (closedSinceMs >= 0) {
@@ -60,6 +66,9 @@ class BlinkCounter(config: Config = Config()) {
                 eyeOpen = false
                 closedSinceMs = tsMs
             }
+        } else {
+            eyeOpen = false
+            closedSinceMs = UNSET
         }
         lastTsMs = tsMs
         while (blinkTimestamps.isNotEmpty() && blinkTimestamps.first() < tsMs - cfg.windowMs) {

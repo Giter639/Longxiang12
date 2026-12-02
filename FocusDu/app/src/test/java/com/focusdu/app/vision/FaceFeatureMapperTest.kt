@@ -3,6 +3,7 @@ package com.focusdu.app.vision
 import com.google.mediapipe.tasks.components.containers.Category
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -74,28 +75,33 @@ class FaceFeatureMapperTest {
 
     @Test
     fun `blendshape映射——眨眼均值取补、jawOpen直通`() {
-        val (eyeOpen, mouth) = FaceFeatureMapper.eyeAndMouthFromBlendshapes(
+        val signals = FaceFeatureMapper.eyeAndMouthFromBlendshapes(
             listOf(
                 cat(FaceFeatureMapper.BS_EYE_BLINK_LEFT, 0.9f),
                 cat(FaceFeatureMapper.BS_EYE_BLINK_RIGHT, 0.1f),
                 cat(FaceFeatureMapper.BS_JAW_OPEN, 0.5f),
             ),
         )
-        assertEquals(0.5f, eyeOpen, 0.01f)
-        assertEquals(0.5f, mouth, 0.01f)
+        assertEquals(0.5f, signals.eyeOpenRatio, 0.01f)
+        assertEquals(0.5f, signals.mouthOpenRatio, 0.01f)
+        assertTrue(signals.eyeAvailable)
+        assertTrue(signals.mouthAvailable)
     }
 
     @Test
     fun `blendshape缺省——全开全闭边界`() {
-        val (open, closed) = FaceFeatureMapper.eyeAndMouthFromBlendshapes(
+        val signals = FaceFeatureMapper.eyeAndMouthFromBlendshapes(
             listOf(
                 cat(FaceFeatureMapper.BS_EYE_BLINK_LEFT, 1f),
                 cat(FaceFeatureMapper.BS_EYE_BLINK_RIGHT, 1f),
                 cat(FaceFeatureMapper.BS_JAW_OPEN, 0f),
             ),
         )
+        val open = signals.eyeOpenRatio
         assertEquals(0f, open, 0.001f) // 全闭眼
-        assertEquals(0f, closed, 0.001f)
+        assertEquals(0f, signals.mouthOpenRatio, 0.001f)
+        assertTrue(signals.eyeAvailable)
+        assertTrue(signals.mouthAvailable)
     }
 
     @Test
@@ -154,5 +160,33 @@ class FaceFeatureMapperTest {
         assertNotNull(box)
         assertTrue(scale > 0f)
         assertTrue(!angles.pitchDeg.isNaN() && !angles.yawDeg.isNaN() && !angles.forwardDeg.isNaN())
+    }
+
+    @Test
+    fun `blendshape missing marks eye signal unavailable`() {
+        val signals = FaceFeatureMapper.eyeAndMouthFromBlendshapes(
+            listOf(cat(FaceFeatureMapper.BS_JAW_OPEN, 0.4f)),
+        )
+
+        assertEquals(1f, signals.eyeOpenRatio, 0.001f)
+        assertFalse(signals.eyeAvailable)
+        assertTrue(signals.mouthAvailable)
+    }
+
+    @Test
+    fun `eye glare ratio detects specular overexposure`() {
+        val size = 20
+        val landmarks = List(400) { lm(0.5f, 0.5f) }.toMutableList()
+        val eyeIndices = listOf(33, 133, 159, 145, 263, 362, 386, 374)
+        eyeIndices.forEachIndexed { index, landmarkIndex ->
+            val x = 0.25f + (index % 4) * 0.1f
+            val y = if (index < 4) 0.4f else 0.45f
+            landmarks[landmarkIndex] = lm(x, y)
+        }
+        val gray = IntArray(size * size) { 255 }
+
+        val ratio = FaceFeatureMapper.eyeGlareRatio(landmarks, gray, size, size)
+
+        assertEquals(1f, ratio, 0.001f)
     }
 }
