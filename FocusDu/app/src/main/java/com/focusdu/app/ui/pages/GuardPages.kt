@@ -1,5 +1,6 @@
 package com.focusdu.app.ui.pages
 
+import android.content.Intent
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
@@ -189,8 +190,10 @@ class P11PersonaThemePage : BasePageFragment() {
         // X41：精度评测样本导出（评测前务必导出，报告生成后原始样本会被清理）
         addSectionLabel(getString(R.string.p11_section_precision))
         addButton(getString(R.string.p11_export_samples)) {
-            vm.exportPrecisionSamples { msg ->
-                if (view != null) android.widget.Toast.makeText(requireContext(), msg, android.widget.Toast.LENGTH_LONG).show()
+            vm.exportPrecisionSamples { msg, file ->
+                if (view == null) return@exportPrecisionSamples
+                android.widget.Toast.makeText(requireContext(), msg, android.widget.Toast.LENGTH_LONG).show()
+                if (file != null) shareCsv(file)
             }
         }
 
@@ -218,6 +221,28 @@ class P11PersonaThemePage : BasePageFragment() {
                     personaDescription(selected),
                 )
             }
+        }
+    }
+
+    /** X41：用系统分享把 CSV 发出去（微信/邮件/网盘皆可），免去 adb 取文件 */
+    private fun shareCsv(file: java.io.File) {
+        runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                requireContext(),
+                "${requireContext().packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, file.name)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, getString(R.string.p11_export_share)))
+        }.onFailure {
+            android.widget.Toast.makeText(
+                requireContext(), R.string.p11_export_share_failed, android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
