@@ -405,4 +405,9 @@
     <string name="p11_configure_ai">配置 DeepSeek 接口</string>
     <string name="p12_ai_key_kept">已沿用本机已保存的 Key</string>
     <string name="p06_open_live_status">查看实时状态与 AI 判读</string>
+    <string name="p11_section_precision">算法精度自测</string>
+    <string name="p11_export_samples">导出精度样本（CSV）</string>
+    <string name="p11_export_done">已导出：%1$s
+用 adb pull 取出后运行 tools/evaluate_precision.py</string>
+    <string name="p11_export_empty">暂无样本：请先开启一轮专注并保持相机可见</string>
 </resources>

@@ -186,6 +186,14 @@ class P11PersonaThemePage : BasePageFragment() {
         }
         refreshAiStatus()
 
+        // X41：精度评测样本导出（评测前务必导出，报告生成后原始样本会被清理）
+        addSectionLabel(getString(R.string.p11_section_precision))
+        addButton(getString(R.string.p11_export_samples)) {
+            vm.exportPrecisionSamples { msg ->
+                if (view != null) android.widget.Toast.makeText(requireContext(), msg, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             vm.customFocusMinutes.collect { minutes ->
                 customDurationSummary.text =
