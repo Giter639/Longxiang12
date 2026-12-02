@@ -121,6 +121,10 @@ class P06PomodoroPage : BasePageFragment() {
         }
         pauseResumeBtn = addButton(getString(R.string.p06_pause)) { togglePause() }
         addButton(getString(R.string.p06_give_up)) { vm.giveUp() }
+        // X38：专注时最关心实时判读，P06 加直达 P07 的入口（P07 不在底部导航里）
+        addButton(getString(R.string.p06_open_live_status)) {
+            navigateTo(R.id.p07VisionMonitorPage)
+        }
 
         // 提醒边缘横幅（REMIND 决策到达时显示 4 秒；语义色走资源）
         banner = TextView(requireContext()).apply {

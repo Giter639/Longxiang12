@@ -9,6 +9,7 @@ import com.focusdu.app.guard.GuardPermission
 import com.focusdu.app.guard.GuardPermissionState
 import com.focusdu.app.guard.LaunchableApp
 import com.focusdu.app.reminder.ReminderPersona
+import com.focusdu.app.ui.common.AiConfigDialog
 import com.focusdu.app.ui.common.BasePageFragment
 import com.focusdu.app.ui.common.FocusDurationDialog
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +139,7 @@ class P11PersonaThemePage : BasePageFragment() {
 
     private val personaButtons = mutableMapOf<ReminderPersona, MaterialButton>()
     private lateinit var customDurationSummary: android.widget.TextView
+    private lateinit var aiStatusText: android.widget.TextView
 
     override fun onPageReady(view: android.view.View) {
         addSectionLabel(getString(R.string.p11_section_focus_duration))
@@ -166,6 +168,24 @@ class P11PersonaThemePage : BasePageFragment() {
         addButton(getString(R.string.p11_open_guard)) { navigateTo(R.id.p10GuardInterceptPage) }
         addButton(getString(R.string.p11_open_imu)) { navigateTo(R.id.p15ImuBindingPage) }
 
+        // X38：AI 接口配置入口（此前只在 P12 报告页，用户找不到）
+        addSectionLabel(getString(R.string.p11_section_ai))
+        aiStatusText = android.widget.TextView(requireContext()).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) }
+        }
+        binding.pageBody.addView(aiStatusText)
+        addButton(getString(R.string.p11_configure_ai)) {
+            AiConfigDialog.show(requireContext(), vm.aiSettingsSnapshot()) { key, model, endpoint ->
+                vm.saveAiConfig(key, model, endpoint).also { refreshAiStatus() }
+            }
+        }
+        refreshAiStatus()
+
         viewLifecycleOwner.lifecycleScope.launch {
             vm.customFocusMinutes.collect { minutes ->
                 customDurationSummary.text =
@@ -192,6 +212,18 @@ class P11PersonaThemePage : BasePageFragment() {
             }
         }
     }
+
+    private fun refreshAiStatus() {
+        if (!::aiStatusText.isInitialized) return
+        val s = vm.aiSettingsSnapshot()
+        aiStatusText.text = if (s.configured) {
+            getString(R.string.p12_ai_configured, s.model)
+        } else {
+            getString(R.string.p12_ai_not_configured)
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun personaLabel(persona: ReminderPersona): String = getString(
         when (persona) {
