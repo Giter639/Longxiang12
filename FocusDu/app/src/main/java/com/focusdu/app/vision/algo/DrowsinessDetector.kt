@@ -59,6 +59,8 @@ class DrowsinessDetector(config: Config = Config()) {
         mouthOpenRatio: Float,
         conf: Float,
         facePresent: Boolean,
+        eyeSignalValid: Boolean = true,
+        mouthSignalValid: Boolean = true,
     ): Features {
         if (conf < cfg.minValidConf || !facePresent) {
             // 无人脸时全部特征复位（离开/离屏不属于困倦）
@@ -67,7 +69,11 @@ class DrowsinessDetector(config: Config = Config()) {
         }
 
         // —— 闭眼延长
-        val closedMs = if (eyeOpenRatio < cfg.closedEnterRatio) {
+        if (!eyeSignalValid) {
+            closedSinceMs = UNSET
+            slowBlinkSinceMs = UNSET
+        }
+        val closedMs = if (eyeSignalValid && eyeOpenRatio < cfg.closedEnterRatio) {
             if (closedSinceMs < 0) closedSinceMs = tsMs
             tsMs - closedSinceMs
         } else {
@@ -76,13 +82,17 @@ class DrowsinessDetector(config: Config = Config()) {
         }
 
         // —— 眨眼变慢（持续确认，防单帧噪声）
-        slowBlinkSinceMs = if (blinkRatePerMin < cfg.slowBlinkRate) {
-            if (slowBlinkSinceMs < 0) slowBlinkSinceMs = tsMs
-            slowBlinkSinceMs
+        val slowBlink = if (eyeSignalValid) {
+            slowBlinkSinceMs = if (blinkRatePerMin < cfg.slowBlinkRate) {
+                if (slowBlinkSinceMs < 0) slowBlinkSinceMs = tsMs
+                slowBlinkSinceMs
+            } else {
+                UNSET
+            }
+            slowBlinkSinceMs >= 0 && tsMs - slowBlinkSinceMs >= cfg.slowBlinkSustainMs
         } else {
-            UNSET
+            false
         }
-        val slowBlink = slowBlinkSinceMs >= 0 && tsMs - slowBlinkSinceMs >= cfg.slowBlinkSustainMs
 
         // —— 点头：相对缓变基线的快速下跌-回升周期
         if (pitchEma.isNaN()) pitchEma = pitchDeg
@@ -105,7 +115,11 @@ class DrowsinessDetector(config: Config = Config()) {
         }
 
         // —— 打哈欠
-        yawnSinceMs = if (mouthOpenRatio > cfg.yawnEnterRatio) {
+        if (!mouthSignalValid) {
+            yawnSinceMs = UNSET
+            lastYawnEndMs = 0L
+        }
+        yawnSinceMs = if (mouthSignalValid && mouthOpenRatio > cfg.yawnEnterRatio) {
             if (yawnSinceMs < 0) yawnSinceMs = tsMs
             yawnSinceMs
         } else {

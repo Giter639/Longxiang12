@@ -18,6 +18,12 @@ object FaceFeatureMapper {
     // FaceMesh 468/478 拓扑关键点索引
     const val IDX_LEFT_EYE_OUTER = 33
     const val IDX_RIGHT_EYE_OUTER = 263
+    const val IDX_LEFT_EYE_INNER = 133
+    const val IDX_RIGHT_EYE_INNER = 362
+    const val IDX_LEFT_EYE_UPPER = 159
+    const val IDX_LEFT_EYE_LOWER = 145
+    const val IDX_RIGHT_EYE_UPPER = 386
+    const val IDX_RIGHT_EYE_LOWER = 374
     const val IDX_NOSE_TIP = 1
     const val IDX_CHIN = 152
     const val IDX_FOREHEAD = 10
@@ -87,17 +93,87 @@ object FaceFeatureMapper {
     }
 
     /** blendshape → 眼口指标：eyeOpenRatio=1−眨眼均值，mouthOpenRatio=jawOpen */
-    fun eyeAndMouthFromBlendshapes(blendshapes: List<Category>): Pair<Float, Float> {
+    data class EyeMouthSignals(
+        val eyeOpenRatio: Float = 1f,
+        val mouthOpenRatio: Float = 0f,
+        val eyeAvailable: Boolean = false,
+        val mouthAvailable: Boolean = false,
+    )
+
+    /** Blendshape -> eye/mouth metrics with explicit availability for graceful degradation. */
+    fun eyeAndMouthFromBlendshapes(blendshapes: List<Category>): EyeMouthSignals {
         var blinkSum = 0f; var blinkCount = 0; var jaw = 0f
+        var mouthAvailable = false
         for (c in blendshapes) {
             when (c.categoryName()) {
                 BS_EYE_BLINK_LEFT -> { blinkSum += c.score(); blinkCount++ }
                 BS_EYE_BLINK_RIGHT -> { blinkSum += c.score(); blinkCount++ }
-                BS_JAW_OPEN -> jaw = c.score()
+                BS_JAW_OPEN -> { jaw = c.score(); mouthAvailable = true }
             }
         }
-        val eyeOpen = if (blinkCount == 0) 1f else 1f - (blinkSum / blinkCount)
-        return eyeOpen.coerceIn(0f, 1f) to jaw.coerceIn(0f, 1f)
+        val eyeAvailable = blinkCount == 2
+        val eyeOpen = if (!eyeAvailable) 1f else 1f - (blinkSum / blinkCount)
+        return EyeMouthSignals(
+            eyeOpenRatio = eyeOpen.coerceIn(0f, 1f),
+            mouthOpenRatio = jaw.coerceIn(0f, 1f),
+            eyeAvailable = eyeAvailable,
+            mouthAvailable = mouthAvailable,
+        )
+    }
+
+    /**
+     * Estimates specular overexposure around both eyes on the cached grayscale frame.
+     * High glare makes blendshape eye signals unreliable, so drowsiness can use non-eye features.
+     */
+    fun eyeGlareRatio(
+        landmarks: List<NormalizedLandmark>,
+        gray: IntArray,
+        imageWidth: Int,
+        imageHeight: Int,
+        overexposedThreshold: Int = 248,
+    ): Float {
+        val maxLandmarkIndex = maxOf(
+            IDX_LEFT_EYE_OUTER,
+            IDX_LEFT_EYE_INNER,
+            IDX_LEFT_EYE_UPPER,
+            IDX_LEFT_EYE_LOWER,
+            IDX_RIGHT_EYE_OUTER,
+            IDX_RIGHT_EYE_INNER,
+            IDX_RIGHT_EYE_UPPER,
+            IDX_RIGHT_EYE_LOWER,
+        )
+        if (landmarks.size <= maxLandmarkIndex || imageWidth <= 0 || imageHeight <= 0 ||
+            gray.size != imageWidth * imageHeight
+        ) {
+            return 0f
+        }
+        val eyeIndices = intArrayOf(
+            IDX_LEFT_EYE_OUTER,
+            IDX_LEFT_EYE_INNER,
+            IDX_LEFT_EYE_UPPER,
+            IDX_LEFT_EYE_LOWER,
+            IDX_RIGHT_EYE_OUTER,
+            IDX_RIGHT_EYE_INNER,
+            IDX_RIGHT_EYE_UPPER,
+            IDX_RIGHT_EYE_LOWER,
+        )
+        val xs = eyeIndices.map { (landmarks[it].x() * imageWidth).toInt() }
+        val ys = eyeIndices.map { (landmarks[it].y() * imageHeight).toInt() }
+        val expandX = ((xs.max() - xs.min()) * 0.1f).toInt().coerceAtLeast(1)
+        val expandY = ((ys.max() - ys.min()) * 0.3f).toInt().coerceAtLeast(1)
+        val left = (xs.min() - expandX).coerceIn(0, imageWidth - 1)
+        val right = (xs.max() + expandX).coerceIn(0, imageWidth - 1)
+        val top = (ys.min() - expandY).coerceIn(0, imageHeight - 1)
+        val bottom = (ys.max() + expandY).coerceIn(0, imageHeight - 1)
+        var overexposed = 0
+        var total = 0
+        for (y in top..bottom) {
+            for (x in left..right) {
+                total++
+                if (gray[y * imageWidth + x] >= overexposedThreshold) overexposed++
+            }
+        }
+        return if (total == 0) 0f else overexposed.toFloat() / total
     }
 
     /**

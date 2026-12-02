@@ -13,6 +13,7 @@ import com.focusdu.app.vision.algo.BlinkCounter
 import com.focusdu.app.vision.algo.DistanceMonitor
 import com.focusdu.app.vision.algo.DrowsinessDetector
 import com.focusdu.app.vision.algo.DrowsinessGrader
+import com.focusdu.app.vision.algo.FaceLossHeadDownTracker
 import com.focusdu.app.vision.algo.FusionStateMachine
 import com.focusdu.app.vision.algo.LightClassifier
 import com.focusdu.app.vision.algo.OffScreenTracker
@@ -66,6 +67,7 @@ class MediaPipeVisionEngine(
         val lookUpPitchDeg: Float = -10f,
         val grayDownscaleW: Int = 160,
         val grayDownscaleH: Int = 120,
+        val eyeGlareInvalidRatio: Float = 0.18f, // 双眼区域高光占比超过该值则降级
     )
 
     private val cfg = config
@@ -83,6 +85,7 @@ class MediaPipeVisionEngine(
     private val postureDetector = PostureDetector()
     private val blinkCounter = BlinkCounter()
     private val drowsinessDetector = DrowsinessDetector()
+    private val faceLossHeadDown = FaceLossHeadDownTracker()
     private val offScreenTracker = OffScreenTracker()
     private val sittingMonitor = com.focusdu.app.vision.algo.SittingMonitor()
     private val fusion = FusionStateMachine()
@@ -245,13 +248,23 @@ class MediaPipeVisionEngine(
         }
 
         // 眼口
-        var eyeOpen = 1f; var mouthOpen = 0f
+        var expression = FaceFeatureMapper.EyeMouthSignals()
         result.faceBlendshapes().ifPresent { bs ->
             bs.firstOrNull()?.let { cats ->
-                val (e, m) = FaceFeatureMapper.eyeAndMouthFromBlendshapes(cats)
-                eyeOpen = e; mouthOpen = m
+                expression = FaceFeatureMapper.eyeAndMouthFromBlendshapes(cats)
             }
         }
+        val eyeGlareRatio = if (facePresent && landmarks != null) {
+            lastGray?.let { gray ->
+                FaceFeatureMapper.eyeGlareRatio(landmarks, gray, lastFrameW, lastFrameH)
+            } ?: 0f
+        } else {
+            0f
+        }
+        val eyeSignalValid = facePresent &&
+            expression.eyeAvailable &&
+            eyeGlareRatio <= cfg.eyeGlareInvalidRatio
+        val mouthSignalValid = facePresent && expression.mouthAvailable
 
         // 尺度与亮度
         val scale = if (facePresent && landmarks != null)
@@ -266,16 +279,44 @@ class MediaPipeVisionEngine(
             ?.value
         val band = distanceMonitor?.update(tsMs, scale, cfg.confidence)
             ?: DistanceMonitor.BAND_NORMAL // 无基线不判距离（上层引导校准）
-        val postureEvent = postureDetector.update(
+        val directPostureEvent = postureDetector.update(
             tsMs,
             pitch,
             body?.forwardLeanDeg ?: 0f,
             body?.shoulderTiltDeg ?: 0f,
             cfg.confidence,
         )
-        val blinkStats = blinkCounter.update(tsMs, eyeOpen, cfg.confidence, facePresent)
+        val faceLossHeadDownActive = faceLossHeadDown.update(
+            tsMs = tsMs,
+            facePresent = facePresent,
+            pitchDeg = pitch,
+            yawDeg = yaw,
+            bodyVisible = body != null,
+        )
+        val postureEvent = if (
+            directPostureEvent == PostureDetector.EVENT_NONE && faceLossHeadDownActive
+        ) {
+            PostureDetector.EVENT_HEAD_DOWN
+        } else {
+            directPostureEvent
+        }
+        val blinkStats = blinkCounter.update(
+            tsMs,
+            expression.eyeOpenRatio,
+            cfg.confidence,
+            facePresent,
+            eyeSignalValid,
+        )
         val drowsyFeatures = drowsinessDetector.update(
-            tsMs, eyeOpen, blinkStats.blinkRatePerMin, pitch, mouthOpen, cfg.confidence, facePresent,
+            tsMs,
+            expression.eyeOpenRatio,
+            blinkStats.blinkRatePerMin,
+            pitch,
+            expression.mouthOpenRatio,
+            cfg.confidence,
+            facePresent,
+            eyeSignalValid,
+            mouthSignalValid,
         )
         val drowsiness = DrowsinessGrader.grade(drowsyFeatures)
         val rawOffScreen = if (kotlin.math.abs(yaw) >= cfg.lookAwayYawDeg ||
@@ -307,9 +348,9 @@ class MediaPipeVisionEngine(
                 headYawDeg = yaw,
                 headForwardDeg = body?.forwardLeanDeg ?: 0f,
                 shoulderTiltDeg = body?.shoulderTiltDeg ?: 0f,
-                eyeOpenRatio = eyeOpen,
+                eyeOpenRatio = if (eyeSignalValid) expression.eyeOpenRatio else 0f,
                 blinkRatePerMin = blinkStats.blinkRatePerMin,
-                mouthOpenRatio = mouthOpen,
+                mouthOpenRatio = if (mouthSignalValid) expression.mouthOpenRatio else 0f,
                 lumFace = lum.lumFace,
                 lumDesktop = lum.lumDesktop,
                 lumBackground = lum.lumBackground,
