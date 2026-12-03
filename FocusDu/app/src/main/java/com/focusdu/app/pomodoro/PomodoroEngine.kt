@@ -30,6 +30,8 @@ data class PomodoroState(
     val earlyBreakTriggered: Boolean = false,
     /** 健康优先：提前休息后下一轮自动缩短到的目标时长（0=不缩短） */
     val nextFocusTargetMs: Long = 0,
+    val taskId: Long? = null,
+    val taskTitleSnapshot: String? = null,
 )
 
 /**
@@ -58,13 +60,19 @@ class PomodoroEngine(
     private var pauseStart = 0L        // >0 表示正处于暂停
     private var ticker: Job? = null
 
-    suspend fun start(mode: PomodoroMode, roundIndex: Int) =
-        startInternal(mode, roundIndex, mode.focusMs, mode.breakMs)
+    suspend fun start(
+        mode: PomodoroMode,
+        roundIndex: Int,
+        taskId: Long? = null,
+        taskTitle: String? = null,
+    ) = startInternal(mode, roundIndex, mode.focusMs, mode.breakMs, taskId, taskTitle)
 
     suspend fun startCustom(
         roundIndex: Int,
         focusMinutes: Int,
         breakMinutes: Int = 5,
+        taskId: Long? = null,
+        taskTitle: String? = null,
     ): Unit {
         require(focusMinutes in 5..120) { "focusMinutes must be between 5 and 120" }
         require(breakMinutes in 1..30) { "breakMinutes must be between 1 and 30" }
@@ -73,6 +81,8 @@ class PomodoroEngine(
             roundIndex = roundIndex,
             requestedFocusMs = focusMinutes * 60_000L,
             requestedBreakMs = breakMinutes * 60_000L,
+            taskId = taskId,
+            taskTitle = taskTitle,
         )
     }
 
@@ -81,6 +91,8 @@ class PomodoroEngine(
         roundIndex: Int,
         requestedFocusMs: Long,
         requestedBreakMs: Long,
+        taskId: Long?,
+        taskTitle: String?,
     ) = mutex.withLock {
         check(_state.value.phase == Phase.IDLE || _state.value.phase == Phase.FINISHED) { "当前轮次未结束" }
         val prev = _state.value
@@ -103,14 +115,18 @@ class PomodoroEngine(
                 focusTargetMs = focusTarget,
                 breakTargetMs = requestedBreakMs,
                 startedAtWall = System.currentTimeMillis(),
+                taskId = taskId,
+                taskTitleSnapshot = taskTitle,
             )
         )
         persistCheckpoint(phase = "FOCUS", mode = mode, sessionId = sessionId, roundIndex = roundIndex,
-            focusTarget = focusTarget, breakTarget = requestedBreakMs, early = false)
+            focusTarget = focusTarget, breakTarget = requestedBreakMs, early = false,
+            taskId = taskId, taskTitle = taskTitle)
 
         _state.value = PomodoroState(
             phase = Phase.FOCUS, mode = mode, sessionId = sessionId, roundIndex = roundIndex,
             focusTargetMs = focusTarget, breakTargetMs = requestedBreakMs,
+            taskId = taskId, taskTitleSnapshot = taskTitle,
         )
         tracker.log(TrackEvent(sessionId, clock.nowMs(), EventTypes.FOCUS_START, detail = mode.name))
         startTicker()
@@ -123,7 +139,8 @@ class PomodoroEngine(
         _state.value = s.copy(phase = Phase.FOCUS_PAUSED, focusElapsedMs = focusElapsed(), focusRemainingMs = remaining(s.focusTargetMs, focusElapsed()))
         tracker.log(TrackEvent(s.sessionId, clock.nowMs(), EventTypes.FOCUS_PAUSE))
         persistCheckpointAsync(phase = "FOCUS_PAUSED", mode = s.mode!!, sessionId = s.sessionId, roundIndex = s.roundIndex,
-            focusTarget = s.focusTargetMs, breakTarget = s.breakTargetMs, early = s.earlyBreakTriggered)
+            focusTarget = s.focusTargetMs, breakTarget = s.breakTargetMs, early = s.earlyBreakTriggered,
+            taskId = s.taskId, taskTitle = s.taskTitleSnapshot)
     }
 
     fun resume() {
@@ -136,7 +153,31 @@ class PomodoroEngine(
         _state.value = s.copy(phase = Phase.FOCUS)
         tracker.log(TrackEvent(s.sessionId, clock.nowMs(), EventTypes.FOCUS_RESUME))
         persistCheckpointAsync(phase = "FOCUS", mode = s.mode!!, sessionId = s.sessionId, roundIndex = s.roundIndex,
-            focusTarget = s.focusTargetMs, breakTarget = s.breakTargetMs, early = s.earlyBreakTriggered)
+            focusTarget = s.focusTargetMs, breakTarget = s.breakTargetMs, early = s.earlyBreakTriggered,
+            taskId = s.taskId, taskTitle = s.taskTitleSnapshot)
+    }
+
+    suspend fun bindTask(taskId: Long?, taskTitle: String?) = mutex.withLock {
+        val s = _state.value
+        if (s.phase !in listOf(Phase.FOCUS, Phase.FOCUS_PAUSED, Phase.BREAK)) return@withLock
+        val updated = s.copy(taskId = taskId, taskTitleSnapshot = taskTitle)
+        _state.value = updated
+        store.updateTask(s.sessionId, taskId, taskTitle)
+        persistCheckpoint(
+            phase = when (updated.phase) {
+                Phase.FOCUS -> "FOCUS"
+                Phase.FOCUS_PAUSED -> "FOCUS_PAUSED"
+                else -> "BREAK"
+            },
+            mode = updated.mode!!,
+            sessionId = updated.sessionId,
+            roundIndex = updated.roundIndex,
+            focusTarget = updated.focusTargetMs,
+            breakTarget = updated.breakTargetMs,
+            early = updated.earlyBreakTriggered,
+            taskId = taskId,
+            taskTitle = taskTitle,
+        )
     }
 
     /** 专注期放弃 = 本轮作废；休息期"放弃" = 跳过休息直接结轮 */
@@ -216,6 +257,7 @@ class PomodoroEngine(
             mode = mode, sessionId = c.sessionId, roundIndex = c.roundIndex,
             focusTargetMs = c.focusTargetMs, breakTargetMs = c.breakTargetMs,
             earlyBreakTriggered = c.earlyBreakTriggered,
+            taskId = c.taskId, taskTitleSnapshot = c.taskTitleSnapshot,
         )
         when (c.phase) {
             "FOCUS" -> _state.value = base.copy(phase = Phase.FOCUS)
@@ -237,7 +279,8 @@ class PomodoroEngine(
         pausedAccum = 0L
         pauseStart = 0L
         persistCheckpoint(phase = "BREAK", mode = s.mode!!, sessionId = s.sessionId, roundIndex = s.roundIndex,
-            focusTarget = s.focusTargetMs, breakTarget = s.breakTargetMs, early = early)
+            focusTarget = s.focusTargetMs, breakTarget = s.breakTargetMs, early = early,
+            taskId = s.taskId, taskTitle = s.taskTitleSnapshot)
         // 健康优先：本轮触发提前休息 → 下一轮自动缩短 40%
         val nextTarget = if (early) (s.mode.focusMs * 0.6).toLong() / 60_000L * 60_000L else 0L
         _state.value = s.copy(
@@ -286,9 +329,12 @@ class PomodoroEngine(
     private fun persistCheckpointAsync(
         phase: String, mode: PomodoroMode, sessionId: Long, roundIndex: Int,
         focusTarget: Long, breakTarget: Long, early: Boolean,
+        taskId: Long?, taskTitle: String?,
     ) {
         scope.launch {
-            persistCheckpoint(phase, mode, sessionId, roundIndex, focusTarget, breakTarget, early)
+            persistCheckpoint(
+                phase, mode, sessionId, roundIndex, focusTarget, breakTarget, early, taskId, taskTitle,
+            )
         }
     }
 
@@ -296,6 +342,7 @@ class PomodoroEngine(
     private suspend fun persistCheckpoint(
         phase: String, mode: PomodoroMode, sessionId: Long, roundIndex: Int,
         focusTarget: Long, breakTarget: Long, early: Boolean,
+        taskId: Long?, taskTitle: String?,
     ) {
         store.saveCheckpoint(
             com.focusdu.app.data.db.PomodoroCheckpointEntity(
@@ -305,6 +352,7 @@ class PomodoroEngine(
                 focusTargetMs = focusTarget, breakTargetMs = breakTarget,
                 roundIndex = roundIndex, earlyBreakTriggered = early,
                 bootCount = bootCountProvider(),
+                taskId = taskId, taskTitleSnapshot = taskTitle,
             )
         )
     }

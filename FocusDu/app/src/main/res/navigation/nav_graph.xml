@@ -37,6 +37,10 @@
         android:id="@+id/p07VisionMonitorPage"
         android:name="com.focusdu.app.ui.pages.P07VisionMonitorPage"
         android:label="@string/p07_title" />
+    <fragment
+        android:id="@+id/p16PlanPage"
+        android:name="com.focusdu.app.ui.pages.P16PlanPage"
+        android:label="@string/p16_title" />
 
     <!-- P08–P11 提醒 / 休息 / 守护 / 人格设置 -->
     <fragment

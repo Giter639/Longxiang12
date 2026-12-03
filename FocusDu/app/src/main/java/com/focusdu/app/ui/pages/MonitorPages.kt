@@ -20,6 +20,8 @@ import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.FocusDurationDialog
 import com.focusdu.app.ui.common.RingCountdownView
 import com.focusdu.app.ui.common.TrendLineChart
+import com.focusdu.app.data.plan.PlanDateUtils
+import com.focusdu.app.data.plan.PlanItemType
 import com.focusdu.app.vision.CameraState
 import com.focusdu.app.vision.CameraStatus
 import com.focusdu.app.vision.PersonalBaseline
@@ -29,6 +31,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import android.os.Handler
 import android.os.Looper
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.time.LocalDate
 
 /** P06 番茄钟 —— R1（T3-01 三模式 / T3-02 计时恢复）：环形倒计时 + 提醒边缘横幅 */
 class P06PomodoroPage : BasePageFragment() {
@@ -45,6 +49,8 @@ class P06PomodoroPage : BasePageFragment() {
     private var previewView: androidx.camera.view.PreviewView? = null
     private var cameraPreviewShown = false
     private var reminderCountAtStart = 0
+    private lateinit var selectedTaskName: TextView
+    private lateinit var selectedTaskCaption: TextView
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onPageReady(view: android.view.View) {
@@ -55,6 +61,33 @@ class P06PomodoroPage : BasePageFragment() {
             )
         }
         binding.pageBody.addView(ring, 0)
+
+        val taskCard = addCard()
+        selectedTaskName = TextView(requireContext()).apply {
+            setText(R.string.p06_task_free)
+            textSize = 19f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink))
+        }
+        selectedTaskCaption = TextView(requireContext()).apply {
+            setText(R.string.p06_task_free_caption)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            setPadding(0, dp(4), 0, 0)
+        }
+        taskCard.addView(selectedTaskName)
+        taskCard.addView(selectedTaskCaption)
+        taskCard.addView(com.google.android.material.button.MaterialButton(requireContext()).apply {
+            setText(R.string.p06_edit_task)
+            isAllCaps = false
+            setOnClickListener { showTaskPicker() }
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        })
+        binding.pageBody.removeView(taskCard)
+        binding.pageBody.addView(taskCard, 0)
 
         // 摄像头预览开关（X33）：显示/隐藏互切；分析流与预览并行，开关不影响识别
         val cameraToggle = com.google.android.material.button.MaterialButton(requireContext()).apply {
@@ -125,6 +158,13 @@ class P06PomodoroPage : BasePageFragment() {
         addButton(getString(R.string.p06_open_live_status)) {
             navigateTo(R.id.p07VisionMonitorPage)
         }
+        addButton(getString(R.string.p06_feedback)) {
+            android.widget.Toast.makeText(
+                requireContext(),
+                R.string.p06_feedback_coming_soon,
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
 
         // 提醒边缘横幅（REMIND 决策到达时显示 4 秒；语义色走资源）
         banner = TextView(requireContext()).apply {
@@ -145,6 +185,19 @@ class P06PomodoroPage : BasePageFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             vm.customFocusMinutes.collect { minutes ->
                 customModeButton?.text = getString(R.string.p06_mode_custom, minutes)
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.selectedPlanTask.collect { task ->
+                selectedTaskName.text = task?.title ?: getString(R.string.p06_task_free)
+                selectedTaskCaption.text = task?.let {
+                    getString(
+                        R.string.p06_task_bound_caption,
+                        PlanDateUtils.minuteText(it.startMinuteOfDay),
+                        it.durationMinutes,
+                    )
+                } ?: getString(R.string.p06_task_free_caption)
             }
         }
 
@@ -197,6 +250,34 @@ class P06PomodoroPage : BasePageFragment() {
 
     private fun togglePause() {
         if (vm.pomodoro.value.phase == Phase.FOCUS_PAUSED) vm.resume() else vm.pause()
+    }
+
+    private fun showTaskPicker() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val today = LocalDate.now()
+            val tasks = vm.planEntriesBetween(today, today.plusDays(7))
+                .filter { it.type == PlanItemType.FOCUS_TASK && !it.item.completed }
+            val labels = mutableListOf(getString(R.string.p06_task_free))
+            labels += tasks.map { entry ->
+                getString(
+                    R.string.p06_task_picker_item,
+                    entry.item.dateEpochDay.let { LocalDate.ofEpochDay(it).toString() },
+                    PlanDateUtils.minuteText(entry.item.startMinuteOfDay),
+                    entry.item.title,
+                )
+            }
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.p06_choose_task)
+                .setItems(labels.toTypedArray()) { _, index ->
+                    if (index == 0) {
+                        vm.bindPlanTask(null)
+                    } else {
+                        vm.bindPlanTask(tasks[index - 1].item.id)
+                    }
+                }
+                .setNegativeButton(R.string.common_cancel, null)
+                .show()
+        }
     }
 
     /** 显示/隐藏摄像头画面；摘除时释放预览绑定，识别分析流不受影响 */

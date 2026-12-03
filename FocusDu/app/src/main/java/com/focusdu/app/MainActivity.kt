@@ -162,9 +162,19 @@ class MainActivity : AppCompatActivity() {
             NAV_TARGET_BREAK -> R.id.p09RestPage
             NAV_TARGET_REPORT -> R.id.p12RoundReportPage
             NAV_TARGET_REMINDERS -> R.id.p08ReminderCenterPage
+            NAV_TARGET_TASK -> R.id.p16PlanPage
             else -> return
         }
-        if (nav.currentDestination?.id != dest) nav.navigate(dest, null, null)
+        val args = if (dest == R.id.p16PlanPage) {
+            Bundle().apply {
+                putLong(EXTRA_TASK_ID, intent.getLongExtra(EXTRA_TASK_ID, 0L))
+            }
+        } else {
+            null
+        }
+        if (dest == R.id.p16PlanPage || nav.currentDestination?.id != dest) {
+            nav.navigate(dest, args)
+        }
     }
 
     /**
@@ -199,8 +209,11 @@ class MainActivity : AppCompatActivity() {
         const val NAV_TARGET_BREAK = "break"
         const val NAV_TARGET_REPORT = "report"
         const val NAV_TARGET_REMINDERS = "reminders"
+        const val NAV_TARGET_TASK = "task"
+        const val EXTRA_TASK_ID = "task_id"
         val topLevelDestinations = setOf(
             R.id.p05HomePage,
+            R.id.p16PlanPage,
             R.id.p06PomodoroPage,
             R.id.p13HistoryTrendPage,
             R.id.p11PersonaThemePage,

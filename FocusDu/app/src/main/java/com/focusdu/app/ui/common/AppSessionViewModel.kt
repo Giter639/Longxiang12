@@ -17,6 +17,9 @@ import com.focusdu.app.ai.AiReportInsight
 import com.focusdu.app.ai.AiServiceException
 import com.focusdu.app.ai.AiSettingsSnapshot
 import com.focusdu.app.data.db.ReportEntity
+import com.focusdu.app.data.db.PlanItemEntity
+import com.focusdu.app.data.plan.PlanEntry
+import com.focusdu.app.data.plan.PlanItemDraft
 import com.focusdu.app.guard.GuardPermission
 import com.focusdu.app.guard.GuardPermissionSnapshot
 import com.focusdu.app.guard.LaunchableApp
@@ -46,6 +49,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.update
 import java.util.Calendar
+import java.time.LocalDate
 
 /**
  * X02 统一状态容器：全部页面共用这一个 ViewModel（activityViewModels），
@@ -83,8 +87,29 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     private val _aiCoachUi = MutableStateFlow(AiCoachUiState())
     val aiCoachUi: StateFlow<AiCoachUiState> = _aiCoachUi.asStateFlow()
 
+    private val _selectedPlanTask = MutableStateFlow<PlanItemEntity?>(null)
+    val selectedPlanTask: StateFlow<PlanItemEntity?> = _selectedPlanTask.asStateFlow()
+
+    data class PlanSaveOutcome(
+        val taskId: Long,
+        val offerClearDemoData: Boolean,
+    )
+
     // ---- 番茄（T3-01/T3-02） ----
-    fun startPomodoro(mode: PomodoroMode) = viewModelScope.launch {
+    fun startPomodoro(mode: PomodoroMode) = launchPomodoro(mode, _selectedPlanTask.value?.id)
+
+    fun startPomodoroWithTask(mode: PomodoroMode, taskId: Long) = viewModelScope.launch {
+        val task = container.planTaskRepository.byId(taskId)?.item
+        _selectedPlanTask.value = task
+        startPomodoroInternal(mode, task)
+    }
+
+    private fun launchPomodoro(mode: PomodoroMode, taskId: Long?) = viewModelScope.launch {
+        val task = taskId?.let { container.planTaskRepository.byId(it)?.item }
+        startPomodoroInternal(mode, task)
+    }
+
+    private suspend fun startPomodoroInternal(mode: PomodoroMode, task: PlanItemEntity?) {
         container.reminderEngine.resetForNewRound()
         // 进程被杀后 T3-02 会恢复未结束的轮次：用户此时点开始 = 重新开始，
         // 先结束旧轮再启动，否则引擎 start 抛「当前轮次未结束」闪退（模拟器复现实锤）
@@ -95,7 +120,12 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         }
         val todayStart = calendarDayStart()
         val round = container.pomodoroStore.recentSessions(50).count { it.startedAtWall >= todayStart } + 1
-        container.pomodoroEngine.start(mode, round)
+        container.pomodoroEngine.start(
+            mode = mode,
+            roundIndex = round,
+            taskId = task?.id,
+            taskTitle = task?.title,
+        )
         ContextCompat.startForegroundService(
             container.appContext,
             Intent(container.appContext, PomodoroService::class.java),
@@ -103,6 +133,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun startCustomPomodoro() = viewModelScope.launch {
+        val task = _selectedPlanTask.value
         container.reminderEngine.resetForNewRound()
         if (container.pomodoroEngine.state.value.phase !in listOf(Phase.IDLE, Phase.FINISHED)) {
             container.pomodoroEngine.giveUp()
@@ -110,7 +141,12 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         val todayStart = calendarDayStart()
         val round = container.pomodoroStore.recentSessions(50)
             .count { it.startedAtWall >= todayStart } + 1
-        container.pomodoroEngine.startCustom(round, customFocusMinutes.value)
+        container.pomodoroEngine.startCustom(
+            roundIndex = round,
+            focusMinutes = customFocusMinutes.value,
+            taskId = task?.id,
+            taskTitle = task?.title,
+        )
         ContextCompat.startForegroundService(
             container.appContext,
             Intent(container.appContext, PomodoroService::class.java),
@@ -119,6 +155,72 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCustomFocusMinutes(minutes: Int) =
         container.pomodoroPreferences.setCustomFocusMinutes(minutes)
+
+    suspend fun planEntries(date: LocalDate): List<PlanEntry> =
+        container.planTaskRepository.entriesForDate(date)
+
+    suspend fun ensurePlanDemoData() {
+        container.planTaskRepository.seedDemoDataIfEmpty()
+    }
+
+    suspend fun planEntriesBetween(start: LocalDate, endInclusive: LocalDate): List<PlanEntry> =
+        container.planTaskRepository.entriesBetween(start, endInclusive)
+
+    suspend fun planEntry(id: Long): PlanEntry? = container.planTaskRepository.byId(id)
+
+    suspend fun nextFocusTask(date: LocalDate = LocalDate.now()): PlanItemEntity? =
+        container.planTaskRepository.nextFocusTask(date)
+
+    fun selectPlanTask(taskId: Long?) = viewModelScope.launch {
+        _selectedPlanTask.value = taskId?.let { container.planTaskRepository.byId(it)?.item }
+    }
+
+    fun bindPlanTask(taskId: Long?) = viewModelScope.launch {
+        val task = taskId?.let { container.planTaskRepository.byId(it)?.item }
+        _selectedPlanTask.value = task
+        if (pomodoro.value.phase in listOf(Phase.FOCUS, Phase.FOCUS_PAUSED, Phase.BREAK)) {
+            container.pomodoroEngine.bindTask(task?.id, task?.title)
+        }
+    }
+
+    suspend fun savePlanItem(draft: PlanItemDraft): PlanSaveOutcome {
+        val id = container.planTaskRepository.save(draft)
+        val saved = container.planTaskRepository.byId(id)?.item
+        if (saved != null && _selectedPlanTask.value?.id == id) {
+            _selectedPlanTask.value = saved
+            if (pomodoro.value.taskId == id &&
+                pomodoro.value.phase in listOf(Phase.FOCUS, Phase.FOCUS_PAUSED, Phase.BREAK)
+            ) {
+                container.pomodoroEngine.bindTask(saved.id, saved.title)
+            }
+        }
+        val offer = if (draft.id == 0L && !draft.demo && container.planTaskRepository.demoCount() > 0) {
+            container.planPreferences.markDemoClearPromptHandled()
+        } else {
+            false
+        }
+        return PlanSaveOutcome(id, offer)
+    }
+
+    suspend fun deletePlanItem(id: Long): Boolean {
+        val active = pomodoro.value
+        if (active.taskId == id &&
+            active.phase in listOf(Phase.FOCUS, Phase.FOCUS_PAUSED, Phase.BREAK)
+        ) {
+            return false
+        }
+        container.planTaskRepository.delete(id)
+        if (_selectedPlanTask.value?.id == id) _selectedPlanTask.value = null
+        return true
+    }
+
+    suspend fun setPlanItemCompleted(id: Long, completed: Boolean) =
+        container.planTaskRepository.setCompleted(id, completed)
+
+    suspend fun setPlanSubtaskCompleted(id: Long, completed: Boolean) =
+        container.planTaskRepository.setSubtaskCompleted(id, completed)
+
+    suspend fun clearDemoPlanData() = container.planTaskRepository.clearDemoData()
 
     fun pause() = container.pomodoroEngine.pause()
     fun resume() = container.pomodoroEngine.resume()
@@ -187,6 +289,15 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         // 校准一旦完成，基线所需的 150 帧就一定齐（相机帧率通常高于算法吞吐，只按分析样本数会不够）。
         container.calibrationSession.onValidFrame = { sample ->
             sample.toCalibrationFeatures()?.let { calibrationFrames.add(it) }
+        }
+        viewModelScope.launch {
+            pomodoro.collect { state ->
+                val taskId = state.taskId ?: return@collect
+                if (state.phase !in listOf(Phase.FOCUS, Phase.FOCUS_PAUSED, Phase.BREAK)) return@collect
+                if (_selectedPlanTask.value?.id != taskId) {
+                    _selectedPlanTask.value = container.planTaskRepository.byId(taskId)?.item
+                }
+            }
         }
     }
 

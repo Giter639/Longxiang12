@@ -167,6 +167,8 @@ class P11PersonaThemePage : BasePageFragment() {
         }
 
         addSectionLabel(getString(R.string.p11_section_guard_device))
+        addButton(getString(R.string.p11_open_positioning)) { navigateTo(R.id.p02PositioningPage) }
+        addButton(getString(R.string.p11_open_reminders)) { navigateTo(R.id.p08ReminderCenterPage) }
         addButton(getString(R.string.p11_open_guard)) { navigateTo(R.id.p10GuardInterceptPage) }
         addButton(getString(R.string.p11_open_imu)) { navigateTo(R.id.p15ImuBindingPage) }
 

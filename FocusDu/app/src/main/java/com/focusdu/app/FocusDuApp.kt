@@ -37,11 +37,22 @@ class FocusDuApp : Application() {
             if (Build.VERSION.SDK_INT >= 29) setAllowBubbles(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(reminder)
+
+        val taskReminder = NotificationChannel(
+            CHANNEL_TASK_REMINDER,
+            "计划任务提醒",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "到达计划开始时间时提醒"
+            enableVibration(true)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(taskReminder)
     }
 
     companion object {
         const val CHANNEL_POMODORO = "pomodoro"
         const val CHANNEL_REMINDER = "reminder"
+        const val CHANNEL_TASK_REMINDER = "task_reminder"
     }
 }
 

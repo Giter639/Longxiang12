@@ -181,4 +181,27 @@ class PomodoroEngineTest {
         assertEquals(Phase.FOCUS, engine.state.value.phase)
         assertFalse(engine.state.value.earlyBreakTriggered)
     }
+
+    @Test
+    fun `task binding is stored and can be changed during focus`() = runTest {
+        val clock = FakeMonotonicClock()
+        val store = FakePomodoroStore()
+        val engine = PomodoroEngine(clock, backgroundScope, FakeTracker(), store)
+
+        engine.start(
+            mode = PomodoroMode.STANDARD,
+            roundIndex = 1,
+            taskId = 11L,
+            taskTitle = "复习数据结构",
+        )
+        assertEquals(11L, engine.state.value.taskId)
+        assertEquals("复习数据结构", store.sessions.values.single().taskTitleSnapshot)
+
+        engine.bindTask(taskId = 12L, taskTitle = "完成报告提纲")
+
+        assertEquals(12L, engine.state.value.taskId)
+        assertEquals("完成报告提纲", engine.state.value.taskTitleSnapshot)
+        assertEquals("完成报告提纲", store.sessions.values.single().taskTitleSnapshot)
+        assertEquals("完成报告提纲", store.loadCheckpoint()?.taskTitleSnapshot)
+    }
 }
