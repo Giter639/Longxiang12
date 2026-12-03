@@ -29,6 +29,12 @@ class FakePomodoroStore : PomodoroStore {
         }
     }
 
+    override suspend fun updateTask(sessionId: Long, taskId: Long?, taskTitleSnapshot: String?) {
+        sessions[sessionId]?.let {
+            sessions[sessionId] = it.copy(taskId = taskId, taskTitleSnapshot = taskTitleSnapshot)
+        }
+    }
+
     override suspend fun saveCheckpoint(c: PomodoroCheckpointEntity) {
         checkpoint = c
     }

@@ -8,6 +8,7 @@ import com.focusdu.app.data.db.PomodoroSessionEntity
 interface PomodoroStore {
     suspend fun saveSession(e: PomodoroSessionEntity)
     suspend fun updateOutcome(sessionId: Long, outcome: String, endedAtWall: Long, healthEarlyBreak: Boolean)
+    suspend fun updateTask(sessionId: Long, taskId: Long?, taskTitleSnapshot: String?)
     suspend fun saveCheckpoint(c: PomodoroCheckpointEntity)
     suspend fun loadCheckpoint(): PomodoroCheckpointEntity?
     suspend fun clearCheckpoint()
@@ -21,6 +22,11 @@ class RoomPomodoroStore(private val db: AppDatabase) : PomodoroStore {
     override suspend fun updateOutcome(sessionId: Long, outcome: String, endedAtWall: Long, healthEarlyBreak: Boolean) {
         val old = db.sessionDao().byId(sessionId) ?: return
         db.sessionDao().upsert(old.copy(outcome = outcome, endedAtWall = endedAtWall, healthEarlyBreak = healthEarlyBreak))
+    }
+
+    override suspend fun updateTask(sessionId: Long, taskId: Long?, taskTitleSnapshot: String?) {
+        val old = db.sessionDao().byId(sessionId) ?: return
+        db.sessionDao().upsert(old.copy(taskId = taskId, taskTitleSnapshot = taskTitleSnapshot))
     }
 
     override suspend fun saveCheckpoint(c: PomodoroCheckpointEntity) = db.checkpointDao().save(c)

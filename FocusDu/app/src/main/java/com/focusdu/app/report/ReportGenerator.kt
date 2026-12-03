@@ -53,6 +53,7 @@ class ReportGenerator(
             improvementRate = m.improvementRate,
             effectiveRestCount = m.effectiveRestCount,
             completeness = m.completeness,
+            taskTitleSnapshot = session.taskTitleSnapshot,
         )
         db.reportDao().upsert(entity)
 
@@ -90,6 +91,7 @@ class ReportGenerator(
     data class ReportSection(val title: String, val lines: List<String>)
 
     suspend fun buildSections(sessionId: Long): List<ReportSection> {
+        val session = db.sessionDao().byId(sessionId)
         val events = db.trackEventDao().bySession(sessionId).map {
             TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
         }
@@ -114,6 +116,7 @@ class ReportGenerator(
         }
 
         sections += ReportSection("本轮摘要", listOf(
+            "任务：${session?.taskTitleSnapshot ?: "自由专注"}",
             "专注时长 ${fmtMin(m.focusMs)}",
             "有效学习时长 ${fmtMin(m.effectiveStudyMs)}",
             "高风险时长 ${fmtMin(m.highRiskMs)}",

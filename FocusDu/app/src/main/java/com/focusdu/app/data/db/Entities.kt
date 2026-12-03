@@ -16,6 +16,8 @@ data class PomodoroSessionEntity(
     val endedAtWall: Long? = null,
     val outcome: String? = null,          // FINISHED / GAVE_UP
     val healthEarlyBreak: Boolean = false,
+    val taskId: Long? = null,
+    val taskTitleSnapshot: String? = null,
 )
 
 /** 恢复检查点（T3-02）：进程被杀/息屏后按单调时钟数学恢复，不靠倒计时续命 */
@@ -33,6 +35,8 @@ data class PomodoroCheckpointEntity(
     val breakTargetMs: Long,
     val roundIndex: Int,
     val earlyBreakTriggered: Boolean,
+    val taskId: Long? = null,
+    val taskTitleSnapshot: String? = null,
     val bootCount: Int = 0,               // X36：保存时的系统开机次数——跨重启后单调时钟已重置，恢复前先比对
 )
 
@@ -79,6 +83,7 @@ data class ReportEntity(
     val improvementRate: Double,
     val effectiveRestCount: Int,
     val completeness: Double,
+    val taskTitleSnapshot: String? = null,
 )
 
 /** 个人基线（T1-04，R4 算法侧产出，单例行） */

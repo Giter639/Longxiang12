@@ -76,6 +76,11 @@ class AppContainer(context: Context) {
     val pomodoroStore: PomodoroStore = RoomPomodoroStore(db)
     val pomodoroPreferences = PomodoroPreferences(appContext)
     val debugPreferences = com.focusdu.app.debug.DebugPreferences(appContext)
+    val planTaskRepository = com.focusdu.app.data.plan.PlanTaskRepository(
+        db,
+        com.focusdu.app.plan.TaskReminderScheduler(appContext),
+    )
+    val planPreferences = com.focusdu.app.data.plan.PlanPreferences(appContext)
 
     val reminderEngine = ReminderEngine(clock, tracker)
     val reminderPreferences = ReminderPreferences(appContext)
@@ -154,6 +159,10 @@ class AppContainer(context: Context) {
     fun onAppReady() {
         tracker.sessionBinder = { pomodoroEngine.state.value.sessionId }   // 埋点自动归入当前会话
         cleaner.onAppStart()
+        appScope.launch {
+            planTaskRepository.seedDemoDataIfEmpty()
+            planTaskRepository.scheduleUpcoming()
+        }
         focusGuardEngine.start()
         performanceMonitor.bindToStreaming()
         appScope.launch { pomodoroEngine.recoverIfPossible() }          // T3-02 异常恢复

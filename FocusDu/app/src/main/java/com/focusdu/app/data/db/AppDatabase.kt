@@ -19,8 +19,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VisionSampleEntity::class,
         ReportEntity::class,
         BaselineEntity::class,
+        PlanItemEntity::class,
+        PlanSubtaskEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -30,6 +32,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun checkpointDao(): CheckpointDao
     abstract fun reportDao(): ReportDao
     abstract fun baselineDao(): BaselineDao
+    abstract fun planItemDao(): PlanItemDao
+    abstract fun planSubtaskDao(): PlanSubtaskDao
 
     companion object {
         /** v1→v2（X36）：checkpoint 增加 bootCount 列，用于跨重启检测 */
@@ -39,9 +43,50 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sessions ADD COLUMN taskId INTEGER")
+                db.execSQL("ALTER TABLE sessions ADD COLUMN taskTitleSnapshot TEXT")
+                db.execSQL("ALTER TABLE checkpoint ADD COLUMN taskId INTEGER")
+                db.execSQL("ALTER TABLE checkpoint ADD COLUMN taskTitleSnapshot TEXT")
+                db.execSQL("ALTER TABLE reports ADD COLUMN taskTitleSnapshot TEXT")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS plan_items (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        type TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        dateEpochDay INTEGER NOT NULL,
+                        startMinuteOfDay INTEGER NOT NULL,
+                        durationMinutes INTEGER NOT NULL,
+                        completed INTEGER NOT NULL,
+                        demo INTEGER NOT NULL,
+                        createdAtWall INTEGER NOT NULL,
+                        updatedAtWall INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_plan_items_dateEpochDay ON plan_items(dateEpochDay)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_plan_items_type ON plan_items(type)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS plan_subtasks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        planItemId INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        completed INTEGER NOT NULL,
+                        sortOrder INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_plan_subtasks_planItemId ON plan_subtasks(planItemId)")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "focusdu.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
