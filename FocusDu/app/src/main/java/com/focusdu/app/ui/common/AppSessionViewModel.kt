@@ -62,7 +62,9 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val activeCoachSource: StateFlow<String> = container.stateArbiter.activeSource
     val reminders = container.reminderEngine.decisions
     val cameraStatus = container.cameraStreamer.status
+    val performance = container.performanceMonitor.state
     val visionMode: VisionEngineMode = container.visionMode
+    val debugHudEnabled = container.debugPreferences.postureHudEnabled
     val calibration = container.calibrationSession.state
     val restrictedPackages = container.guardSettings.restrictedPackages
     val reminderPersona = container.reminderPreferences.persona
@@ -137,6 +139,9 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---- 番茄页摄像头预览开关（X33） ----
     fun setSessionPreview(view: PreviewView?) = container.sessionCamera.setSessionPreview(view)
+
+    fun setPostureDebugHudEnabled(enabled: Boolean) =
+        container.debugPreferences.setPostureHudEnabled(enabled)
 
     // ---- X41 精度样本导出（评测用） ----
     /** @param onExported 返回 (提示文案, 可分享的文件)；文件为 null 表示无样本 */

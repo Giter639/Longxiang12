@@ -141,6 +141,7 @@ class P11PersonaThemePage : BasePageFragment() {
     private val personaButtons = mutableMapOf<ReminderPersona, MaterialButton>()
     private lateinit var customDurationSummary: android.widget.TextView
     private lateinit var aiStatusText: android.widget.TextView
+    private lateinit var debugHudButton: MaterialButton
 
     override fun onPageReady(view: android.view.View) {
         addSectionLabel(getString(R.string.p11_section_focus_duration))
@@ -197,6 +198,17 @@ class P11PersonaThemePage : BasePageFragment() {
             }
         }
 
+        addSectionLabel(getString(R.string.p11_section_debug))
+        binding.pageBody.addView(android.widget.TextView(requireContext()).apply {
+            setText(R.string.p11_debug_hud_hint)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+        debugHudButton = addButton(getString(R.string.p11_debug_hud_off)) {
+            vm.setPostureDebugHudEnabled(!vm.debugHudEnabled.value)
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             vm.customFocusMinutes.collect { minutes ->
                 customDurationSummary.text =
@@ -219,6 +231,14 @@ class P11PersonaThemePage : BasePageFragment() {
                     R.string.persona_selected_summary,
                     personaLabel(selected),
                     personaDescription(selected),
+                )
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.debugHudEnabled.collect { enabled ->
+                debugHudButton.text = getString(
+                    if (enabled) R.string.p11_debug_hud_on else R.string.p11_debug_hud_off,
                 )
             }
         }

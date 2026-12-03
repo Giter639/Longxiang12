@@ -15,14 +15,28 @@ import org.junit.Test
  */
 class StateStreamDebouncerTest {
 
-    private fun sample(state: FusionState, conf: Float = 0.95f, ts: Long = 0L) = VisionSample(
+    private fun sample(
+        state: FusionState,
+        conf: Float = 0.95f,
+        ts: Long = 0L,
+        postureEvent: String = "none",
+        postureConfidence: Float = 0f,
+        eyeSignalValid: Boolean = false,
+        mouthSignalValid: Boolean = false,
+        poseFps: Float = 0f,
+    ) = VisionSample(
         tsMs = ts, seq = 0, facePresent = true, conf = conf,
         faceScale = 0.3f, headPitchDeg = 8f, headYawDeg = 3f, headForwardDeg = 4f,
         shoulderTiltDeg = 2f, eyeOpenRatio = 0.9f, blinkRatePerMin = 16f, mouthOpenRatio = 0.05f,
         lumFace = 128f, lumDesktop = 96f, lumBackground = 110f, overexposureRatio = 0.02f,
         leftRightDelta = 12f, lightClass = "normal", atDesk = true, offScreenRatio = 0f,
-        headStability = 0.9f, distanceBand = "normal", postureEvent = "none",
-        drowsiness = "none", state = state,
+        headStability = 0.9f, distanceBand = "normal", postureEvent = postureEvent,
+        drowsiness = "none",
+        state = state,
+        postureConfidence = postureConfidence,
+        eyeSignalValid = eyeSignalValid,
+        mouthSignalValid = mouthSignalValid,
+        poseFps = poseFps,
     )
 
     @Test
@@ -90,5 +104,29 @@ class StateStreamDebouncerTest {
         val second = d.ui.value as StateStreamDebouncer.UiState.Live
         assertEquals(first.sinceMs, second.sinceMs)
         assertTrue(second.updatedAtMs > first.updatedAtMs)
+    }
+
+    @Test
+    fun `posture debug telemetry reaches live ui state`() = runTest {
+        val clock = FakeMonotonicClock(1_000L)
+        val d = StateStreamDebouncer(backgroundScope, clock)
+        d.onSample(
+            sample(
+                FusionState.HEAD_DOWN,
+                postureEvent = "headDown",
+                postureConfidence = 0.82f,
+                eyeSignalValid = true,
+                mouthSignalValid = true,
+                poseFps = 3.9f,
+            ),
+        )
+        runCurrent()
+
+        val live = d.ui.value as StateStreamDebouncer.UiState.Live
+        assertEquals("headDown", live.postureEvent)
+        assertEquals(0.82f, live.postureConfidence, 0.001f)
+        assertTrue(live.eyeSignalValid)
+        assertTrue(live.mouthSignalValid)
+        assertEquals(3.9f, live.poseFps, 0.001f)
     }
 }

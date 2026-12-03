@@ -45,6 +45,11 @@ class StateStreamDebouncer(
             val offScreenRatio: Float,
             val sinceMs: Long,       // 该状态从何时起（单调时钟）
             val updatedAtMs: Long,
+            val postureEvent: String = "none",
+            val postureConfidence: Float = 0f,
+            val eyeSignalValid: Boolean = false,
+            val mouthSignalValid: Boolean = false,
+            val poseFps: Float = 0f,
         ) : UiState
 
         /** 断流兜底：显示层据此提示「检测中断」并置灰，不白屏 */
@@ -109,6 +114,11 @@ class StateStreamDebouncer(
             offScreenRatio = s.offScreenRatio,
             sinceMs = since,
             updatedAtMs = now,
+            postureEvent = s.postureEvent,
+            postureConfidence = s.postureConfidence,
+            eyeSignalValid = s.eyeSignalValid,
+            mouthSignalValid = s.mouthSignalValid,
+            poseFps = s.poseFps,
         )
         lastLive = live
         _ui.value = live

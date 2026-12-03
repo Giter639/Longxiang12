@@ -9,6 +9,7 @@ import android.graphics.ImageFormat
 import android.graphics.YuvImage
 import android.util.Log
 import com.focusdu.app.core.MonotonicClock
+import com.focusdu.app.perf.FrameRateWindow
 import com.focusdu.app.vision.algo.BlinkCounter
 import com.focusdu.app.vision.algo.DistanceMonitor
 import com.focusdu.app.vision.algo.DrowsinessDetector
@@ -107,6 +108,10 @@ class MediaPipeVisionEngine(
     @Volatile
     private var latestBodyPosture: TimedBodyPosture? = null
     private var lastPoseDetectAtMs = -1L
+    private val poseRateWindow = FrameRateWindow()
+
+    @Volatile
+    private var latestPoseFps = 0f
 
     init {
         val baseOpts = BaseOptions.builder()
@@ -207,10 +212,12 @@ class MediaPipeVisionEngine(
     }
 
     private fun onPoseResult(result: PoseLandmarkerResult) {
+        val resultTsMs = result.timestampMs()
+        latestPoseFps = poseRateWindow.record(resultTsMs)
         val body = result.worldLandmarks().firstOrNull()
             ?.let { PosePostureMapper.measure(it) }
             ?: return
-        latestBodyPosture = TimedBodyPosture(result.timestampMs(), body)
+        latestBodyPosture = TimedBodyPosture(resultTsMs, body)
     }
 
     private fun nv21ToBitmap(frame: CameraFrame): Bitmap? = try {
@@ -367,6 +374,10 @@ class MediaPipeVisionEngine(
                 postureEvent = postureEvent,
                 drowsiness = drowsiness,
                 state = state,
+                postureConfidence = body?.confidence ?: 0f,
+                eyeSignalValid = eyeSignalValid,
+                mouthSignalValid = mouthSignalValid,
+                poseFps = latestPoseFps,
             ),
         )
     }
