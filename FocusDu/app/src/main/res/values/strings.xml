@@ -527,4 +527,45 @@
     <string name="p06_feedback_coming_soon">反馈接收功能将在后续版本开放。</string>
     <string name="p11_open_positioning">固定机位与坐姿校准</string>
     <string name="p11_open_reminders">提醒中心</string>
+
+    <!-- X45 专注氛围与趋势页 -->
+    <string name="focus_background_title">选择你的专注氛围</string>
+    <string name="focus_background_apply">应用背景</string>
+    <string name="focus_background_bud">芽叶清晨</string>
+    <string name="focus_background_bud_desc">柔和浅绿，适合日常学习</string>
+    <string name="focus_background_forest">薄雾森林</string>
+    <string name="focus_background_forest_desc">清爽青绿，降低视觉干扰</string>
+    <string name="focus_background_warm">暖光窗边</string>
+    <string name="focus_background_warm_desc">温暖米色，适合夜间阅读</string>
+    <string name="p06_change_background">更换专注背景</string>
+    <string name="p06_atmosphere_fmt">FOCUS ATMOSPHERE · %1$s</string>
+    <string name="p06_focus_session_label">FOCUS SESSION / 准备开始</string>
+    <string name="p06_focus_session_active">FOCUS SESSION / 专注进行中</string>
+    <string name="p06_focus_session_paused">FOCUS SESSION / 已暂停</string>
+    <string name="p06_focus_session_break">FOCUS SESSION / 休息恢复</string>
+    <string name="p06_focus_session_finished">FOCUS SESSION / 本轮完成</string>
+    <string name="p06_open_trend">查看趋势</string>
+    <string name="p06_focus_tip_title">专注小提示</string>
+    <string name="p06_focus_tip_body">把手机固定在视线前方，保持自然坐姿。检测到持续风险时，提醒会优先给出一个可执行的小动作；短暂波动只记录，不打断当前任务。</string>
+    <string name="p13_tab_trend">趋势</string>
+    <string name="p13_tab_growth">芽叶成长</string>
+    <string name="p13_growth_title">专注植物 · 成长档案</string>
+    <string name="p13_growth_stage_fmt">%1$s · 第 %2$d 阶段</string>
+    <string name="p13_growth_stage_seed">种子</string>
+    <string name="p13_growth_stage_sprout">嫩芽</string>
+    <string name="p13_growth_stage_seedling">幼苗</string>
+    <string name="p13_growth_stage_plant">成株</string>
+    <string name="p13_growth_stage_flower">花期</string>
+    <string name="p13_growth_summary_fmt">累计完成：%1$d 轮\n近 7 轮有效学习：%2$d 分钟\n距离下一阶段：%3$s</string>
+    <string name="p13_growth_ready_next">已达到最终阶段</string>
+    <string name="p13_growth_need_rounds">%1$d 轮</string>
+    <string name="p13_growth_leaves">最近长出的叶子</string>
+    <string name="p13_growth_empty">第一片叶子还在等你的专注。完成一轮后，这里会留下有效学习时长和风险记录。</string>
+    <string name="p13_growth_leaf_fmt">第 %1$d 轮 · 有效 %2$d 分钟 · 风险 %3$d%%</string>
+    <string name="p13_need_two_rounds">完成至少 2 轮番茄后显示趋势（当前 %1$d 轮）</string>
+    <string name="p13_series_effective">有效学习（分钟）</string>
+    <string name="p13_series_risk">高风险占比（%）</string>
+    <string name="p13_refresh">刷新数据</string>
+    <string name="p13_growth_compare">查看前后对比</string>
+    <string name="p13_subtitle">成长档案 · 根据本地已生成的专注报告汇总</string>
 </resources>

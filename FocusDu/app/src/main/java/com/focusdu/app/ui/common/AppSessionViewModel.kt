@@ -69,6 +69,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val performance = container.performanceMonitor.state
     val visionMode: VisionEngineMode = container.visionMode
     val debugHudEnabled = container.debugPreferences.postureHudEnabled
+    val focusAtmosphere = container.focusAtmospherePreferences.selected
     val calibration = container.calibrationSession.state
     val restrictedPackages = container.guardSettings.restrictedPackages
     val reminderPersona = container.reminderPreferences.persona
@@ -244,6 +245,9 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setPostureDebugHudEnabled(enabled: Boolean) =
         container.debugPreferences.setPostureHudEnabled(enabled)
+
+    fun setFocusAtmosphere(atmosphere: com.focusdu.app.focus.FocusAtmosphere) =
+        container.focusAtmospherePreferences.setSelected(atmosphere)
 
     // ---- X41 精度样本导出（评测用） ----
     /** @param onExported 返回 (提示文案, 可分享的文件)；文件为 null 表示无样本 */

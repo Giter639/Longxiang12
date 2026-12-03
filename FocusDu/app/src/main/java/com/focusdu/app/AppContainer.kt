@@ -76,6 +76,7 @@ class AppContainer(context: Context) {
     val pomodoroStore: PomodoroStore = RoomPomodoroStore(db)
     val pomodoroPreferences = PomodoroPreferences(appContext)
     val debugPreferences = com.focusdu.app.debug.DebugPreferences(appContext)
+    val focusAtmospherePreferences = com.focusdu.app.focus.FocusAtmospherePreferences(appContext)
     val planTaskRepository = com.focusdu.app.data.plan.PlanTaskRepository(
         db,
         com.focusdu.app.plan.TaskReminderScheduler(appContext),
