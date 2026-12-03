@@ -1,6 +1,7 @@
 package com.focusdu.app.ui.pages
 
 import android.view.Gravity
+import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -18,10 +19,12 @@ import com.focusdu.app.imu.ble.BleImuEngine
 import com.focusdu.app.ui.common.BasePageFragment
 import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.FocusDurationDialog
+import com.focusdu.app.ui.common.FocusAtmosphereDialog
 import com.focusdu.app.ui.common.RingCountdownView
 import com.focusdu.app.ui.common.TrendLineChart
 import com.focusdu.app.data.plan.PlanDateUtils
 import com.focusdu.app.data.plan.PlanItemType
+import com.focusdu.app.focus.FocusAtmosphere
 import com.focusdu.app.vision.CameraState
 import com.focusdu.app.vision.CameraStatus
 import com.focusdu.app.vision.PersonalBaseline
@@ -51,6 +54,8 @@ class P06PomodoroPage : BasePageFragment() {
     private var reminderCountAtStart = 0
     private lateinit var selectedTaskName: TextView
     private lateinit var selectedTaskCaption: TextView
+    private lateinit var atmosphereCaption: TextView
+    private lateinit var focusSessionLabel: TextView
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onPageReady(view: android.view.View) {
@@ -63,6 +68,13 @@ class P06PomodoroPage : BasePageFragment() {
         binding.pageBody.addView(ring, 0)
 
         val taskCard = addCard()
+        focusSessionLabel = TextView(requireContext()).apply {
+            setText(R.string.p06_focus_session_label)
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_text_hint))
+            setPadding(0, 0, 0, dp(5))
+        }
+        taskCard.addView(focusSessionLabel)
         selectedTaskName = TextView(requireContext()).apply {
             setText(R.string.p06_task_free)
             textSize = 19f
@@ -75,7 +87,14 @@ class P06PomodoroPage : BasePageFragment() {
             setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
             setPadding(0, dp(4), 0, 0)
         }
+        atmosphereCaption = TextView(requireContext()).apply {
+            setText(getString(R.string.p06_atmosphere_fmt, getString(R.string.focus_background_bud)))
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_primary_dark))
+            setPadding(0, dp(5), 0, 0)
+        }
         taskCard.addView(selectedTaskName)
+        taskCard.addView(atmosphereCaption)
         taskCard.addView(selectedTaskCaption)
         taskCard.addView(com.google.android.material.button.MaterialButton(requireContext()).apply {
             setText(R.string.p06_edit_task)
@@ -85,6 +104,21 @@ class P06PomodoroPage : BasePageFragment() {
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) }
+        })
+        taskCard.addView(com.google.android.material.button.MaterialButton(requireContext()).apply {
+            setText(R.string.p06_change_background)
+            isAllCaps = false
+            setOnClickListener {
+                FocusAtmosphereDialog.show(
+                    requireContext(),
+                    vm.focusAtmosphere.value,
+                    vm::setFocusAtmosphere,
+                )
+            }
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
         })
         binding.pageBody.removeView(taskCard)
         binding.pageBody.addView(taskCard, 0)
@@ -155,9 +189,20 @@ class P06PomodoroPage : BasePageFragment() {
         pauseResumeBtn = addButton(getString(R.string.p06_pause)) { togglePause() }
         addButton(getString(R.string.p06_give_up)) { vm.giveUp() }
         // X38：专注时最关心实时判读，P06 加直达 P07 的入口（P07 不在底部导航里）
-        addButton(getString(R.string.p06_open_live_status)) {
+        val insightRow = addButtonRow()
+        addRowButton(insightRow, getString(R.string.p06_open_live_status)) {
             navigateTo(R.id.p07VisionMonitorPage)
         }
+        addRowButton(insightRow, getString(R.string.p06_open_trend)) {
+            navigateTo(R.id.p13HistoryTrendPage)
+        }
+        val hintCard = addCard(getString(R.string.p06_focus_tip_title))
+        hintCard.addView(TextView(requireContext()).apply {
+            setText(R.string.p06_focus_tip_body)
+            textSize = 13f
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+        })
         addButton(getString(R.string.p06_feedback)) {
             android.widget.Toast.makeText(
                 requireContext(),
@@ -202,7 +247,26 @@ class P06PomodoroPage : BasePageFragment() {
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
+            vm.focusAtmosphere.collect { atmosphere ->
+                applyAtmosphere(atmosphere)
+                atmosphereCaption.text = getString(
+                    R.string.p06_atmosphere_fmt,
+                    FocusAtmosphereDialog.label(requireContext(), atmosphere),
+                )
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
             vm.pomodoro.collect { s ->
+                focusSessionLabel.text = getString(
+                    when (s.phase) {
+                        Phase.FOCUS -> R.string.p06_focus_session_active
+                        Phase.FOCUS_PAUSED -> R.string.p06_focus_session_paused
+                        Phase.BREAK -> R.string.p06_focus_session_break
+                        Phase.FINISHED -> R.string.p06_focus_session_finished
+                        Phase.IDLE -> R.string.p06_focus_session_label
+                    },
+                )
                 ring?.let { r ->
                     when (s.phase) {
                         Phase.FOCUS -> r.update(
@@ -277,6 +341,15 @@ class P06PomodoroPage : BasePageFragment() {
                 }
                 .setNegativeButton(R.string.common_cancel, null)
                 .show()
+        }
+    }
+
+    private fun applyAtmosphere(atmosphere: FocusAtmosphere) {
+        binding.root.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(atmosphere.startColor, atmosphere.endColor),
+        ).apply {
+            cornerRadius = 0f
         }
     }
 

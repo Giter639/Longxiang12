@@ -67,7 +67,7 @@
         android:label="@string/p12_title" />
     <fragment
         android:id="@+id/p13HistoryTrendPage"
-        android:name="com.focusdu.app.ui.pages.P13HistoryTrendPage"
+        android:name="com.focusdu.app.ui.pages.P13TrendCenterPage"
         android:label="@string/p13_title" />
     <fragment
         android:id="@+id/p14ComparisonPage"

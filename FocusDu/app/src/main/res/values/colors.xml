@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 品牌色（与图标一致，不随改版漂移） -->
-    <color name="focusdu_primary">#2E7D6B</color>
-    <color name="focusdu_primary_dark">#1B4D42</color>
-    <color name="focusdu_primary_tint">#EEF7F1</color>
+    <color name="focusdu_primary">#2F6555</color>
+    <color name="focusdu_primary_dark">#20483C</color>
+    <color name="focusdu_primary_tint">#EAF3EC</color>
     <color name="focusdu_on_primary">#FFFFFF</color>
 
     <!-- 中性色：清新浅底 + 墨色文字 -->
-    <color name="focusdu_surface">#FBF9F4</color>
-    <color name="focusdu_card">#FFFFFF</color>
-    <color name="focusdu_card_stroke">#D9E3DC</color>
-    <color name="focusdu_ink">#23312B</color>
-    <color name="focusdu_ink_secondary">#66736C</color>
-    <color name="focusdu_text_hint">#829089</color>
-    <color name="focusdu_mint">#6FAF91</color>
-    <color name="focusdu_ai_tint">#EDE8FA</color>
+    <color name="focusdu_surface">#F8F5EF</color>
+    <color name="focusdu_card">#FFFDF9</color>
+    <color name="focusdu_card_stroke">#E4E0D6</color>
+    <color name="focusdu_ink">#20342B</color>
+    <color name="focusdu_ink_secondary">#66716B</color>
+    <color name="focusdu_text_hint">#89958E</color>
+    <color name="focusdu_mint">#78A98D</color>
+    <color name="focusdu_ai_tint">#EEE8FA</color>
 
     <!-- 语义色 -->
-    <color name="focusdu_warning">#D99162</color>
-    <color name="focusdu_warning_tint">#FFF1E8</color>
+    <color name="focusdu_warning">#D88557</color>
+    <color name="focusdu_warning_tint">#FFF0E5</color>
     <color name="focusdu_danger">#B85C5C</color>
-    <color name="focusdu_ok">#6FAF91</color>
+    <color name="focusdu_ok">#5C9D7D</color>
     <color name="focusdu_break_blue">#3B7EA1</color>
     <color name="focusdu_break_tint">#E8F1F6</color>
 
