@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose 真引擎已默认绑定（精度指标待真机验证）｜CI 全绿（198 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose 真引擎已默认绑定（精度指标待真机验证）｜CI 全绿（199 个验收单测）
 
 ## 一句话架构
 
@@ -49,6 +49,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X37 | APK UI 复刻、四栏导航、设置整合、自定义专注时长 | `MainActivity` / `HomePage.kt` / `GuardPages.kt` / `PomodoroPreferences` | ✅ |
 | X38 | 统一校准页与专注页摄像头预览 | `ui/common/CameraPreviewBox` + `CameraXStreamer`（共用 640×480 取流与 3:4 FIT_CENTER 显示） | ✅ |
 | X42 | 极端低头兜底与眼镜反光降级 | `FaceLossHeadDownTracker` + `FaceFeatureMapper` + `DrowsinessDetector` | ✅ 单测通过，待 OPPO 真机标定 |
+| X43 | App 内姿态调试小窗 | `PostureDebugHud` + `DebugPreferences` + 设置页开关 | ✅ 模拟器交互验收 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |

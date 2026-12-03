@@ -8,13 +8,17 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavOptions
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.ui.setupWithNavController
 import com.focusdu.app.pomodoro.Phase
+import com.focusdu.app.ui.common.AppSessionViewModel
+import com.focusdu.app.ui.common.PostureDebugHud
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 
 /**
  * X02 规定的唯一 Activity：所有页面都是 Fragment，导航见 res/navigation/nav_graph.xml。
@@ -29,6 +33,7 @@ class MainActivity : AppCompatActivity() {
 
     private var lastPhase: Phase? = null
     private lateinit var nav: androidx.navigation.NavController
+    private lateinit var postureDebugHud: PostureDebugHud
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +95,36 @@ class MainActivity : AppCompatActivity() {
         // 番茄期间的相机绑定到本页面的生命周期（退到后台自动停流，回前台自动恢复）
         val container = (application as FocusDuApp).container
         container.sessionCamera.attachOwner(this)
+        val appViewModel = ViewModelProvider(
+            this,
+            AppSessionViewModel.Factory(application),
+        )[AppSessionViewModel::class.java]
+        postureDebugHud = PostureDebugHud(this)
+
+        lifecycleScope.launch {
+            combine(
+                appViewModel.debugHudEnabled,
+                appViewModel.visionUi,
+                appViewModel.cameraStatus,
+                appViewModel.activeCoachSource,
+                appViewModel.performance,
+            ) { enabled, ui, camera, source, performance ->
+                DebugHudRender(enabled, ui, camera, source, performance)
+            }.collect { state ->
+                if (state.enabled) {
+                    postureDebugHud.show()
+                    postureDebugHud.render(
+                        ui = state.ui,
+                        camera = state.camera,
+                        source = state.source,
+                        performance = state.performance,
+                        mode = appViewModel.visionMode,
+                    )
+                } else {
+                    postureDebugHud.hide()
+                }
+            }
+        }
 
         lifecycleScope.launch {
             container.pomodoroEngine.state.collect { s ->
@@ -112,6 +147,11 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleNavExtra(intent)   // 通知点击的热启动跳转（singleTask 单实例）
+    }
+
+    override fun onDestroy() {
+        if (::postureDebugHud.isInitialized) postureDebugHud.hide()
+        super.onDestroy()
     }
 
     /** 通知栏点击带出的目标页；只在实际相位对应的页面间跳转，空闲期忽略 */
@@ -173,4 +213,12 @@ class MainActivity : AppCompatActivity() {
             R.id.p15ImuBindingPage,
         )
     }
+
+    private data class DebugHudRender(
+        val enabled: Boolean,
+        val ui: com.focusdu.app.vision.StateStreamDebouncer.UiState,
+        val camera: com.focusdu.app.vision.CameraStatus,
+        val source: String,
+        val performance: com.focusdu.app.perf.PerformanceSnapshot,
+    )
 }

@@ -49,4 +49,9 @@ data class VisionSample(
     val postureEvent: String,     // none / headDown / leaningForward / shoulderTilt
     val drowsiness: String,       // none / mild / moderate / severe
     val state: FusionState,       // 六态融合输出
+    // 调试遥测：不参与业务判定，供端侧姿态调试小窗显示
+    val postureConfidence: Float = 0f,
+    val eyeSignalValid: Boolean = false,
+    val mouthSignalValid: Boolean = false,
+    val poseFps: Float = 0f,
 )

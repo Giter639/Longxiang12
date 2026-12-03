@@ -75,6 +75,7 @@ class AppContainer(context: Context) {
     val sampleExporter = com.focusdu.app.data.SampleExporter(appContext, db)   // X41 精度样本导出
     val pomodoroStore: PomodoroStore = RoomPomodoroStore(db)
     val pomodoroPreferences = PomodoroPreferences(appContext)
+    val debugPreferences = com.focusdu.app.debug.DebugPreferences(appContext)
 
     val reminderEngine = ReminderEngine(clock, tracker)
     val reminderPreferences = ReminderPreferences(appContext)

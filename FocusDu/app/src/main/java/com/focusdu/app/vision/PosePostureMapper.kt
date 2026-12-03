@@ -11,6 +11,7 @@ import kotlin.math.atan2
  * so this mapper has no Android dependency and can be covered by JVM tests.
  */
 object PosePostureMapper {
+    const val MIN_LANDMARK_CONFIDENCE = 0.35f
     const val IDX_LEFT_SHOULDER = 11
     const val IDX_RIGHT_SHOULDER = 12
     const val IDX_LEFT_HIP = 23
@@ -26,7 +27,7 @@ object PosePostureMapper {
 
     fun measure(
         worldLandmarks: List<Landmark>,
-        minConfidence: Float = 0.35f,
+        minConfidence: Float = MIN_LANDMARK_CONFIDENCE,
     ): BodyPosture? {
         if (worldLandmarks.size <= IDX_RIGHT_SHOULDER) return null
         val leftShoulder = worldLandmarks[IDX_LEFT_SHOULDER]

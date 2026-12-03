@@ -411,4 +411,44 @@
     <string name="p11_export_share">分享样本 CSV</string>
     <string name="p11_export_share_failed">分享失败：可尝试在设置页重试，或用 adb 导出</string>
     <string name="p11_export_empty">暂无样本：请先开启一轮专注并保持相机可见</string>
+
+    <!-- X43 姿态调试小窗 -->
+    <string name="p11_section_debug">调试工具</string>
+    <string name="p11_debug_hud_hint">开启后在 App 内显示可拖动小窗。默认只显示最终状态，点击展开角度、阈值和模型更新率。</string>
+    <string name="p11_debug_hud_off">姿态调试小窗：关闭</string>
+    <string name="p11_debug_hud_on">姿态调试小窗：开启</string>
+    <string name="debug_hud_title_fmt">姿态：%1$s · 来源：%2$s</string>
+    <string name="debug_hud_collapsed_fmt">姿态：%1$s · 来源：%2$s · 点击展开</string>
+    <string name="debug_hud_collapsed_idle">姿态：未采集 · 点击展开</string>
+    <string name="debug_hud_expand_hint">点击收起</string>
+    <string name="debug_hud_status_fmt">当前状态：%1$s</string>
+    <string name="debug_hud_source_fmt">当前来源：%1$s</string>
+    <string name="debug_hud_offscreen_fmt">离屏占比（60s）：%1$.2f / 阈值 %2$.2f</string>
+    <string name="debug_hud_pitch_fmt">头部 pitch：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
+    <string name="debug_hud_yaw_fmt">头部 yaw：%1$.1f° / 转头阈值 ±%2$.0f°</string>
+    <string name="debug_hud_forward_fmt">身体前倾：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
+    <string name="debug_hud_shoulder_fmt">肩线倾斜：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
+    <string name="debug_hud_event_fmt">姿态事件：%1$s</string>
+    <string name="debug_hud_face_fmt">人脸可见：%1$s</string>
+    <string name="debug_hud_eye_fmt">眼部信号：%1$s</string>
+    <string name="debug_hud_mouth_fmt">嘴部信号：%1$s</string>
+    <string name="debug_hud_pose_conf_fmt">Pose 关键点置信度：%1$.2f / 下限 %2$.2f</string>
+    <string name="debug_hud_rate_fmt">相机 %1$.1f fps · Pose %2$.1f Hz</string>
+    <string name="debug_hud_mode_fmt">运行模式：%1$s</string>
+    <string name="debug_hud_updated_fmt">最后更新：%1$.1f 秒前</string>
+    <string name="debug_hud_waiting">等待专注采集开始</string>
+    <string name="debug_hud_interrupted_fmt">检测中断，最后状态：%1$s</string>
+    <string name="debug_hud_camera_fmt">相机状态：%1$s</string>
+    <string name="debug_hud_yes">有效</string>
+    <string name="debug_hud_no">不可用</string>
+    <string name="debug_hud_face_yes">是</string>
+    <string name="debug_hud_face_no">否</string>
+    <string name="debug_hud_source_vision">视觉</string>
+    <string name="debug_hud_source_imu">IMU</string>
+    <string name="debug_hud_source_none">未采集</string>
+    <string name="debug_hud_camera_idle">未开启</string>
+    <string name="debug_hud_camera_starting">启动中</string>
+    <string name="debug_hud_camera_streaming">采集中</string>
+    <string name="debug_hud_camera_unavailable">不可用</string>
+    <string name="debug_hud_camera_error">错误</string>
 </resources>

@@ -1,0 +1,326 @@
+package com.focusdu.app.ui.common
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import com.focusdu.app.R
+import com.focusdu.app.imu.VisionImuArbiter
+import com.focusdu.app.perf.PerformanceSnapshot
+import com.focusdu.app.vision.CameraState
+import com.focusdu.app.vision.CameraStatus
+import com.focusdu.app.vision.MediaPipeVisionEngine
+import com.focusdu.app.vision.PosePostureMapper
+import com.focusdu.app.vision.StateStreamDebouncer
+import com.focusdu.app.vision.VisionEngineMode
+import com.focusdu.app.vision.algo.FusionStateMachine
+import com.focusdu.app.vision.algo.PostureDetector
+import com.google.android.material.card.MaterialCardView
+import kotlin.math.abs
+
+/** In-app, draggable posture debug HUD. It never uses a system overlay permission. */
+class PostureDebugHud(private val activity: Activity) {
+
+    private val density = activity.resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
+    private val postureConfig = PostureDetector.Config()
+    private val fusionConfig = FusionStateMachine.Config()
+    private val visionConfig = MediaPipeVisionEngine.Config()
+
+    private val title = TextView(activity).apply {
+        setTextColor(ContextCompat.getColor(activity, R.color.focusdu_ink))
+        textSize = 13f
+        setPadding(dp(14), dp(11), dp(14), dp(11))
+        setBackgroundColor(Color.TRANSPARENT)
+        maxWidth = dp(300)
+    }
+
+    private val details = TextView(activity).apply {
+        setTextColor(ContextCompat.getColor(activity, R.color.focusdu_ink_secondary))
+        textSize = 11f
+        setLineSpacing(dp(2).toFloat(), 1f)
+        setPadding(dp(14), 0, dp(14), dp(12))
+        maxWidth = dp(300)
+        visibility = View.GONE
+    }
+
+    private val content = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(title)
+        addView(details)
+    }
+
+    private val card = MaterialCardView(activity).apply {
+        radius = dp(14).toFloat()
+        cardElevation = dp(10).toFloat()
+        strokeWidth = dp(1)
+        strokeColor = ContextCompat.getColor(activity, R.color.focusdu_primary_tint)
+        setCardBackgroundColor(ContextCompat.getColor(activity, R.color.focusdu_card))
+        addView(content)
+    }
+
+    private val popup = PopupWindow(
+        card,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        false,
+    ).apply {
+        setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        isOutsideTouchable = false
+        isFocusable = false
+        elevation = dp(10).toFloat()
+    }
+
+    private var expanded = false
+    private var shown = false
+    private var x = dp(12)
+    private var y = dp(112)
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startX = 0
+    private var startY = 0
+    private var dragging = false
+
+    init {
+        val touchListener = View.OnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = x
+                    startY = y
+                    dragging = false
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) dragging = true
+                    if (dragging) {
+                        x = startX + dx
+                        y = startY + dy
+                        movePopup()
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (!dragging) {
+                        expanded = !expanded
+                        details.visibility = if (expanded) View.VISIBLE else View.GONE
+                        card.post { clampPosition() }
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+        card.setOnTouchListener(touchListener)
+        title.setOnTouchListener(touchListener)
+        details.setOnTouchListener(touchListener)
+    }
+
+    fun show() {
+        if (shown || activity.isFinishing || activity.isDestroyed) return
+        shown = true
+        activity.window.decorView.post {
+            if (!shown || activity.isFinishing || activity.isDestroyed) return@post
+            popup.showAtLocation(
+                activity.window.decorView,
+                Gravity.TOP or Gravity.START,
+                x,
+                y,
+            )
+            clampPosition()
+        }
+    }
+
+    fun hide() {
+        shown = false
+        if (popup.isShowing) popup.dismiss()
+    }
+
+    fun render(
+        ui: StateStreamDebouncer.UiState,
+        camera: CameraStatus,
+        source: String,
+        performance: PerformanceSnapshot,
+        mode: VisionEngineMode,
+    ) {
+        val hasFinalSource = camera.state == CameraState.STREAMING || source == VisionImuArbiter.SOURCE_IMU
+        val sourceText = if (hasFinalSource) {
+            sourceLabel(source)
+        } else {
+            activity.getString(R.string.debug_hud_source_none)
+        }
+        val stateText = if (!hasFinalSource) {
+            activity.getString(R.string.debug_hud_source_none)
+        } else {
+            when (ui) {
+                is StateStreamDebouncer.UiState.Live -> ui.stateLabel
+                is StateStreamDebouncer.UiState.Interrupted -> ui.lastState?.label
+                    ?: activity.getString(R.string.debug_hud_source_none)
+                StateStreamDebouncer.UiState.Idle -> activity.getString(R.string.debug_hud_source_none)
+            }
+        }
+        title.text = when {
+            !expanded && !hasFinalSource -> activity.getString(R.string.debug_hud_collapsed_idle)
+            expanded -> activity.getString(R.string.debug_hud_title_fmt, stateText, sourceText) +
+                " · " + activity.getString(R.string.debug_hud_expand_hint)
+            else -> activity.getString(R.string.debug_hud_collapsed_fmt, stateText, sourceText)
+        }
+
+        details.text = buildDetails(ui, camera, sourceText, performance, mode)
+        if (shown) card.post { clampPosition() }
+    }
+
+    private fun buildDetails(
+        ui: StateStreamDebouncer.UiState,
+        camera: CameraStatus,
+        sourceText: String,
+        performance: PerformanceSnapshot,
+        mode: VisionEngineMode,
+    ): CharSequence {
+        val lines = mutableListOf<String>()
+        if (ui is StateStreamDebouncer.UiState.Live && camera.state == CameraState.STREAMING) {
+            lines += activity.getString(R.string.debug_hud_status_fmt, ui.stateLabel)
+            lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
+            lines += activity.getString(
+                R.string.debug_hud_offscreen_fmt,
+                ui.offScreenRatio,
+                fusionConfig.offScreenEnterRatio,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_pitch_fmt,
+                ui.headPitchDeg,
+                postureConfig.headDownEnterDeg,
+                postureConfig.headDownExitDeg,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_yaw_fmt,
+                ui.headYawDeg,
+                visionConfig.lookAwayYawDeg,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_forward_fmt,
+                ui.headForwardDeg,
+                postureConfig.leanForwardEnterDeg,
+                postureConfig.leanForwardExitDeg,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_shoulder_fmt,
+                ui.shoulderTiltDeg,
+                postureConfig.shoulderTiltEnterDeg,
+                postureConfig.shoulderTiltExitDeg,
+            )
+            lines += activity.getString(R.string.debug_hud_event_fmt, ui.postureEvent)
+            lines += activity.getString(
+                R.string.debug_hud_face_fmt,
+                booleanLabel(ui.facePresent, yesIsValid = false),
+            )
+            lines += activity.getString(
+                R.string.debug_hud_eye_fmt,
+                booleanLabel(ui.eyeSignalValid, yesIsValid = true),
+            )
+            lines += activity.getString(
+                R.string.debug_hud_mouth_fmt,
+                booleanLabel(ui.mouthSignalValid, yesIsValid = true),
+            )
+            lines += activity.getString(
+                R.string.debug_hud_pose_conf_fmt,
+                ui.postureConfidence,
+                PosePostureMapper.MIN_LANDMARK_CONFIDENCE,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_rate_fmt,
+                performance.measuredFps,
+                ui.poseFps,
+            )
+            lines += activity.getString(R.string.debug_hud_mode_fmt, modeLabel(mode))
+            val ageSeconds = ((SystemClock.elapsedRealtime() - ui.updatedAtMs).coerceAtLeast(0L)) / 1_000f
+            lines += activity.getString(R.string.debug_hud_updated_fmt, ageSeconds)
+            lines += activity.getString(R.string.debug_hud_camera_fmt, cameraLabel(camera.state))
+        } else {
+            val status = when (ui) {
+                is StateStreamDebouncer.UiState.Interrupted -> activity.getString(
+                    R.string.debug_hud_interrupted_fmt,
+                    ui.lastState?.label ?: activity.getString(R.string.debug_hud_source_none),
+                )
+
+                else -> activity.getString(R.string.debug_hud_waiting)
+            }
+            lines += status
+            lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
+            lines += activity.getString(
+                R.string.debug_hud_camera_fmt,
+                cameraLabel(camera.state),
+            )
+            lines += activity.getString(R.string.debug_hud_mode_fmt, modeLabel(mode))
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun movePopup() {
+        if (!popup.isShowing) return
+        popup.update(x, y, -1, -1, true)
+    }
+
+    private fun clampPosition() {
+        if (!popup.isShowing) return
+        val metrics = activity.resources.displayMetrics
+        val maxX = (metrics.widthPixels - card.measuredWidth).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - card.measuredHeight).coerceAtLeast(0)
+        x = x.coerceIn(0, maxX)
+        y = y.coerceIn(dp(24), maxY)
+        movePopup()
+    }
+
+    private fun sourceLabel(source: String): String = activity.getString(
+        when (source) {
+            VisionImuArbiter.SOURCE_VISION -> R.string.debug_hud_source_vision
+            VisionImuArbiter.SOURCE_IMU -> R.string.debug_hud_source_imu
+            else -> R.string.debug_hud_source_none
+        },
+    )
+
+    private fun cameraLabel(state: CameraState): String = activity.getString(
+        when (state) {
+            CameraState.IDLE -> R.string.debug_hud_camera_idle
+            CameraState.STARTING -> R.string.debug_hud_camera_starting
+            CameraState.STREAMING -> R.string.debug_hud_camera_streaming
+            CameraState.UNAVAILABLE -> R.string.debug_hud_camera_unavailable
+            CameraState.ERROR -> R.string.debug_hud_camera_error
+        },
+    )
+
+    private fun modeLabel(mode: VisionEngineMode): String = activity.getString(
+        when (mode) {
+            VisionEngineMode.MEDIAPIPE -> R.string.p07_mode_mediapipe
+            VisionEngineMode.MOCK_FALLBACK -> R.string.p07_mode_mock_fallback
+            VisionEngineMode.MOCK -> R.string.p07_mode_mock
+        },
+    )
+
+    private fun booleanLabel(value: Boolean, yesIsValid: Boolean): String = activity.getString(
+        when {
+            yesIsValid && value -> R.string.debug_hud_yes
+            yesIsValid -> R.string.debug_hud_no
+            value -> R.string.debug_hud_face_yes
+            else -> R.string.debug_hud_face_no
+        },
+    )
+
+    private fun dp(value: Int): Int = (value * density).toInt()
+}
