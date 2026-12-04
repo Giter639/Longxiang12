@@ -51,7 +51,7 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build + Unit Tests (41 acceptance anchors)
+      - name: Build + Unit Tests
         run: |
           chmod +x FocusDu/gradlew
           cd FocusDu

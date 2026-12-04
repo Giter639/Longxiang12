@@ -414,7 +414,7 @@
 
     <!-- X43 姿态调试小窗 -->
     <string name="p11_section_debug">调试工具</string>
-    <string name="p11_debug_hud_hint">开启后在 App 内显示可拖动小窗。默认只显示最终状态，点击展开角度、阈值和模型更新率。</string>
+    <string name="p11_debug_hud_hint">开启后在 App 内显示可拖动小窗。默认显示最终状态和 3 个场景检测结果，点击展开角度、阈值、模型信息和全部检测项。</string>
     <string name="p11_debug_hud_off">姿态调试小窗：关闭</string>
     <string name="p11_debug_hud_on">姿态调试小窗：开启</string>
     <string name="debug_hud_title_fmt">姿态：%1$s · 来源：%2$s</string>
@@ -451,6 +451,20 @@
     <string name="debug_hud_camera_streaming">采集中</string>
     <string name="debug_hud_camera_unavailable">不可用</string>
     <string name="debug_hud_camera_error">错误</string>
+    <string name="debug_hud_scene_waiting">场景检测：未开始</string>
+    <string name="debug_hud_scene_unavailable">场景检测：目标检测器不可用</string>
+    <string name="debug_hud_scene_empty">场景检测：暂无目标</string>
+    <string name="debug_hud_scene_fmt">场景检测：%1$s</string>
+    <string name="debug_hud_scene_more_fmt">场景检测：%1$s · 另有 %2$d 项</string>
+    <string name="debug_hud_scene_item_fmt">%1$s %2$.2f</string>
+    <string name="debug_hud_objects_title">检测目标（%1$d）：</string>
+    <string name="debug_hud_phone_risk">风险辅助：疑似手机使用</string>
+    <string name="debug_hud_pose_backend_fmt">Pose 模型：%1$s</string>
+    <string name="debug_hud_pose_quality_fmt">Pose 质量：%1$s</string>
+    <string name="debug_hud_ear_shoulder_fmt">耳—肩颈部前倾：%1$s°</string>
+    <string name="debug_hud_nose_shoulder_fmt">鼻—肩偏移/肩宽：%1$s</string>
+    <string name="debug_hud_shoulder_width_fmt">双肩宽度：%1$s m</string>
+    <string name="debug_hud_value_missing">未检测到</string>
 
     <!-- X44 计划与任务 -->
     <string name="nav_plan">计划</string>

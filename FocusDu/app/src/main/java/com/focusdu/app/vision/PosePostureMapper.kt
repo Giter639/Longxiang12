@@ -3,6 +3,7 @@ package com.focusdu.app.vision
 import com.google.mediapipe.tasks.components.containers.Landmark
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /**
  * MediaPipe Pose world landmarks -> body posture features.
@@ -18,11 +19,17 @@ object PosePostureMapper {
     const val IDX_RIGHT_HIP = 24
     const val IDX_LEFT_EAR = 7
     const val IDX_RIGHT_EAR = 8
+    const val IDX_NOSE = 0
 
     data class BodyPosture(
         val shoulderTiltDeg: Float,
         val forwardLeanDeg: Float,
         val confidence: Float,
+        val earShoulderLeanDeg: Float? = null,
+        val noseShoulderDropRatio: Float? = null,
+        val shoulderWidthMeters: Float? = null,
+        val hipVisible: Boolean = false,
+        val quality: String = "partial",
     )
 
     fun measure(
@@ -42,6 +49,8 @@ object PosePostureMapper {
 
         val shoulderMidY = (leftShoulder.y() + rightShoulder.y()) / 2f
         val shoulderMidZ = (leftShoulder.z() + rightShoulder.z()) / 2f
+        val shoulderWidth = sqrt(shoulderDx * shoulderDx + shoulderDy * shoulderDy).toFloat()
+            .takeIf { it > 1e-4f }
         val torsoLean = if (worldLandmarks.size > IDX_RIGHT_HIP) {
             val leftHip = worldLandmarks[IDX_LEFT_HIP]
             val rightHip = worldLandmarks[IDX_RIGHT_HIP]
@@ -75,11 +84,27 @@ object PosePostureMapper {
             null
         }
         val forwardLean = listOfNotNull(torsoLean, neckLean).maxOrNull() ?: 0f
+        val nose = worldLandmarks.getOrNull(IDX_NOSE)
+        val noseDrop = if (nose != null && landmarkConfidence(nose) >= minConfidence && shoulderWidth != null) {
+            ((nose.y() - shoulderMidY) / shoulderWidth).coerceIn(-2f, 2f)
+        } else {
+            null
+        }
+        val quality = when {
+            torsoLean != null && neckLean != null -> "full"
+            torsoLean != null || neckLean != null -> "partial"
+            else -> "invalid"
+        }
 
         return BodyPosture(
             shoulderTiltDeg = shoulderTilt.coerceIn(0f, 90f),
             forwardLeanDeg = forwardLean.coerceIn(0f, 90f),
             confidence = confidence,
+            earShoulderLeanDeg = neckLean,
+            noseShoulderDropRatio = noseDrop,
+            shoulderWidthMeters = shoulderWidth,
+            hipVisible = torsoLean != null,
+            quality = quality,
         )
     }
 

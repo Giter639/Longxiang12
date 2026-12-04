@@ -22,6 +22,7 @@ import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.PlacementDiagramView
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationState
+import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.TrainingScene
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
@@ -440,6 +441,7 @@ class P03CalibrationPage : BasePageFragment() {
         get() = getString(R.string.p03_hint)
 
     private lateinit var previewView: PreviewView
+    private lateinit var cameraPreviewBox: CameraPreviewBox
     private var nextButton: com.google.android.material.button.MaterialButton? = null
 
     private val cameraPermissionLauncher = registerForActivityResult(
@@ -457,6 +459,7 @@ class P03CalibrationPage : BasePageFragment() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             )
         }
+        cameraPreviewBox = previewBox
         previewView = previewBox.previewView
         val previewCard = addCard()
         previewCard.addView(previewBox)
@@ -493,6 +496,20 @@ class P03CalibrationPage : BasePageFragment() {
                         getString(R.string.p03_failed, issueText(state.reason))
                     }
                 }
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(
+                vm.debugHudEnabled,
+                vm.visionUi,
+                vm.cameraStatus,
+            ) { enabled, ui, camera ->
+                Triple(enabled, ui, camera)
+            }.collect { (enabled, ui, camera) ->
+                cameraPreviewBox.setMirrorHorizontally(camera.isFrontFacing != false)
+                cameraPreviewBox.setObjectDetections(
+                    if (enabled && ui is StateStreamDebouncer.UiState.Live) ui.objects else emptyList(),
+                )
             }
         }
     }

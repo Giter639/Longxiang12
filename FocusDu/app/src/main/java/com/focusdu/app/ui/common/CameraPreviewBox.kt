@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.util.AttributeSet
 import android.widget.FrameLayout
 import androidx.camera.view.PreviewView
+import com.focusdu.app.vision.protocol.VisionObject
 
 /**
  * Shared 3:4 camera preview box used by both calibration and focus pages.
@@ -22,6 +23,7 @@ class CameraPreviewBox @JvmOverloads constructor(
         scaleType = PreviewView.ScaleType.FIT_CENTER
         setBackgroundColor(Color.BLACK)
     }
+    private val objectOverlay = ObjectDetectionOverlayView(context)
 
     private var fittedWidth = 0
     private var fittedHeight = 0
@@ -30,6 +32,10 @@ class CameraPreviewBox @JvmOverloads constructor(
         setBackgroundColor(Color.BLACK)
         addView(
             previewView,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
+        )
+        addView(
+            objectOverlay,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
         )
     }
@@ -61,6 +67,10 @@ class CameraPreviewBox @JvmOverloads constructor(
             MeasureSpec.makeMeasureSpec(fittedWidth, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(fittedHeight, MeasureSpec.EXACTLY),
         )
+        objectOverlay.measure(
+            MeasureSpec.makeMeasureSpec(fittedWidth, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(fittedHeight, MeasureSpec.EXACTLY),
+        )
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -72,6 +82,20 @@ class CameraPreviewBox @JvmOverloads constructor(
             contentLeft + fittedWidth,
             contentTop + fittedHeight,
         )
+        objectOverlay.layout(
+            contentLeft,
+            contentTop,
+            contentLeft + fittedWidth,
+            contentTop + fittedHeight,
+        )
+    }
+
+    fun setObjectDetections(items: List<VisionObject>) {
+        objectOverlay.setDetections(items)
+    }
+
+    fun setMirrorHorizontally(mirror: Boolean) {
+        objectOverlay.setMirrorHorizontally(mirror)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

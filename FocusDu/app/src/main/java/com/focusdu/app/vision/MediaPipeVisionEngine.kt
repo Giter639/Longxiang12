@@ -19,7 +19,10 @@ import com.focusdu.app.vision.algo.FusionStateMachine
 import com.focusdu.app.vision.algo.LightClassifier
 import com.focusdu.app.vision.algo.OffScreenTracker
 import com.focusdu.app.vision.algo.PostureDetector
+import com.focusdu.app.vision.algo.SceneRiskEvidenceTracker
 import com.focusdu.app.vision.protocol.VisionSample
+import com.focusdu.app.vision.protocol.VisionObject
+import com.focusdu.app.vision.protocol.VisionObjectMapper
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -27,6 +30,8 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetectorResult
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
 import kotlinx.coroutines.CoroutineScope
@@ -59,9 +64,17 @@ class MediaPipeVisionEngine(
     config: Config = Config(),
 ) : VisionEngine {
 
+    private val appContext = context.applicationContext
+
     data class Config(
         val modelAssetPath: String = "face_landmarker.task",
-        val poseModelAssetPath: String = "pose_landmarker_lite.task",
+        val poseFullModelAssetPath: String = "pose_landmarker_full.task",
+        val poseLiteModelAssetPath: String = "pose_landmarker_lite.task",
+        val objectModelAssetPath: String = "efficientdet_lite0.tflite",
+        val objectScoreThreshold: Float = 0.4f,
+        val objectIntervalMs: Long = 500L,
+        val poseFallbackFps: Float = 2f,
+        val poseFallbackWarmupMs: Long = 15_000L,
         val confidence: Float = 0.95f,          // 管线健康即输出高置信，缺席用 facePresent 表达
         val lookAwayYawDeg: Float = 20f,        // 逐帧原始离屏判定（喂 OffScreenTracker 平滑）
         val lookDownPitchDeg: Float = 25f,
@@ -90,6 +103,7 @@ class MediaPipeVisionEngine(
     private val offScreenTracker = OffScreenTracker()
     private val sittingMonitor = com.focusdu.app.vision.algo.SittingMonitor()
     private val fusion = FusionStateMachine()
+    private val sceneRiskEvidence = SceneRiskEvidenceTracker()
 
     // 逐帧平滑状态
     private var headStabilityEma = 1f
@@ -98,7 +112,12 @@ class MediaPipeVisionEngine(
     private var lastFaceAtMs = 0L
 
     private val landmarker: FaceLandmarker
-    private val poseLandmarker: PoseLandmarker?
+    @Volatile private var poseLandmarker: PoseLandmarker?
+    @Volatile private var poseBackend = "full"
+    private val poseSwitchLock = Any()
+    private var poseStartedAtMs = -1L
+    private var poseFallbackAttempted = false
+    private val objectDetector: ObjectDetector?
 
     private data class TimedBodyPosture(
         val tsMs: Long,
@@ -112,6 +131,16 @@ class MediaPipeVisionEngine(
 
     @Volatile
     private var latestPoseFps = 0f
+
+    @Volatile
+    private var latestObjects: List<VisionObject> = emptyList()
+
+    @Volatile
+    private var latestInputWidth = 0
+
+    @Volatile
+    private var latestInputHeight = 0
+    private var lastObjectDetectAtMs = -1L
 
     init {
         val baseOpts = BaseOptions.builder()
@@ -136,14 +165,19 @@ class MediaPipeVisionEngine(
                 "R4 真引擎模型加载失败（${cfg.modelAssetPath}）——检查 assets 与依赖，禁止静默黑屏", e,
             )
         }
-        poseLandmarker = createPoseLandmarker(context)
+        poseLandmarker = createPoseLandmarker(cfg.poseFullModelAssetPath)
+            ?: run {
+                poseBackend = "lite"
+                createPoseLandmarker(cfg.poseLiteModelAssetPath)
+            }
+        objectDetector = createObjectDetector()
     }
 
-    private fun createPoseLandmarker(context: Context): PoseLandmarker? {
+    private fun createPoseLandmarker(modelAssetPath: String): PoseLandmarker? {
         val options = PoseLandmarker.PoseLandmarkerOptions.builder()
             .setBaseOptions(
                 BaseOptions.builder()
-                    .setModelAssetPath(cfg.poseModelAssetPath)
+                    .setModelAssetPath(modelAssetPath)
                     .setDelegate(Delegate.CPU)
                     .build()
             )
@@ -159,12 +193,37 @@ class MediaPipeVisionEngine(
             }
             .build()
         return try {
-            PoseLandmarker.createFromOptions(context, options)
+            PoseLandmarker.createFromOptions(appContext, options)
         } catch (error: Exception) {
-            Log.w(TAG, "PoseLandmarker unavailable; body posture disabled", error)
+            Log.w(TAG, "PoseLandmarker unavailable: $modelAssetPath", error)
             null
         } catch (error: LinkageError) {
-            Log.w(TAG, "PoseLandmarker native library unavailable; body posture disabled", error)
+            Log.w(TAG, "PoseLandmarker native library unavailable: $modelAssetPath", error)
+            null
+        }
+    }
+
+    private fun createObjectDetector(): ObjectDetector? {
+        val options = ObjectDetector.ObjectDetectorOptions.builder()
+            .setBaseOptions(
+                BaseOptions.builder()
+                    .setModelAssetPath(cfg.objectModelAssetPath)
+                    .setDelegate(Delegate.CPU)
+                    .build(),
+            )
+            .setRunningMode(RunningMode.LIVE_STREAM)
+            .setMaxResults(10)
+            .setScoreThreshold(cfg.objectScoreThreshold)
+            .setResultListener { result, _ -> onObjectResult(result) }
+            .setErrorListener { error -> Log.w(TAG, "ObjectDetector runtime error", error) }
+            .build()
+        return try {
+            ObjectDetector.createFromOptions(appContext, options)
+        } catch (error: Exception) {
+            Log.w(TAG, "ObjectDetector unavailable; scene context disabled", error)
+            null
+        } catch (error: LinkageError) {
+            Log.w(TAG, "ObjectDetector native library unavailable; scene context disabled", error)
             null
         }
     }
@@ -191,6 +250,7 @@ class MediaPipeVisionEngine(
     override fun stop() {
         job?.cancel()
         job = null
+        sceneRiskEvidence.reset()
     }
 
     // —— 帧处理：NV21 → Bitmap → FaceLandmarker
@@ -201,6 +261,8 @@ class MediaPipeVisionEngine(
         val detectTs = if (frame.tsMs <= lastDetectTsMs) lastDetectTsMs + 1 else frame.tsMs
         lastDetectTsMs = detectTs
         val bitmap = nv21ToBitmap(frame) ?: return
+        latestInputWidth = bitmap.width
+        latestInputHeight = bitmap.height
         cacheGray(bitmap)
         val image: MPImage = BitmapImageBuilder(bitmap).build()
         landmarker.detectAsync(image, detectTs)
@@ -209,15 +271,65 @@ class MediaPipeVisionEngine(
             val poseImage: MPImage = BitmapImageBuilder(bitmap).build()
             pose.detectAsync(poseImage, detectTs)
         }
+        objectDetector?.takeIf { detectTs - lastObjectDetectAtMs >= cfg.objectIntervalMs }?.let { detector ->
+            lastObjectDetectAtMs = detectTs
+            val objectImage: MPImage = BitmapImageBuilder(bitmap).build()
+            detector.detectAsync(objectImage, detectTs)
+        }
     }
 
     private fun onPoseResult(result: PoseLandmarkerResult) {
         val resultTsMs = result.timestampMs()
+        if (poseStartedAtMs < 0) poseStartedAtMs = resultTsMs
         latestPoseFps = poseRateWindow.record(resultTsMs)
+        if (!poseFallbackAttempted &&
+            poseBackend == "full" &&
+            resultTsMs - poseStartedAtMs >= cfg.poseFallbackWarmupMs &&
+            latestPoseFps < cfg.poseFallbackFps
+        ) {
+            switchPoseBackendToLite()
+        }
         val body = result.worldLandmarks().firstOrNull()
             ?.let { PosePostureMapper.measure(it) }
             ?: return
         latestBodyPosture = TimedBodyPosture(resultTsMs, body)
+    }
+
+    private fun switchPoseBackendToLite() {
+        synchronized(poseSwitchLock) {
+            if (poseFallbackAttempted || poseBackend != "full") return
+            poseFallbackAttempted = true
+            val lite = createPoseLandmarker(cfg.poseLiteModelAssetPath) ?: return
+            val old = poseLandmarker
+            poseLandmarker = lite
+            poseBackend = "lite"
+            poseRateWindow.reset()
+            poseStartedAtMs = -1L
+            latestBodyPosture = null
+            old?.close()
+            Log.i(TAG, "Pose Full fell below ${cfg.poseFallbackFps} fps; switched to Lite")
+        }
+    }
+
+    private fun onObjectResult(result: ObjectDetectorResult) {
+        val width = latestInputWidth
+        val height = latestInputHeight
+        if (width <= 0 || height <= 0) return
+        latestObjects = VisionObjectMapper.sortForDebug(result.detections().mapNotNull { detection ->
+            val category = detection.categories().maxByOrNull { it.score() } ?: return@mapNotNull null
+            val box = detection.boundingBox()
+            VisionObjectMapper.fromPixelBox(
+                label = category.categoryName().ifBlank { category.displayName() },
+                score = category.score(),
+                left = box.left.toFloat(),
+                top = box.top.toFloat(),
+                right = box.right.toFloat(),
+                bottom = box.bottom.toFloat(),
+                inputWidth = width,
+                inputHeight = height,
+                atMs = result.timestampMs(),
+            )
+        })
     }
 
     private fun nv21ToBitmap(frame: CameraFrame): Bitmap? = try {
@@ -332,12 +444,17 @@ class MediaPipeVisionEngine(
         val offStats = offScreenTracker.update(
             tsMs, rawOffScreen, headStabilityEma, yaw, pitch, cfg.confidence,
         )
-        val atDesk = facePresent || body != null || tsMs - lastFaceAtMs <= FACE_GRACE_MS
+        val freshObjects = latestObjects.filter { tsMs - it.atMs in 0..OBJECT_FRESH_MS }
+        val personVisible = freshObjects.any { it.label == "person" }
+        val phoneVisible = freshObjects.any { it.label == "cell phone" }
+        val atDesk = facePresent || body != null || personVisible ||
+            tsMs - lastFaceAtMs <= FACE_GRACE_MS
         val sitting = sittingMonitor.update(tsMs, atDesk)
         val state = fusion.update(
             tsMs,
             FusionStateMachine.FusionInput(band, postureEvent, drowsiness, sitting.away || !atDesk, offStats.avgOffScreenRatio, facePresent),
         )
+        val phoneRiskEvidence = sceneRiskEvidence.update(tsMs, state, phoneVisible)
 
         // 头部朝向稳定性：朝向突变的 EMA（纯展示指标，不出分数口径）
         val turn = (kotlin.math.abs(yaw - lastHeadYaw) + kotlin.math.abs(pitch - lastHeadPitch)) / 30f
@@ -378,6 +495,14 @@ class MediaPipeVisionEngine(
                 eyeSignalValid = eyeSignalValid,
                 mouthSignalValid = mouthSignalValid,
                 poseFps = latestPoseFps,
+                poseBackend = poseBackend,
+                earShoulderLeanDeg = body?.earShoulderLeanDeg,
+                noseShoulderDropRatio = body?.noseShoulderDropRatio,
+                shoulderWidthMeters = body?.shoulderWidthMeters,
+                poseQuality = body?.quality ?: "invalid",
+                objects = freshObjects,
+                objectDetectorAvailable = objectDetector != null,
+                phoneRiskEvidence = phoneRiskEvidence,
             ),
         )
     }
@@ -410,6 +535,7 @@ class MediaPipeVisionEngine(
         const val FACE_GRACE_MS = 10_000L // 人脸短暂丢失时保持在场，防离座误判（遮挡/低头出画）
         const val BODY_POSTURE_FRESH_MS = 1_000L
         const val POSE_INTERVAL_MS = 250L
+        const val OBJECT_FRESH_MS = 1_000L
         const val TAG = "FocusDuVision"
     }
 }
