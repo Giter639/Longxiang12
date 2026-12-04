@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.core.FakeMonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionSample
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -24,6 +25,11 @@ class StateStreamDebouncerTest {
         eyeSignalValid: Boolean = false,
         mouthSignalValid: Boolean = false,
         poseFps: Float = 0f,
+        poseBackend: String = "full",
+        poseQuality: String = "partial",
+        objects: List<VisionObject> = emptyList(),
+        objectDetectorAvailable: Boolean = false,
+        phoneRiskEvidence: Boolean = false,
     ) = VisionSample(
         tsMs = ts, seq = 0, facePresent = true, conf = conf,
         faceScale = 0.3f, headPitchDeg = 8f, headYawDeg = 3f, headForwardDeg = 4f,
@@ -37,6 +43,11 @@ class StateStreamDebouncerTest {
         eyeSignalValid = eyeSignalValid,
         mouthSignalValid = mouthSignalValid,
         poseFps = poseFps,
+        poseBackend = poseBackend,
+        poseQuality = poseQuality,
+        objects = objects,
+        objectDetectorAvailable = objectDetectorAvailable,
+        phoneRiskEvidence = phoneRiskEvidence,
     )
 
     @Test
@@ -128,5 +139,39 @@ class StateStreamDebouncerTest {
         assertTrue(live.eyeSignalValid)
         assertTrue(live.mouthSignalValid)
         assertEquals(3.9f, live.poseFps, 0.001f)
+    }
+
+    @Test
+    fun `scene detector telemetry reaches live ui state`() = runTest {
+        val clock = FakeMonotonicClock(1_000L)
+        val d = StateStreamDebouncer(backgroundScope, clock)
+        val phone = VisionObject(
+            label = "cell phone",
+            score = 0.81f,
+            left = 0.2f,
+            top = 0.3f,
+            right = 0.4f,
+            bottom = 0.5f,
+            atMs = 1_000L,
+        )
+
+        d.onSample(
+            sample(
+                FusionState.HEAD_DOWN,
+                poseBackend = "lite",
+                poseQuality = "full",
+                objects = listOf(phone),
+                objectDetectorAvailable = true,
+                phoneRiskEvidence = true,
+            ),
+        )
+        runCurrent()
+
+        val live = d.ui.value as StateStreamDebouncer.UiState.Live
+        assertEquals("lite", live.poseBackend)
+        assertEquals("full", live.poseQuality)
+        assertEquals(listOf(phone), live.objects)
+        assertTrue(live.objectDetectorAvailable)
+        assertTrue(live.phoneRiskEvidence)
     }
 }

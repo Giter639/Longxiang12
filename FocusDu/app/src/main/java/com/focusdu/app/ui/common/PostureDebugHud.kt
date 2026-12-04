@@ -44,6 +44,14 @@ class PostureDebugHud(private val activity: Activity) {
         maxWidth = dp(300)
     }
 
+    private val collapsedObjects = TextView(activity).apply {
+        setTextColor(ContextCompat.getColor(activity, R.color.focusdu_ink_secondary))
+        textSize = 10.5f
+        setLineSpacing(dp(1).toFloat(), 1f)
+        setPadding(dp(14), 0, dp(14), dp(11))
+        maxWidth = dp(300)
+    }
+
     private val details = TextView(activity).apply {
         setTextColor(ContextCompat.getColor(activity, R.color.focusdu_ink_secondary))
         textSize = 11f
@@ -56,6 +64,7 @@ class PostureDebugHud(private val activity: Activity) {
     private val content = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         addView(title)
+        addView(collapsedObjects)
         addView(details)
     }
 
@@ -117,7 +126,7 @@ class PostureDebugHud(private val activity: Activity) {
                 MotionEvent.ACTION_UP -> {
                     if (!dragging) {
                         expanded = !expanded
-                        details.visibility = if (expanded) View.VISIBLE else View.GONE
+                        applyExpandedVisibility()
                         card.post { clampPosition() }
                     }
                     true
@@ -129,7 +138,13 @@ class PostureDebugHud(private val activity: Activity) {
         }
         card.setOnTouchListener(touchListener)
         title.setOnTouchListener(touchListener)
+        collapsedObjects.setOnTouchListener(touchListener)
         details.setOnTouchListener(touchListener)
+    }
+
+    private fun applyExpandedVisibility() {
+        details.visibility = if (expanded) View.VISIBLE else View.GONE
+        collapsedObjects.visibility = if (expanded) View.GONE else View.VISIBLE
     }
 
     fun show() {
@@ -182,8 +197,35 @@ class PostureDebugHud(private val activity: Activity) {
             else -> activity.getString(R.string.debug_hud_collapsed_fmt, stateText, sourceText)
         }
 
+        collapsedObjects.text = buildCollapsedObjectSummary(ui)
         details.text = buildDetails(ui, camera, sourceText, performance, mode)
+        applyExpandedVisibility()
         if (shown) card.post { clampPosition() }
+    }
+
+    private fun buildCollapsedObjectSummary(ui: StateStreamDebouncer.UiState): String {
+        if (ui !is StateStreamDebouncer.UiState.Live) {
+            return activity.getString(R.string.debug_hud_scene_waiting)
+        }
+        if (!ui.objectDetectorAvailable) {
+            return activity.getString(R.string.debug_hud_scene_unavailable)
+        }
+        if (ui.objects.isEmpty()) {
+            return activity.getString(R.string.debug_hud_scene_empty)
+        }
+        val visible = ui.objects.take(COLLAPSED_OBJECT_COUNT)
+        val summary = visible.joinToString(" · ", transform = ::objectLabel)
+        val remaining = ui.objects.size - visible.size
+        val scene = if (remaining > 0) {
+            activity.getString(R.string.debug_hud_scene_more_fmt, summary, remaining)
+        } else {
+            activity.getString(R.string.debug_hud_scene_fmt, summary)
+        }
+        return if (ui.phoneRiskEvidence) {
+            scene + "\n" + activity.getString(R.string.debug_hud_phone_risk)
+        } else {
+            scene
+        }
     }
 
     private fun buildDetails(
@@ -202,6 +244,19 @@ class PostureDebugHud(private val activity: Activity) {
                 ui.offScreenRatio,
                 fusionConfig.offScreenEnterRatio,
             )
+            if (!ui.objectDetectorAvailable) {
+                lines += activity.getString(R.string.debug_hud_scene_unavailable)
+            } else if (ui.objects.isEmpty()) {
+                lines += activity.getString(R.string.debug_hud_scene_empty)
+            } else {
+                lines += activity.getString(R.string.debug_hud_objects_title, ui.objects.size)
+                ui.objects.forEach { item ->
+                    lines += "  ${objectLabel(item)}"
+                }
+            }
+            if (ui.phoneRiskEvidence) {
+                lines += activity.getString(R.string.debug_hud_phone_risk)
+            }
             lines += activity.getString(
                 R.string.debug_hud_pitch_fmt,
                 ui.headPitchDeg,
@@ -244,6 +299,26 @@ class PostureDebugHud(private val activity: Activity) {
                 PosePostureMapper.MIN_LANDMARK_CONFIDENCE,
             )
             lines += activity.getString(
+                R.string.debug_hud_pose_backend_fmt,
+                ui.poseBackend,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_pose_quality_fmt,
+                ui.poseQuality,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_ear_shoulder_fmt,
+                metric(ui.earShoulderLeanDeg),
+            )
+            lines += activity.getString(
+                R.string.debug_hud_nose_shoulder_fmt,
+                metric(ui.noseShoulderDropRatio),
+            )
+            lines += activity.getString(
+                R.string.debug_hud_shoulder_width_fmt,
+                metric(ui.shoulderWidthMeters),
+            )
+            lines += activity.getString(
                 R.string.debug_hud_rate_fmt,
                 performance.measuredFps,
                 ui.poseFps,
@@ -271,6 +346,16 @@ class PostureDebugHud(private val activity: Activity) {
         }
         return lines.joinToString("\n")
     }
+
+    private fun objectLabel(item: com.focusdu.app.vision.protocol.VisionObject): String =
+        activity.getString(
+            R.string.debug_hud_scene_item_fmt,
+            item.label,
+            item.score,
+        )
+
+    private fun metric(value: Float?): String = value?.let { "%.3f".format(it) }
+        ?: activity.getString(R.string.debug_hud_value_missing)
 
     private fun movePopup() {
         if (!popup.isShowing) return
@@ -323,4 +408,8 @@ class PostureDebugHud(private val activity: Activity) {
     )
 
     private fun dp(value: Int): Int = (value * density).toInt()
+
+    private companion object {
+        const val COLLAPSED_OBJECT_COUNT = 3
+    }
 }

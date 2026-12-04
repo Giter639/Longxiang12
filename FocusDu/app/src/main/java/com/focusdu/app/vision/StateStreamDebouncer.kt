@@ -50,6 +50,14 @@ class StateStreamDebouncer(
             val eyeSignalValid: Boolean = false,
             val mouthSignalValid: Boolean = false,
             val poseFps: Float = 0f,
+            val poseBackend: String = "lite",
+            val earShoulderLeanDeg: Float? = null,
+            val noseShoulderDropRatio: Float? = null,
+            val shoulderWidthMeters: Float? = null,
+            val poseQuality: String = "unknown",
+            val objects: List<com.focusdu.app.vision.protocol.VisionObject> = emptyList(),
+            val objectDetectorAvailable: Boolean = false,
+            val phoneRiskEvidence: Boolean = false,
         ) : UiState
 
         /** 断流兜底：显示层据此提示「检测中断」并置灰，不白屏 */
@@ -119,6 +127,14 @@ class StateStreamDebouncer(
             eyeSignalValid = s.eyeSignalValid,
             mouthSignalValid = s.mouthSignalValid,
             poseFps = s.poseFps,
+            poseBackend = s.poseBackend,
+            earShoulderLeanDeg = s.earShoulderLeanDeg,
+            noseShoulderDropRatio = s.noseShoulderDropRatio,
+            shoulderWidthMeters = s.shoulderWidthMeters,
+            poseQuality = s.poseQuality,
+            objects = s.objects,
+            objectDetectorAvailable = s.objectDetectorAvailable,
+            phoneRiskEvidence = s.phoneRiskEvidence,
         )
         lastLive = live
         _ui.value = live

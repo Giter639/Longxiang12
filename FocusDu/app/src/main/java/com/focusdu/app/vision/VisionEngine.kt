@@ -121,6 +121,8 @@ class MockVisionEngine(
                 else -> "none"
             },
             state = state,
+            poseBackend = "mock",
+            poseQuality = "invalid",
         )
     }
 }

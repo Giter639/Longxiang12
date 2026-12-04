@@ -49,6 +49,7 @@ class P06PomodoroPage : BasePageFragment() {
     private var cameraToggleBtn: com.google.android.material.button.MaterialButton? = null
     private var cameraCardRef: com.google.android.material.card.MaterialCardView? = null
     private var cameraHintRef: TextView? = null
+    private var cameraPreviewBox: CameraPreviewBox? = null
     private var previewView: androidx.camera.view.PreviewView? = null
     private var cameraPreviewShown = false
     private var reminderCountAtStart = 0
@@ -157,6 +158,7 @@ class P06PomodoroPage : BasePageFragment() {
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
             )
         }
+        cameraPreviewBox = previewBox
         previewView = previewBox.previewView
         cameraCard.addView(previewBox)
         val cameraHint = TextView(requireContext()).apply {
@@ -252,6 +254,21 @@ class P06PomodoroPage : BasePageFragment() {
                 atmosphereCaption.text = getString(
                     R.string.p06_atmosphere_fmt,
                     FocusAtmosphereDialog.label(requireContext(), atmosphere),
+                )
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            combine(vm.debugHudEnabled, vm.visionUi, vm.cameraStatus) { enabled, ui, camera ->
+                Triple(enabled, ui, camera)
+            }.collect { (enabled, ui, camera) ->
+                cameraPreviewBox?.setMirrorHorizontally(camera.isFrontFacing != false)
+                cameraPreviewBox?.setObjectDetections(
+                    if (enabled && ui is StateStreamDebouncer.UiState.Live) {
+                        ui.objects
+                    } else {
+                        emptyList()
+                    },
                 )
             }
         }
@@ -370,6 +387,7 @@ class P06PomodoroPage : BasePageFragment() {
 
     override fun onDestroyView() {
         vm.setSessionPreview(null)   // 页面销毁时摘除预览绑定，避免持有已销毁的视图
+        cameraPreviewBox = null
         super.onDestroyView()
     }
 

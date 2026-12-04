@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose 真引擎已默认绑定（精度指标待真机验证）｜CI 全绿（205 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入（精度与功耗待 OPPO 真机验证）｜CI 全绿（215 个验收单测）
 
 ## 一句话架构
 
@@ -14,7 +14,7 @@
 埋点 `Tracker.log()` → Room → 指标引擎重算 → 报告。**没有第二条数据通路。**
 
 ```
-CameraXStreamer(R3 已实装) → MediaPipeVisionEngine(FaceLandmarker + PoseLandmarker，R4 已默认绑定) → StateStreamDebouncer(防抖+断流兜底)
+CameraXStreamer(R3 已实装) → MediaPipeVisionEngine(FaceLandmarker + Pose Full/Lite + EfficientDet-Lite0，R4 已默认绑定) → StateStreamDebouncer(防抖+断流兜底)
         → P07 实时小窗 / StateSpanLogger(持续段埋点) / RiskEventWire(演示接线→R4事件源替换)
         → ReminderEngine(分级提醒: 短时只记录/边缘触发/冷却≥3min/25min≤3次) → P08 / P06 横幅
 PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 自动跳 P09 → 休息校验 RestValidator
@@ -52,6 +52,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X43 | App 内姿态调试小窗 | `PostureDebugHud` + `DebugPreferences` + 设置页开关 | ✅ 模拟器交互验收 |
 | X44 | 五栏导航与真实计划任务系统 | `PlanTaskRepository` + `P16PlanPage` + `TaskReminderScheduler` + 首页/专注任务绑定 | ✅ Room v3、提醒与交互实测 |
 | X45 | 全局视觉统一、专注氛围与趋势双子页 | `colors` / `P06PomodoroPage` / `FocusAtmospherePreferences` / `P13TrendCenterPage` | ✅ 模拟器交互验收 |
+| X46 | 开源视觉升级：Pose Full/Lite + EfficientDet-Lite0 | `MediaPipeVisionEngine` / `PosePostureMapper` / `PostureDebugHud` / P03+P06 检测框 | ✅ 构建与 215 个单测通过，待 OPPO arm64 真机验收推理/功耗 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
@@ -60,7 +61,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 **R3（采集/设备）——代码已完成，待真机验收**：CameraX、校准、权限、P10 前台检测与软拦截均已接入；剩余重点是 OPPO 真机下的延迟、紧急放行、性能和兼容验证。
 
-**R4（算法）——已接入，待真机标定**：`MediaPipeVisionEngine` 已默认绑定 FaceLandmarker + PoseLandmarker，肩线与躯干前倾由身体关键点输出；身体姿态优先于离屏/离开。后续重点是在 arm64 OPPO 真机验证距离、姿态、光照、眨眼、困倦等精度指标。
+**R4（算法）——已接入，待真机标定**：`MediaPipeVisionEngine` 已默认绑定 FaceLandmarker、Pose Full/Lite 和 EfficientDet-Lite0。Pose 输出肩线、躯干/耳肩/鼻肩几何，Full 低帧率时自动回退 Lite；目标检测为低头/离屏提供人物与手机辅助证据，不新增第七态。真机需验证精度、检测框镜像、30 分钟温升和耗电。
 
 **R2（需求/质量）**：不动代码。文案只改 `strings.xml`；口径定稿走 `docs/指标口径表.md`（4 个待确认点签字后改 `MetricDefs.kt` 常量并升版本号）。
 
@@ -77,12 +78,12 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 ## CI
 
-每次 push / PR 自动：构建 APK + 跑全部 **156 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集及 R4 算法判定层等）。
+每次 push / PR 自动：构建 APK + 跑全部 **215 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射及 R4 算法判定层等）。
 `main` 分支保护：**CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（含 ADMIN）。
 
 ## 已知边界
 
-- MediaPipe 真引擎已成为默认绑定，但 R4 各项精度仍需 OPPO arm64 真机与标注数据验证；
+- MediaPipe 真引擎已成为默认绑定；X46 新增 Pose Full 与 EfficientDet-Lite0，各项精度、模型 FPS、温升与耗电仍需 OPPO arm64 真机验证；
 - 极端低头在脸部消失且身体仍可见时进入低头疑似；眼部区域强反光时停用眨眼/闭眼特征，仅保留点头与哈欠降级；
 - MediaPipe 原生库没有 x86_64 JNI，当前 x86_64 模拟器需回退 Mock 或改用 arm64 真机；
 - P10 已接入权限、前台检测与软拦截，待 OPPO 真机验证；P11 人格与主题待文案及选择界面接入；

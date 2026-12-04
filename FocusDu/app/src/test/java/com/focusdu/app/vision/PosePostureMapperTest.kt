@@ -71,6 +71,7 @@ class PosePostureMapperTest {
             pose(
                 leftShoulder = landmark(-0.2f, 0f, 0f),
                 rightShoulder = landmark(0.2f, 0f, 0f),
+                nose = landmark(0f, 0.2f, 0f),
                 leftHip = landmark(-0.15f, 1f, 0f, visibility = 0.1f),
                 rightHip = landmark(0.15f, 1f, 0f, visibility = 0.1f),
                 leftEar = landmark(-0.08f, -0.4f, 0.4f),
@@ -79,6 +80,28 @@ class PosePostureMapperTest {
         )
 
         assertEquals(45f, body!!.forwardLeanDeg, 0.5f)
+        assertEquals(45f, body.earShoulderLeanDeg!!, 0.5f)
+        assertEquals(0.4f, body.shoulderWidthMeters!!, 0.01f)
+        assertEquals(0.5f, body.noseShoulderDropRatio!!, 0.01f)
+        assertEquals("partial", body.quality)
+        assertEquals(false, body.hipVisible)
+    }
+
+    @Test
+    fun `hips and ears visible mark full quality`() {
+        val body = PosePostureMapper.measure(
+            pose(
+                leftShoulder = landmark(-0.2f, 0f, 0f),
+                rightShoulder = landmark(0.2f, 0f, 0f),
+                leftHip = landmark(-0.15f, 1f, 0f),
+                rightHip = landmark(0.15f, 1f, 0f),
+                leftEar = landmark(-0.08f, -0.4f, 0f),
+                rightEar = landmark(0.08f, -0.4f, 0f),
+            )
+        )
+
+        assertEquals("full", body!!.quality)
+        assertEquals(true, body.hipVisible)
     }
 
     private fun pose(
@@ -86,6 +109,7 @@ class PosePostureMapperTest {
         rightShoulder: Landmark,
         leftHip: Landmark,
         rightHip: Landmark,
+        nose: Landmark = landmark(0f, -0.2f, 0f),
         leftEar: Landmark = landmark(0f, 0f, 0f, visibility = 0.1f),
         rightEar: Landmark = landmark(0f, 0f, 0f, visibility = 0.1f),
     ): List<Landmark> = MutableList(25) { landmark(0f, 0f, 0f) }.apply {
@@ -93,6 +117,7 @@ class PosePostureMapperTest {
         this[PosePostureMapper.IDX_RIGHT_SHOULDER] = rightShoulder
         this[PosePostureMapper.IDX_LEFT_HIP] = leftHip
         this[PosePostureMapper.IDX_RIGHT_HIP] = rightHip
+        this[PosePostureMapper.IDX_NOSE] = nose
         this[PosePostureMapper.IDX_LEFT_EAR] = leftEar
         this[PosePostureMapper.IDX_RIGHT_EAR] = rightEar
     }

@@ -54,4 +54,12 @@ data class VisionSample(
     val eyeSignalValid: Boolean = false,
     val mouthSignalValid: Boolean = false,
     val poseFps: Float = 0f,
+    val poseBackend: String = "lite",
+    val earShoulderLeanDeg: Float? = null,
+    val noseShoulderDropRatio: Float? = null,
+    val shoulderWidthMeters: Float? = null,
+    val poseQuality: String = "unknown",
+    val objects: List<VisionObject> = emptyList(),
+    val objectDetectorAvailable: Boolean = false,
+    val phoneRiskEvidence: Boolean = false,
 )
