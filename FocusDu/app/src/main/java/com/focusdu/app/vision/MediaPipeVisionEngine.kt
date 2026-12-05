@@ -450,9 +450,10 @@ class MediaPipeVisionEngine(
         val atDesk = facePresent || body != null || personVisible ||
             tsMs - lastFaceAtMs <= FACE_GRACE_MS
         val sitting = sittingMonitor.update(tsMs, atDesk)
+        val present = Presence.resolve(atDesk, sitting.away)
         val state = fusion.update(
             tsMs,
-            FusionStateMachine.FusionInput(band, postureEvent, drowsiness, sitting.away || !atDesk, offStats.avgOffScreenRatio, facePresent),
+            FusionStateMachine.FusionInput(band, postureEvent, drowsiness, present, offStats.avgOffScreenRatio, facePresent),
         )
         val phoneRiskEvidence = sceneRiskEvidence.update(tsMs, state, phoneVisible)
 
@@ -484,7 +485,7 @@ class MediaPipeVisionEngine(
                     lum.lumFace, lum.lumDesktop, lum.lumBackground,
                     lum.overexposureRatio, lum.leftRightDelta,
                 ),
-                atDesk = sitting.away.not() && atDesk,
+                atDesk = present,
                 offScreenRatio = offStats.avgOffScreenRatio,
                 headStability = headStabilityEma,
                 distanceBand = band,
