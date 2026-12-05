@@ -53,6 +53,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X44 | 五栏导航与真实计划任务系统 | `PlanTaskRepository` + `P16PlanPage` + `TaskReminderScheduler` + 首页/专注任务绑定 | ✅ Room v3、提醒与交互实测 |
 | X45 | 全局视觉统一、专注氛围与趋势双子页 | `colors` / `P06PomodoroPage` / `FocusAtmospherePreferences` / `P13TrendCenterPage` | ✅ 模拟器交互验收 |
 | X46 | 开源视觉升级：Pose Full/Lite + EfficientDet-Lite0 | `MediaPipeVisionEngine` / `PosePostureMapper` / `PostureDebugHud` / P03+P06 检测框 | ✅ 构建与 215 个单测通过，待 OPPO arm64 真机验收推理/功耗 |
+| X47 | 修复在场标志取反（在位误判「离开」） | `vision/Presence` + `MediaPipeVisionEngine` 接线 + `PresenceTest` | ✅ 220 个单测通过，vivo 真机调试小窗实测在位不再报 AWAY |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
