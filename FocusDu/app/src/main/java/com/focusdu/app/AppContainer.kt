@@ -199,9 +199,10 @@ class AppContainer(context: Context) {
         appScope.launch { cameraStreamer.frames().collect { calibrationSession.onFrame(it) } }
         appScope.launch {
             cameraStreamer.frames().collect { frame ->
+                // X55：提醒只认「机位确实变了」，轻点屏幕产生的瞬时晃动不算（校准采集仍用瞬时晃动暂停）
                 val moved = cameraMoveTracker.update(
                     tsMs = frame.tsMs,
-                    isDeviceMoving = frame.isDeviceMoving,
+                    isCameraRelocated = frame.isCameraRelocated,
                     inFocus = pomodoroEngine.state.value.phase == Phase.FOCUS,
                     hasBaseline = cameraCalibrationState.status.value.hasBaseline,
                 )

@@ -26,6 +26,7 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.focusdu.app.core.MonotonicClock
+import com.focusdu.app.vision.algo.DeviceMotionClassifier
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +49,8 @@ import kotlin.math.abs
  * [nv21] 是已经整理掉 YUV 行跨度的紧凑数据。CameraX 的 ImageProxy 在回调结束后必须关闭，
  * 因此先复制再异步分发，避免 R4 持有失效缓冲区。前摄不在这里做像素镜像；
  * [isFrontFacing] 和 [rotationDegrees] 供算法统一坐标。
+ * [isDeviceMoving] 是瞬时晃动（校准采集据此暂停）；[isCameraRelocated] 是机位确实变了，
+ * 只有机位移动提醒（X49/X55）用它，轻点屏幕不会置位。
  */
 data class CameraFrame(
     val tsMs: Long,
@@ -58,6 +61,7 @@ data class CameraFrame(
     val isFrontFacing: Boolean,
     val isDeviceMoving: Boolean,
     val nv21: ByteArray,
+    val isCameraRelocated: Boolean = false,
 )
 
 enum class CameraState {
@@ -224,6 +228,7 @@ class CameraXStreamer(
                                 isFrontFacing = isFront,
                                 isDeviceMoving = motionMonitor.isMoving(),
                                 nv21 = nv21,
+                                isCameraRelocated = motionMonitor.isRelocated(),
                             )
                         )
                         if (_status.value.width == null) {
@@ -314,8 +319,8 @@ class CameraXStreamer(
 }
 
 /**
- * 设备移动检测同时使用陀螺仪旋转与加速度计平移变化，任一明显越界即判定移动。
- * 连续运动会在最后一帧后保留 500ms，避免一两帧抖动造成状态闪烁。
+ * 设备移动检测：陀螺仪与加速度计交给 [DeviceMotionClassifier]，得到「瞬时晃动」和「机位确实变了」
+ * 两路信号（X55）。两个传感器都用较快的采样率：积分净转动量要能分辨轻点屏幕的一瞬冲击。
  */
 private class DeviceMotionMonitor(
     context: Context,
@@ -325,46 +330,39 @@ private class DeviceMotionMonitor(
     private val sensorManager = context.getSystemService(SensorManager::class.java)
     private val gyroscope = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
     private val accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-    private var movingUntilMs = 0L
+    private val classifier = DeviceMotionClassifier()
 
     fun start() {
         gyroscope?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
         accelerometer?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
     }
 
     fun stop() {
         sensorManager?.unregisterListener(this)
-        movingUntilMs = 0L
+        classifier.reset()
     }
 
-    fun isMoving(): Boolean = clock.nowMs() < movingUntilMs
+    fun isMoving(): Boolean = classifier.isMoving(clock.nowMs())
+
+    fun isRelocated(): Boolean = classifier.isRelocated(clock.nowMs())
 
     override fun onSensorChanged(event: SensorEvent) {
-        val magnitude = kotlin.math.sqrt(
-            event.values[0] * event.values[0] +
-                event.values[1] * event.values[1] +
-                event.values[2] * event.values[2]
-        )
-        val moving = when (event.sensor.type) {
-            Sensor.TYPE_GYROSCOPE -> magnitude > GYROSCOPE_MOVE_THRESHOLD
-            Sensor.TYPE_ACCELEROMETER -> abs(magnitude - SensorManager.GRAVITY_EARTH) >
-                ACCELEROMETER_MOVE_THRESHOLD
-            else -> false
+        val tsMs = clock.nowMs()
+        when (event.sensor.type) {
+            Sensor.TYPE_GYROSCOPE -> classifier.onGyroscope(
+                tsMs, event.values[0], event.values[1], event.values[2],
+            )
+            Sensor.TYPE_ACCELEROMETER -> classifier.onAccelerometer(
+                tsMs, event.values[0], event.values[1], event.values[2],
+            )
         }
-        if (moving) movingUntilMs = clock.nowMs() + MOTION_HOLD_MS
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-
-    private companion object {
-        const val GYROSCOPE_MOVE_THRESHOLD = 0.35f
-        const val ACCELEROMETER_MOVE_THRESHOLD = 1.3f
-        const val MOTION_HOLD_MS = 500L
-    }
 }
 
 /** 把 CameraX 的 YUV_420_888 转成无行填充的 NV21，交给 R4 固定消费。 */
