@@ -68,6 +68,7 @@ wb.save("任务卡.xlsx")
 - **MediaPipeVisionEngine 已是默认绑定**；`AppContainer` 保留一行切换 Mock 的注释入口；
 - 真机联调时：验证 `setBaseline` 注入、真机标定 `FaceFeatureMapper` 的 PITCH/YAW/FORWARD 符号常量，并补齐精度报告；
 - ✅ 身体姿态增强（X46）：Pose Full 默认、加载失败或预热后有效更新率 <2Hz 自动回退 Lite；输出肩线、躯干/耳肩/鼻肩几何；EfficientDet-Lite0 只提供人物/手机等场景辅助证据，不新增第七态；
+- ✅ 侧面机位（X48）：原始头部 pitch/yaw 保留落盘，判定使用 `AngleNormalizer` 减去个人校准零点的相对角；无基线时回退原始角；
 - ✅ 已完成（X24/X26）：`imu/ImuStateClassifier`（IMU 规则状态机，五态判定）+ `imu/VisionImuArbiter`（视觉×IMU 主备切换仲裁）——
   双源经仲裁输出单一状态流喂 StateStreamDebouncer，埋点/提醒无双计；视觉断流/遮挡时 IMU 兜底（规则与参数见 docs/接口协议IMU-v0.md 第 6/8 节）；
 - 算法事件源（PostureDetector.activeEvent / SittingMonitor.sedentaryEvent）就绪后，用事件流替换 `reminder/RiskEventWire.kt`（当前是骨架演示接线）。
@@ -79,7 +80,7 @@ wb.save("任务卡.xlsx")
 
 ### 测试要求（CI 是硬闸门）
 
-- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **220 个测试全绿**才算完成；
+- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **225 个测试全绿**才算完成；
 - 测试是验收锚点：`PomodoroEngineTest`（息屏恢复<2s）、`ReminderEngineTest`（冷却/上限）、`MetricsCalculatorTest`（口径重算）、`RestValidatorTest`、`ReportAdvisorTest`、`CalibrationSessionTest` 等——改引擎行为必须同步更新/新增测试；
 - CI（`.github/workflows/ci.yml`）在每个 PR 上跑同一套；分支保护要求 **CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（对 ADMIN 同样生效）。
 
@@ -130,3 +131,4 @@ wb.save("任务卡.xlsx")
 | `FocusDu/docs/指标口径表.md` | 指标口径 DRAFT_v0.1（4 个待确认点，D5 定稿） |
 | `FocusDu/docs/R3机型适配与验证.md` | 机型参数与采集验证记录 |
 | `FocusDu/docs/X46开源视觉模型升级.md` | Pose Full/Lite、EfficientDet、场景辅助证据与真机验收清单 |
+| `FocusDu/docs/X48侧面机位相对角度归一化.md` | 个人角度零点、侧拍判定、边界与真机验收 |

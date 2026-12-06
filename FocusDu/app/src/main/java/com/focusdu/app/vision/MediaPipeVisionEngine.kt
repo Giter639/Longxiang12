@@ -10,6 +10,7 @@ import android.graphics.YuvImage
 import android.util.Log
 import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.perf.FrameRateWindow
+import com.focusdu.app.vision.algo.AngleNormalizer
 import com.focusdu.app.vision.algo.BlinkCounter
 import com.focusdu.app.vision.algo.DistanceMonitor
 import com.focusdu.app.vision.algo.DrowsinessDetector
@@ -92,7 +93,7 @@ class MediaPipeVisionEngine(
     private var job: Job? = null
 
     // —— 判定层（vision/algo），阈值都在各自 Config
-    private var baseline: PersonalBaseline? = null
+    @Volatile private var baseline: PersonalBaseline? = null
 
     // setBaseline 在主线程调用，判定在 MediaPipe 回调线程读取，必须保证可见性
     @Volatile private var distanceMonitor: DistanceMonitor? = null
@@ -232,6 +233,13 @@ class MediaPipeVisionEngine(
     override fun setBaseline(b: PersonalBaseline?) {
         baseline = b
         distanceMonitor = b?.let { DistanceMonitor(it).also { m -> m.reset() } }
+        postureDetector.reset()
+        drowsinessDetector.reset()
+        faceLossHeadDown.reset()
+        offScreenTracker.reset()
+        headStabilityEma = 1f
+        lastHeadPitch = 0f
+        lastHeadYaw = 0f
     }
 
     override fun samples(): Flow<VisionSample> {
@@ -358,14 +366,20 @@ class MediaPipeVisionEngine(
         if (facePresent) lastFaceAtMs = tsMs
 
         // 头位
-        var pitch = 0f; var yaw = 0f
+        var rawPitch = 0f; var rawYaw = 0f
         result.facialTransformationMatrixes().ifPresent { mats ->
             mats.firstOrNull()?.let { m ->
                 val a = FaceFeatureMapper.eulerFromTransform(m)
-                pitch = a.pitchDeg; yaw = a.yawDeg
+                rawPitch = a.pitchDeg; rawYaw = a.yawDeg
             }
         }
-
+        val baselineSnapshot = baseline
+        val angles = AngleNormalizer.normalize(
+            rawPitchDeg = rawPitch,
+            rawYawDeg = rawYaw,
+            baselinePitchDeg = baselineSnapshot?.pitchDeg,
+            baselineYawDeg = baselineSnapshot?.yawDeg,
+        )
         // 眼口
         var expression = FaceFeatureMapper.EyeMouthSignals()
         result.faceBlendshapes().ifPresent { bs ->
@@ -400,7 +414,7 @@ class MediaPipeVisionEngine(
             ?: DistanceMonitor.BAND_NORMAL // 无基线不判距离（上层引导校准）
         val directPostureEvent = postureDetector.update(
             tsMs,
-            pitch,
+            angles.pitchDeg,
             body?.forwardLeanDeg ?: 0f,
             body?.shoulderTiltDeg ?: 0f,
             cfg.confidence,
@@ -408,8 +422,8 @@ class MediaPipeVisionEngine(
         val faceLossHeadDownActive = faceLossHeadDown.update(
             tsMs = tsMs,
             facePresent = facePresent,
-            pitchDeg = pitch,
-            yawDeg = yaw,
+            pitchDeg = angles.pitchDeg,
+            yawDeg = angles.yawDeg,
             bodyVisible = body != null,
         )
         val postureEvent = if (
@@ -430,7 +444,7 @@ class MediaPipeVisionEngine(
             tsMs,
             expression.eyeOpenRatio,
             blinkStats.blinkRatePerMin,
-            pitch,
+            angles.pitchDeg,
             expression.mouthOpenRatio,
             cfg.confidence,
             facePresent,
@@ -438,11 +452,11 @@ class MediaPipeVisionEngine(
             mouthSignalValid,
         )
         val drowsiness = DrowsinessGrader.grade(drowsyFeatures)
-        val rawOffScreen = if (kotlin.math.abs(yaw) >= cfg.lookAwayYawDeg ||
-            pitch >= cfg.lookDownPitchDeg || pitch <= cfg.lookUpPitchDeg
+        val rawOffScreen = if (kotlin.math.abs(angles.yawDeg) >= cfg.lookAwayYawDeg ||
+            angles.pitchDeg >= cfg.lookDownPitchDeg || angles.pitchDeg <= cfg.lookUpPitchDeg
         ) 1f else 0f
         val offStats = offScreenTracker.update(
-            tsMs, rawOffScreen, headStabilityEma, yaw, pitch, cfg.confidence,
+            tsMs, rawOffScreen, headStabilityEma, angles.yawDeg, angles.pitchDeg, cfg.confidence,
         )
         val freshObjects = latestObjects.filter { tsMs - it.atMs in 0..OBJECT_FRESH_MS }
         val personVisible = freshObjects.any { it.label == "person" }
@@ -458,9 +472,12 @@ class MediaPipeVisionEngine(
         val phoneRiskEvidence = sceneRiskEvidence.update(tsMs, state, phoneVisible)
 
         // 头部朝向稳定性：朝向突变的 EMA（纯展示指标，不出分数口径）
-        val turn = (kotlin.math.abs(yaw - lastHeadYaw) + kotlin.math.abs(pitch - lastHeadPitch)) / 30f
+        val turn = (
+            kotlin.math.abs(angles.yawDeg - lastHeadYaw) +
+                kotlin.math.abs(angles.pitchDeg - lastHeadPitch)
+            ) / 30f
         headStabilityEma += 0.1f * ((1f - turn.coerceIn(0f, 1f)) - headStabilityEma)
-        lastHeadYaw = yaw; lastHeadPitch = pitch
+        lastHeadYaw = angles.yawDeg; lastHeadPitch = angles.pitchDeg
 
         flow.tryEmit(
             VisionSample(
@@ -469,8 +486,13 @@ class MediaPipeVisionEngine(
                 facePresent = facePresent,
                 conf = cfg.confidence,
                 faceScale = scale,
-                headPitchDeg = pitch,
-                headYawDeg = yaw,
+                headPitchDeg = rawPitch,
+                headYawDeg = rawYaw,
+                relativeHeadPitchDeg = angles.pitchDeg,
+                relativeHeadYawDeg = angles.yawDeg,
+                baselineHeadPitchDeg = angles.baselinePitchDeg,
+                baselineHeadYawDeg = angles.baselineYawDeg,
+                baselineCalibrated = angles.calibrated,
                 headForwardDeg = body?.forwardLeanDeg ?: 0f,
                 shoulderTiltDeg = body?.shoulderTiltDeg ?: 0f,
                 eyeOpenRatio = if (eyeSignalValid) expression.eyeOpenRatio else 0f,

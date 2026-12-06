@@ -528,11 +528,11 @@ class P07VisionMonitorPage : BasePageFragment() {
             is StateStreamDebouncer.UiState.Live -> {
                 val explanation = FocusCoachReasoner.explain(
                     state = ui.state,
-                    pitchDeg = ui.headPitchDeg,
-                    yawDeg = ui.headYawDeg,
+                    pitchDeg = if (ui.baselineCalibrated) ui.relativeHeadPitchDeg else ui.headPitchDeg,
+                    yawDeg = if (ui.baselineCalibrated) ui.relativeHeadYawDeg else ui.headYawDeg,
                     forwardDeg = ui.headForwardDeg,
                     shoulderTiltDeg = ui.shoulderTiltDeg,
-                    baselinePitchDeg = baseline?.pitchDeg,
+                    baselinePitchDeg = if (ui.baselineCalibrated) 0f else baseline?.pitchDeg,
                     drowsiness = ui.drowsiness,
                     eyeOpenRatio = ui.eyeOpenRatio,
                     offScreenRatio = ui.offScreenRatio,
@@ -576,13 +576,20 @@ class P07VisionMonitorPage : BasePageFragment() {
         ui: StateStreamDebouncer.UiState.Live,
         baseline: PersonalBaseline?,
     ): String = when (signal) {
-        LiveCoachSignal.PITCH_ABOVE_BASELINE -> getString(
-            R.string.p07_ai_signal_pitch_baseline,
-            ui.headPitchDeg,
-            baseline?.pitchDeg ?: 0f,
-        )
+        LiveCoachSignal.PITCH_ABOVE_BASELINE -> if (ui.baselineCalibrated) {
+            getString(R.string.p07_ai_signal_pitch_relative, ui.relativeHeadPitchDeg)
+        } else {
+            getString(
+                R.string.p07_ai_signal_pitch_baseline,
+                ui.headPitchDeg,
+                baseline?.pitchDeg ?: 0f,
+            )
+        }
         LiveCoachSignal.HEAD_PITCH_HIGH ->
-            getString(R.string.p07_ai_signal_pitch_high, ui.headPitchDeg)
+            getString(
+                R.string.p07_ai_signal_pitch_high,
+                if (ui.baselineCalibrated) ui.relativeHeadPitchDeg else ui.headPitchDeg,
+            )
         LiveCoachSignal.FORWARD_LEAN ->
             getString(R.string.p07_ai_signal_forward, ui.headForwardDeg)
         LiveCoachSignal.SHOULDER_TILT ->
@@ -594,7 +601,7 @@ class P07VisionMonitorPage : BasePageFragment() {
             getString(R.string.p07_ai_signal_drowsiness, drowsinessLabel(ui.drowsiness))
         LiveCoachSignal.LOOKING_AWAY -> getString(
             R.string.p07_ai_signal_look_away,
-            ui.headYawDeg,
+            if (ui.baselineCalibrated) ui.relativeHeadYawDeg else ui.headYawDeg,
             ui.offScreenRatio * 100f,
         )
         LiveCoachSignal.FACE_NOT_VISIBLE -> getString(R.string.p07_ai_signal_face_missing)

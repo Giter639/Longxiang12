@@ -31,7 +31,7 @@
 
     <!-- R3 校准采集（T1-02/T1-03） -->
     <string name="p03_owner">R3 采集 X11 · T1-02 · T1-03</string>
-    <string name="p03_hint">请保持坐姿稳定，并让脸部完整出现在画面中。校准会采集 150 个有效帧，遮挡、低置信或摄像头移动时会暂停，恢复后继续。</string>
+    <string name="p03_hint">请保持平时学习的自然坐姿和视线位置，不必转头看向镜头。系统会把此时的头部朝向作为个人角度零点；摄像头可位于正面或侧面，但脸需要完整可见。</string>
     <string name="p03_start">开始校准采集</string>
     <string name="p03_next">下一步：校准完成</string>
     <string name="p03_idle">点击开始校准采集</string>
@@ -49,7 +49,7 @@
 
     <!-- P04 个人基线（T1-04）：P03 校准完成后自动生成 -->
     <string name="p04_owner">R4 基线 T1-04 · 已接通：校准完成即自动生成并生效</string>
-    <string name="p04_hint">基线记录的是你在 P03 校准时的自然坐姿，之后用它判断距离和姿态的变化。基线与机位、座位绑定，换了位置请重新校准。</string>
+    <string name="p04_hint">基线记录的是你在 P03 校准时的自然坐姿、距离和头部角度零点。之后用相对变化判断姿态，因此手机可以放在脸部正面或侧面；换了机位或座位后请重新校准。</string>
     <string name="p04_ready">个人基线已就绪\n脸部尺度 %1$.3f｜俯仰 %2$.1f°｜偏航 %3$.1f°\n样本 %4$d 帧｜场景 %5$s</string>
     <string name="p04_none">还没有个人基线：请先在 P03 完成坐姿校准。没有基线时不会判断用眼距离。</string>
     <string name="p04_insufficient">校准已结束，但可用于生成基线的有效帧不足（%1$d / %2$d），请回到 P03 重新校准。</string>
@@ -343,6 +343,7 @@
     <string name="p07_ai_source_vision">视觉 + 身体姿态</string>
     <string name="p07_ai_source_imu">IMU 兜底仲裁</string>
     <string name="p07_ai_signal_pitch_baseline">面部俯仰角 %1$.0f°，个人坐姿基线 %2$.0f°</string>
+    <string name="p07_ai_signal_pitch_relative">相对校准坐姿俯仰角 %1$.0f°</string>
     <string name="p07_ai_signal_pitch_high">面部俯仰角 %1$.0f°，进入低头判定范围</string>
     <string name="p07_ai_signal_forward">躯干前倾 %1$.0f°，伴随头部姿态变化</string>
     <string name="p07_ai_signal_shoulder">肩线倾斜 %1$.0f°，提示身体姿态偏离</string>
@@ -424,8 +425,11 @@
     <string name="debug_hud_status_fmt">当前状态：%1$s</string>
     <string name="debug_hud_source_fmt">当前来源：%1$s</string>
     <string name="debug_hud_offscreen_fmt">离屏占比（60s）：%1$.2f / 阈值 %2$.2f</string>
-    <string name="debug_hud_pitch_fmt">头部 pitch：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
-    <string name="debug_hud_yaw_fmt">头部 yaw：%1$.1f° / 转头阈值 ±%2$.0f°</string>
+    <string name="debug_hud_pitch_fmt">相对校准头部 pitch：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
+    <string name="debug_hud_yaw_fmt">相对校准头部 yaw：%1$.1f° / 转头阈值 ±%2$.0f°</string>
+    <string name="debug_hud_raw_angles_fmt">原始头部 pitch / yaw：%1$.1f° / %2$.1f°</string>
+    <string name="debug_hud_angle_baseline_fmt">角度校准零点：pitch %1$.1f° · yaw %2$.1f°</string>
+    <string name="debug_hud_angle_uncalibrated">角度校准：未完成，暂用原始角度</string>
     <string name="debug_hud_forward_fmt">身体前倾：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_shoulder_fmt">肩线倾斜：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_event_fmt">姿态事件：%1$s</string>
