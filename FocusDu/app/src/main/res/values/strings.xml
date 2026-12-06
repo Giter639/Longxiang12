@@ -579,6 +579,14 @@
     <string name="camera_calibration_status_unconfigured">机位状态：尚未完成个人校准</string>
     <string name="camera_calibration_status_ready">机位状态：已校准</string>
     <string name="camera_calibration_status_moved">检测到手机移动：当前机位需要重新校准</string>
+
+    <!-- X54 开始专注前询问是否做固定机位与坐姿校准（说法随机位状态分三种） -->
+    <string name="start_calibration_prompt_title">开始专注前</string>
+    <string name="start_calibration_prompt_none">还没有做过固定机位与坐姿校准。校准后才能判断距离和坐姿，建议现在做一次。</string>
+    <string name="start_calibration_prompt_moved">检测到手机被移动过，之前的校准可能不准了，建议重新校准。</string>
+    <string name="start_calibration_prompt_ready">机位或坐姿有变化吗？有的话重新校准会更准。</string>
+    <string name="start_calibration_prompt_go">去校准</string>
+    <string name="start_calibration_prompt_skip">直接开始</string>
     <string name="p11_open_reminders">提醒中心</string>
 
     <!-- X45 专注氛围与趋势页 -->
