@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48 已支持侧面机位相对角度判定（精度与功耗待真机验证）｜CI 全绿（225 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48 支持侧面机位相对角判定，X49 支持机位移动声音提醒与重新校准（待真机验证）｜CI 全绿（229 个验收单测）
 
 ## 一句话架构
 
@@ -55,6 +55,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X46 | 开源视觉升级：Pose Full/Lite + EfficientDet-Lite0 | `MediaPipeVisionEngine` / `PosePostureMapper` / `PostureDebugHud` / P03+P06 检测框 | ✅ 构建与 215 个单测通过，待 OPPO arm64 真机验收推理/功耗 |
 | X47 | 修复在场标志取反（在位误判「离开」） | `vision/Presence` + `MediaPipeVisionEngine` 接线 + `PresenceTest` | ✅ 220 个单测通过，vivo 真机调试小窗实测在位不再报 AWAY |
 | X48 | 侧面机位相对角度归一化 | `AngleNormalizer` + `MediaPipeVisionEngine` + P07/HUD 相对角展示 | ✅ 225 个单测通过，待侧面机位真机验收 |
+| X49 | 机位移动检测、声音提醒与重新校准 | `CameraMoveTracker` + `CameraCalibrationStateStore` + `CameraMoveNotifier` + P06/P11 提示 | ✅ 229 个单测通过，待 OPPO 通知声音与传感器真机验收 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
@@ -80,13 +81,14 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 ## CI
 
-每次 push / PR 自动：构建 APK + 跑全部 **225 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度归一化及 R4 算法判定层等）。
+每次 push / PR 自动：构建 APK + 跑全部 **229 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度归一化、机位移动确认及 R4 算法判定层等）。
 `main` 分支保护：**CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（含 ADMIN）。
 
 ## 已知边界
 
 - MediaPipe 真引擎已成为默认绑定；X46 新增 Pose Full 与 EfficientDet-Lite0，各项精度、模型 FPS、温升与耗电仍需 OPPO arm64 真机验证；
 - 侧面机位通过个人角度零点消除静态偏差，但手机与正常视线夹角建议不超过约 45°；角度过大时单侧脸部遮挡会降低关键点稳定性；
+- X49 已同时监听陀螺仪和加速度计；软件只能判断“手机移动过”，不能仅靠传感器知道移动后的绝对机位，因此需要用户重新校准；
 - 极端低头在脸部消失且身体仍可见时进入低头疑似；眼部区域强反光时停用眨眼/闭眼特征，仅保留点头与哈欠降级；
 - MediaPipe 原生库没有 x86_64 JNI，当前 x86_64 模拟器需回退 Mock 或改用 arm64 真机；
 - P10 已接入权限、前台检测与软拦截，待 OPPO 真机验证；P11 人格与主题待文案及选择界面接入；
