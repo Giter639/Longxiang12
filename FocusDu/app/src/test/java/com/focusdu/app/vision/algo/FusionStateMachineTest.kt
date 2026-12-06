@@ -15,14 +15,14 @@ class FusionStateMachineTest {
         posture: String = "none",
         drowsiness: String = "none",
         atDesk: Boolean = true,
-        offScreen: Float = 0f,
-        face: Boolean = true,
-    ) = FusionStateMachine.FusionInput(band, posture, drowsiness, atDesk, offScreen, face)
+        attention: AttentionState = AttentionState.NORMAL,
+    ) = FusionStateMachine.FusionInput(band, posture, drowsiness, atDesk, attention)
 
     @Test
     fun `候选态保持超过最短保持时间才切态`() {
         val m = FusionStateMachine()
         val start = 10_000L
+        m.update(start - 1_000L, input())
         // 偏近持续 1.1s（< minHold 1.2s）→ 不切
         var s = FusionState.NORMAL
         for (i in 0..2) s = m.update(start + i * 400, input(band = "near"))
@@ -35,6 +35,7 @@ class FusionStateMachineTest {
     @Test
     fun `1秒内不反复跳变——每400ms交替偏近与正常，永不切态`() {
         val m = FusionStateMachine()
+        m.update(-1_000L, input())
         var s = FusionState.NORMAL
         var switches = 0
         val start = m.lastSwitchMs
@@ -62,12 +63,12 @@ class FusionStateMachineTest {
     fun `离开——不在工位持续超时切AWAY`() {
         val m = FusionStateMachine()
         var s = FusionState.NORMAL
-        for (i in 0..3) s = m.update(i * 500L, input(atDesk = false, face = false))
+        for (i in 0..3) s = m.update(i * 500L, input(atDesk = false))
         assertEquals(FusionState.AWAY, s)
     }
 
     @Test
-    fun `body posture wins over away and off screen`() {
+    fun `confirmed away has priority over posture`() {
         val m = FusionStateMachine()
         var s = FusionState.NORMAL
         repeat(4) { i ->
@@ -76,12 +77,11 @@ class FusionStateMachineTest {
                 input(
                     posture = PostureDetector.EVENT_LEANING_FORWARD,
                     atDesk = false,
-                    offScreen = 1f,
-                    face = false,
+                    attention = AttentionState.UNKNOWN,
                 ),
             )
         }
-        assertEquals(FusionState.LEANING_FORWARD, s)
+        assertEquals(FusionState.AWAY, s)
     }
 
     @Test
@@ -98,11 +98,29 @@ class FusionStateMachineTest {
     }
 
     @Test
-    fun `离屏——在工位但视线离开屏幕`() {
+    fun `持续侧向注意力映射为左右走神`() {
         val m = FusionStateMachine()
         var s = FusionState.NORMAL
-        for (i in 0..3) s = m.update(i * 500L, input(offScreen = 0.8f))
-        assertEquals(FusionState.OFF_SCREEN, s)
+        for (i in 0..3) {
+            s = m.update(i * 500L, input(attention = AttentionState.DISTRACTED_RIGHT))
+        }
+        assertEquals(FusionState.DISTRACTED_RIGHT, s)
+    }
+
+    @Test
+    fun `看本机作为独立主状态`() {
+        val m = FusionStateMachine()
+        val state = m.update(0L, input(attention = AttentionState.LOOKING_AT_DEVICE))
+
+        assertEquals(FusionState.LOOKING_AT_DEVICE, state)
+    }
+
+    @Test
+    fun `无基线和方向信息时显示无法判断`() {
+        val m = FusionStateMachine()
+        val state = m.update(0L, input(attention = AttentionState.UNKNOWN))
+
+        assertEquals(FusionState.UNKNOWN, state)
     }
 
     @Test

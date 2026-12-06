@@ -1,6 +1,7 @@
 package com.focusdu.app.vision.algo
 
 import com.focusdu.app.vision.PersonalBaseline
+import com.focusdu.app.vision.protocol.UpperBodyGeometry
 
 /**
  * 校准单帧特征：MediaPipe 引擎从关键点算出的原始特征（R4 内部数据，不属于跨端协议）。
@@ -16,6 +17,7 @@ data class CalibrationFrameFeatures(
     val lumFace: Float,
     val lumBackground: Float,
     val conf: Float,
+    val upperBody: UpperBodyGeometry? = null,
 )
 
 /**
@@ -31,6 +33,7 @@ object BaselineCalculator {
 
     /** 与 CalibrationSession.Config.requiredFrames 对齐：帧数不足禁止出基线 */
     const val MIN_VALID_FRAMES = 150
+    const val MIN_VALID_UPPER_BODY_FRAMES = 20
     const val MIN_VALID_CONF = 0.5f
 
     /**
@@ -45,6 +48,11 @@ object BaselineCalculator {
         val valid = frames.filter { it.conf >= MIN_VALID_CONF && it.faceScale > 0f }
         if (valid.size < MIN_VALID_FRAMES) return null
         fun medianOf(pick: (CalibrationFrameFeatures) -> Float) = median(valid.map(pick))
+        val upperBodyBaseline = UpperBodyLeanAnalyzer.createBaseline(
+            valid.mapNotNull { it.upperBody }
+                .takeIf { it.size >= MIN_VALID_UPPER_BODY_FRAMES }
+                .orEmpty(),
+        )
         return PersonalBaseline(
             faceScale = medianOf { it.faceScale },
             pitchDeg = medianOf { it.pitchDeg },
@@ -57,6 +65,7 @@ object BaselineCalculator {
             sampleCount = valid.size,
             createdAtWall = createdAtWall,
             sceneTag = sceneTag,
+            upperBodyLean = upperBodyBaseline,
         )
     }
 

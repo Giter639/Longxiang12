@@ -33,7 +33,7 @@ class ReportAdvisorTest {
     @Test
     fun `低头占比最高 给出姿态建议`() {
         val tips = ReportAdvisor.advise(metrics(riskRate = 0.35, headDownMs = 8 * 60_000L))
-        assertTrue(tips.any { it.contains("低头") })
+        assertTrue(tips.any { it.contains("姿态") })
     }
 
     @Test

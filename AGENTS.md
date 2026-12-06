@@ -71,6 +71,7 @@ wb.save("任务卡.xlsx")
 - ✅ 侧面机位（X48）：原始头部 pitch/yaw 保留落盘，判定使用 `AngleNormalizer` 减去个人校准零点的相对角；无基线时回退原始角；
 - ✅ 机位移动提醒（X49）：专注期同时监听陀螺仪/加速度计，移动后稳定 2s 发出一次声音通知与 App 内重校准提示；重新校准后清除；
 - ✅ 姿态状态拆分（X50）：低头、身体前倾、肩线倾斜分别输出主状态，`postureEvents` 保留全部同时存在的姿态标签；提醒仍统一归 `POSTURE`；
+- ✅ 注意力重分类（X51）：删除实时 `OFF_SCREEN`，新增正常、看本机、左右走神和未知；上身前倾使用 P03 耳肩三维向量与身体前向轴，不依赖髋部；
 - ✅ 已完成（X24/X26）：`imu/ImuStateClassifier`（IMU 规则状态机，五态判定）+ `imu/VisionImuArbiter`（视觉×IMU 主备切换仲裁）——
   双源经仲裁输出单一状态流喂 StateStreamDebouncer，埋点/提醒无双计；视觉断流/遮挡时 IMU 兜底（规则与参数见 docs/接口协议IMU-v0.md 第 6/8 节）；
 - 算法事件源（PostureDetector.activeEvent / SittingMonitor.sedentaryEvent）就绪后，用事件流替换 `reminder/RiskEventWire.kt`（当前是骨架演示接线）。
@@ -136,3 +137,4 @@ wb.save("任务卡.xlsx")
 | `FocusDu/docs/X48侧面机位相对角度归一化.md` | 个人角度零点、侧拍判定、边界与真机验收 |
 | `FocusDu/docs/X49机位移动声音重校准提醒.md` | 传感器移动检测、声音通知、App 内重校准与真机验收 |
 | `FocusDu/docs/X50姿态状态拆分.md` | 低头/前倾/肩线倾斜独立状态、多标签与兼容说明 |
+| `FocusDu/docs/X51注意力状态与上身前倾.md` | 正常/看本机/左右走神/未知与耳肩三维前倾算法 |

@@ -28,10 +28,10 @@ class SceneRiskEvidenceTrackerTest {
     fun `risk resets when phone disappears`() {
         val tracker = SceneRiskEvidenceTracker()
 
-        assertFalse(tracker.update(0L, FusionState.OFF_SCREEN, phoneVisible = true))
-        assertFalse(tracker.update(1_000L, FusionState.OFF_SCREEN, phoneVisible = false))
-        assertFalse(tracker.update(1_500L, FusionState.OFF_SCREEN, phoneVisible = true))
-        assertTrue(tracker.update(3_000L, FusionState.OFF_SCREEN, phoneVisible = true))
+        assertFalse(tracker.update(0L, FusionState.DISTRACTED_RIGHT, phoneVisible = true))
+        assertFalse(tracker.update(1_000L, FusionState.DISTRACTED_RIGHT, phoneVisible = false))
+        assertFalse(tracker.update(1_500L, FusionState.DISTRACTED_RIGHT, phoneVisible = true))
+        assertTrue(tracker.update(3_000L, FusionState.DISTRACTED_RIGHT, phoneVisible = true))
     }
 
     @Test

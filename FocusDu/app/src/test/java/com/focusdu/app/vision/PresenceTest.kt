@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.vision.algo.DistanceMonitor
 import com.focusdu.app.vision.algo.FusionStateMachine
+import com.focusdu.app.vision.algo.AttentionState
 import com.focusdu.app.vision.algo.PostureDetector
 import com.focusdu.app.vision.protocol.FusionState
 import org.junit.Assert.assertEquals
@@ -52,8 +53,7 @@ class PresenceTest {
                     postureEvent = PostureDetector.EVENT_NONE,
                     drowsiness = "none",
                     atDesk = Presence.resolve(atDesk, sittingAway = false),
-                    offScreenRatio = 0f,
-                    facePresent = atDesk,
+                    attentionState = if (atDesk) AttentionState.NORMAL else AttentionState.UNKNOWN,
                 ),
             )
         }

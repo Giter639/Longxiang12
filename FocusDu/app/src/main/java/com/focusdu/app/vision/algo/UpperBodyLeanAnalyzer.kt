@@ -1,0 +1,129 @@
+package com.focusdu.app.vision.algo
+
+import com.focusdu.app.vision.protocol.PoseVector3
+import com.focusdu.app.vision.protocol.UpperBodyGeometry
+import kotlin.math.acos
+import kotlin.math.atan2
+import kotlin.math.sqrt
+
+/**
+ * Calculates signed upper-body forward/side changes relative to the P03 calibration geometry.
+ *
+ * Hips are usually outside a desk-camera frame, so this deliberately uses the visible
+ * ear-shoulder segment. The result is an upper-body proxy, not a full hip-to-shoulder angle.
+ */
+object UpperBodyLeanAnalyzer {
+    data class Baseline(
+        val upX: Float,
+        val upY: Float,
+        val upZ: Float,
+        val sideX: Float,
+        val sideY: Float,
+        val sideZ: Float,
+        val forwardX: Float,
+        val forwardY: Float,
+        val forwardZ: Float,
+        val shoulderWidthMeters: Float,
+    )
+
+    data class Result(
+        val forwardDeg: Float,
+        val sideDeg: Float,
+        val vectorAngleDeg: Float,
+        val valid: Boolean,
+    )
+
+    fun createBaseline(samples: List<UpperBodyGeometry>): Baseline? {
+        val valid = samples.filter { geometry ->
+            length(geometry.earShoulder) > EPSILON &&
+                length(geometry.shoulderAxis) > EPSILON &&
+                geometry.shoulderWidthMeters > EPSILON
+        }
+        if (valid.isEmpty()) return null
+        val up = PoseVector3(
+            median(valid.map { it.earShoulder.x }),
+            median(valid.map { it.earShoulder.y }),
+            median(valid.map { it.earShoulder.z }),
+        ).normalized() ?: return null
+        val rawSide = PoseVector3(
+            median(valid.map { it.shoulderAxis.x }),
+            median(valid.map { it.shoulderAxis.y }),
+            median(valid.map { it.shoulderAxis.z }),
+        )
+        val side = rawSide.minus(up.scale(rawSide.dot(up))).normalized() ?: return null
+        val forward = side.cross(up).normalized() ?: return null
+        return Baseline(
+            upX = up.x,
+            upY = up.y,
+            upZ = up.z,
+            sideX = side.x,
+            sideY = side.y,
+            sideZ = side.z,
+            forwardX = forward.x,
+            forwardY = forward.y,
+            forwardZ = forward.z,
+            shoulderWidthMeters = median(valid.map { it.shoulderWidthMeters }),
+        )
+    }
+
+    fun measure(
+        current: UpperBodyGeometry,
+        baseline: Baseline?,
+    ): Result {
+        if (baseline == null) return Result(0f, 0f, 0f, false)
+        val currentUp = current.earShoulder.normalized() ?: return Result(0f, 0f, 0f, false)
+        val baselineUp = PoseVector3(baseline.upX, baseline.upY, baseline.upZ)
+        val side = PoseVector3(baseline.sideX, baseline.sideY, baseline.sideZ)
+        val forward = PoseVector3(baseline.forwardX, baseline.forwardY, baseline.forwardZ)
+        val upComponent = currentUp.dot(baselineUp)
+        if (upComponent <= 0f) return Result(0f, 0f, 180f, false)
+        val forwardDeg = Math.toDegrees(
+            atan2(currentUp.dot(forward), upComponent).toDouble(),
+        ).toFloat()
+        val sideDeg = Math.toDegrees(
+            atan2(currentUp.dot(side), upComponent).toDouble(),
+        ).toFloat()
+        val vectorAngle = Math.toDegrees(
+            acos(currentUp.dot(baselineUp).coerceIn(-1f, 1f).toDouble()),
+        ).toFloat()
+        return Result(
+            forwardDeg = forwardDeg,
+            sideDeg = sideDeg,
+            vectorAngleDeg = vectorAngle,
+            valid = true,
+        )
+    }
+
+    fun median(values: List<Float>): Float {
+        val sorted = values.sorted()
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 1) {
+            sorted[middle]
+        } else {
+            (sorted[middle - 1] + sorted[middle]) / 2f
+        }
+    }
+
+    private fun length(vector: PoseVector3): Float =
+        sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z)
+
+    private fun PoseVector3.normalized(): PoseVector3? {
+        val len = length(this)
+        return if (len <= EPSILON) null else scale(1f / len)
+    }
+
+    private fun PoseVector3.scale(value: Float) = PoseVector3(x * value, y * value, z * value)
+    private fun PoseVector3.minus(other: PoseVector3) =
+        PoseVector3(x - other.x, y - other.y, z - other.z)
+
+    private fun PoseVector3.dot(other: PoseVector3): Float =
+        x * other.x + y * other.y + z * other.z
+
+    private fun PoseVector3.cross(other: PoseVector3) = PoseVector3(
+        x = y * other.z - z * other.y,
+        y = z * other.x - x * other.z,
+        z = x * other.y - y * other.x,
+    )
+
+    private const val EPSILON = 1e-5f
+}

@@ -73,10 +73,16 @@ object MetricsCalculator {
                             if (state in MetricDefs.HIGH_RISK_STATES) highRiskMs += e.metricMs
                             when (state) {
                                 "NEAR" -> nearMs += e.metricMs
-                                "HEAD_DOWN" -> headDownMs += e.metricMs
+                                "HEAD_DOWN",
+                                "LEANING_FORWARD",
+                                "SHOULDER_TILT",
+                                -> headDownMs += e.metricMs
                                 "DROWSY" -> drowsyMs += e.metricMs
                                 "LIGHT_ANOMALY" -> lightAnomalyMs += e.metricMs
-                                "OFF_SCREEN" -> offScreenMs += e.metricMs
+                                "DISTRACTED_LEFT",
+                                "DISTRACTED_RIGHT",
+                                "OFF_SCREEN",
+                                -> offScreenMs += e.metricMs
                                 "AWAY" -> awayMs += e.metricMs
                                 MetricDefs.SEDENTARY_STATE -> sedentaryMs += e.metricMs
                             }

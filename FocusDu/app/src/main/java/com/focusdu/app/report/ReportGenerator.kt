@@ -125,11 +125,11 @@ class ReportGenerator(
 
         sections += ReportSection("风险构成（占比 ${(m.riskRate * 100).roundToInt()}%）", listOf(
             "近距离用眼 ${fmtMin(m.nearMs)}",
-            "持续低头 ${fmtMin(m.headDownMs)}",
+            "姿态风险 ${fmtMin(m.headDownMs)}",
             "困倦 ${fmtMin(m.drowsyMs)}",
             "光照异常 ${fmtMin(m.lightAnomalyMs)}",
             "久坐 ${fmtMin(m.sedentaryMs)}",
-            "离屏 ${fmtMin(m.offScreenMs)}",
+            "走神 ${fmtMin(m.offScreenMs)}",
             "离开 ${fmtMin(m.awayMs)}",
         ))
 
@@ -204,7 +204,7 @@ class ReportGenerator(
             appendLine("指标状态：视觉数据不足，本轮不判断有效学习、风险率与改善率")
         } else {
             appendLine("有效学习：${fmtMin(m.effectiveStudyMs)}")
-            appendLine("高风险占比：${(m.riskRate * 100).roundToInt()}%（很近 ${fmtMin(m.nearMs)} · 低头 ${fmtMin(m.headDownMs)} · 困倦 ${fmtMin(m.drowsyMs)} · 光照异常 ${fmtMin(m.lightAnomalyMs)} · 久坐 ${fmtMin(m.sedentaryMs)} · 离屏 ${fmtMin(m.offScreenMs)} · 离开 ${fmtMin(m.awayMs)}）")
+            appendLine("高风险占比：${(m.riskRate * 100).roundToInt()}%（很近 ${fmtMin(m.nearMs)} · 姿态 ${fmtMin(m.headDownMs)} · 困倦 ${fmtMin(m.drowsyMs)} · 光照异常 ${fmtMin(m.lightAnomalyMs)} · 久坐 ${fmtMin(m.sedentaryMs)} · 走神 ${fmtMin(m.offScreenMs)} · 离开 ${fmtMin(m.awayMs)}）")
             if (m.improvementRate < 0) {
                 appendLine("提醒：本轮无提醒触发")
             } else {

@@ -130,4 +130,44 @@ class FocusCoachReasonerTest {
 
         assertTrue(result.signals.contains(LiveCoachSignal.SHOULDER_TILT))
     }
+
+    @Test
+    fun `looking at device state is explicit`() {
+        val result = FocusCoachReasoner.explain(
+            state = FusionState.LOOKING_AT_DEVICE,
+            pitchDeg = 6f,
+            yawDeg = 2f,
+            forwardDeg = 0f,
+            shoulderTiltDeg = 0f,
+            baselinePitchDeg = 8f,
+            drowsiness = "none",
+            eyeOpenRatio = 0.9f,
+            offScreenRatio = 0f,
+            facePresent = true,
+            source = FocusCoachReasoner.SOURCE_VISION,
+            durationMs = 2_000,
+        )
+
+        assertEquals(listOf(LiveCoachSignal.LOOKING_AT_DEVICE), result.signals)
+    }
+
+    @Test
+    fun `directional distraction states are explicit`() {
+        val left = FocusCoachReasoner.explain(
+            state = FusionState.DISTRACTED_LEFT,
+            pitchDeg = 8f,
+            yawDeg = -25f,
+            forwardDeg = 0f,
+            shoulderTiltDeg = 0f,
+            baselinePitchDeg = 8f,
+            drowsiness = "none",
+            eyeOpenRatio = 0.9f,
+            offScreenRatio = 0.8f,
+            facePresent = true,
+            source = FocusCoachReasoner.SOURCE_VISION,
+            durationMs = 4_000,
+        )
+
+        assertEquals(listOf(LiveCoachSignal.LOOKING_LEFT), left.signals)
+    }
 }

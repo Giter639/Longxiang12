@@ -57,6 +57,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X48 | 侧面机位相对角度归一化 | `AngleNormalizer` + `MediaPipeVisionEngine` + P07/HUD 相对角展示 | ✅ 225 个单测通过，待侧面机位真机验收 |
 | X49 | 机位移动检测、声音提醒与重新校准 | `CameraMoveTracker` + `CameraCalibrationStateStore` + `CameraMoveNotifier` + P06/P11 提示 | ✅ 229 个单测通过，待 OPPO 通知声音与传感器真机验收 |
 | X50 | 姿态状态拆分：低头 / 前倾 / 肩线倾斜 | `PostureDetector` + `FusionStateMachine` + 多姿态标签 | ✅ 233 个单测通过，待实时窗口真机验收 |
+| X51 | 注意力状态重分类与上身前倾代理 | `AttentionStateTracker` + `UpperBodyLeanAnalyzer` + `FusionStateMachine` | ✅ 删除离屏状态、加入正常/看本机/左右走神与三维耳肩校准，待真机验收 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
@@ -88,6 +89,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 ## 已知边界
 
 - MediaPipe 真引擎已成为默认绑定；X46 新增 Pose Full 与 EfficientDet-Lite0，各项精度、模型 FPS、温升与耗电仍需 OPPO arm64 真机验证；
+- X51 的“身体前倾”使用可见耳肩三维向量作为上身代理，不使用桌面场景中通常不可见的髋部；方向正负仍需真机确认；
 - 侧面机位通过个人角度零点消除静态偏差，但手机与正常视线夹角建议不超过约 45°；角度过大时单侧脸部遮挡会降低关键点稳定性；
 - X49 已同时监听陀螺仪和加速度计；软件只能判断“手机移动过”，不能仅靠传感器知道移动后的绝对机位，因此需要用户重新校准；
 - 极端低头在脸部消失且身体仍可见时进入低头疑似；眼部区域强反光时停用眨眼/闭眼特征，仅保留点头与哈欠降级；

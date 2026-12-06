@@ -34,7 +34,7 @@ class RestValidator(
     private var lastStateAtMs = 0L
     private var lastResult: RestCheckResult? = null
 
-    private fun isAway(s: FusionState) = s == FusionState.AWAY || s == FusionState.OFF_SCREEN
+    private fun isAway(s: FusionState) = s == FusionState.AWAY
 
     /** 容器接线：番茄相位变化（BREAK 开始计时，离开 BREAK 结算） */
     fun onPhase(phase: Phase, sessionId: Long) {

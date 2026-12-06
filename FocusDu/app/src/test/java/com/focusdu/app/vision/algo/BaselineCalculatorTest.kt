@@ -1,5 +1,7 @@
 package com.focusdu.app.vision.algo
 
+import com.focusdu.app.vision.protocol.PoseVector3
+import com.focusdu.app.vision.protocol.UpperBodyGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -71,5 +73,33 @@ class BaselineCalculatorTest {
         assertNull(BaselineCalculator.compute(short, "desk", 1L))
         val lowConf = (0 until 160).map { frame(it * 33L, 0.02f, rng).copy(conf = 0.3f) }
         assertNull(BaselineCalculator.compute(lowConf, "desk", 1L))
+    }
+
+    @Test
+    fun `pose向量达到二十帧时生成上身前倾基线`() {
+        val geometry = UpperBodyGeometry(
+            earShoulder = PoseVector3(0f, -0.4f, 0f),
+            shoulderAxis = PoseVector3(0.4f, 0f, 0f),
+            shoulderWidthMeters = 0.4f,
+        )
+        val frames = (0 until 160).map {
+            CalibrationFrameFeatures(
+                tsMs = it * 33L,
+                faceScale = 0.3f,
+                pitchDeg = 8f,
+                yawDeg = 3f,
+                forwardDeg = 4f,
+                shoulderTiltDeg = 2f,
+                lumFace = 128f,
+                lumBackground = 110f,
+                conf = 0.95f,
+                upperBody = if (it < 25) geometry else null,
+            )
+        }
+
+        val baseline = BaselineCalculator.compute(frames, "desk", 1L)
+
+        assertNotNull(baseline?.upperBodyLean)
+        assertEquals(-1f, baseline!!.upperBodyLean!!.upY, 0.001f)
     }
 }

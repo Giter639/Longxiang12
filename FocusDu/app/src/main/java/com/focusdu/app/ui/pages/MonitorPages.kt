@@ -558,7 +558,7 @@ class P07VisionMonitorPage : BasePageFragment() {
                     state = ui.state,
                     pitchDeg = if (ui.baselineCalibrated) ui.relativeHeadPitchDeg else ui.headPitchDeg,
                     yawDeg = if (ui.baselineCalibrated) ui.relativeHeadYawDeg else ui.headYawDeg,
-                    forwardDeg = ui.headForwardDeg,
+                    forwardDeg = if (ui.upperBodyLeanValid) ui.upperBodyForwardDeg else 0f,
                     shoulderTiltDeg = ui.shoulderTiltDeg,
                     baselinePitchDeg = if (ui.baselineCalibrated) 0f else baseline?.pitchDeg,
                     drowsiness = ui.drowsiness,
@@ -576,9 +576,15 @@ class P07VisionMonitorPage : BasePageFragment() {
                         getString(R.string.p07_ai_leaning_forward)
                     com.focusdu.app.vision.protocol.FusionState.SHOULDER_TILT ->
                         getString(R.string.p07_ai_shoulder_tilt)
+                    com.focusdu.app.vision.protocol.FusionState.LOOKING_AT_DEVICE ->
+                        getString(R.string.p07_ai_looking_device)
+                    com.focusdu.app.vision.protocol.FusionState.DISTRACTED_LEFT ->
+                        getString(R.string.p07_ai_looking_left)
+                    com.focusdu.app.vision.protocol.FusionState.DISTRACTED_RIGHT ->
+                        getString(R.string.p07_ai_looking_right)
                     com.focusdu.app.vision.protocol.FusionState.DROWSY -> getString(R.string.p07_ai_drowsy)
-                    com.focusdu.app.vision.protocol.FusionState.OFF_SCREEN -> getString(R.string.p07_ai_off_screen)
                     com.focusdu.app.vision.protocol.FusionState.AWAY -> getString(R.string.p07_ai_away)
+                    com.focusdu.app.vision.protocol.FusionState.UNKNOWN -> getString(R.string.p07_ai_unknown)
                 }
                 val evidence = explanation.signals.joinToString("\n") { "• ${signalText(it, ui, baseline)}" }
                 val duration = explanation.durationMs / 1000
@@ -623,7 +629,7 @@ class P07VisionMonitorPage : BasePageFragment() {
                 if (ui.baselineCalibrated) ui.relativeHeadPitchDeg else ui.headPitchDeg,
             )
         LiveCoachSignal.FORWARD_LEAN ->
-            getString(R.string.p07_ai_signal_forward, ui.headForwardDeg)
+            getString(R.string.p07_ai_signal_forward, ui.upperBodyForwardDeg)
         LiveCoachSignal.SHOULDER_TILT ->
             getString(R.string.p07_ai_signal_shoulder, ui.shoulderTiltDeg)
         LiveCoachSignal.DISTANCE_NEAR -> getString(R.string.p07_ai_signal_near)
@@ -636,6 +642,10 @@ class P07VisionMonitorPage : BasePageFragment() {
             if (ui.baselineCalibrated) ui.relativeHeadYawDeg else ui.headYawDeg,
             ui.offScreenRatio * 100f,
         )
+        LiveCoachSignal.LOOKING_LEFT -> getString(R.string.p07_ai_signal_looking_left)
+        LiveCoachSignal.LOOKING_RIGHT -> getString(R.string.p07_ai_signal_looking_right)
+        LiveCoachSignal.LOOKING_AT_DEVICE -> getString(R.string.p07_ai_signal_looking_device)
+        LiveCoachSignal.UNKNOWN_STATE -> getString(R.string.p07_ai_signal_unknown)
         LiveCoachSignal.FACE_NOT_VISIBLE -> getString(R.string.p07_ai_signal_face_missing)
         LiveCoachSignal.IMU_FALLBACK -> getString(R.string.p07_ai_signal_imu_fallback)
         LiveCoachSignal.IMU_HEAD_DOWN -> getString(R.string.p07_ai_signal_imu_posture)

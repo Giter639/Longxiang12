@@ -17,7 +17,9 @@ class SceneRiskEvidenceTracker(
         state: FusionState,
         phoneVisible: Boolean,
     ): Boolean {
-        val inSupportedRisk = state == FusionState.HEAD_DOWN || state == FusionState.OFF_SCREEN
+        val inSupportedRisk = state == FusionState.HEAD_DOWN ||
+            state == FusionState.DISTRACTED_LEFT ||
+            state == FusionState.DISTRACTED_RIGHT
         if (!inSupportedRisk || !phoneVisible) {
             phoneInRiskSinceMs = null
             return false
