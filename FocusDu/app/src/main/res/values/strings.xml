@@ -543,7 +543,15 @@
     <string name="p06_task_picker_item">%1$s  %2$s  %3$s</string>
     <string name="p06_feedback">提交反馈</string>
     <string name="p06_feedback_coming_soon">反馈接收功能将在后续版本开放。</string>
+    <string name="camera_move_p06_notice">检测到手机移动，机位可能已变化。点击重新校准。</string>
+    <string name="camera_move_notification_title">机位可能已变化</string>
+    <string name="camera_move_notification_body">检测到手机移动，当前个人校准可能失效。点击重新校准。</string>
+    <string name="notification_channel_camera_move_name">机位变化提醒</string>
+    <string name="notification_channel_camera_move_description">手机移动后提醒重新校准，声音遵循系统音量与勿扰设置</string>
     <string name="p11_open_positioning">固定机位与坐姿校准</string>
+    <string name="camera_calibration_status_unconfigured">机位状态：尚未完成个人校准</string>
+    <string name="camera_calibration_status_ready">机位状态：已校准</string>
+    <string name="camera_calibration_status_moved">检测到手机移动：当前机位需要重新校准</string>
     <string name="p11_open_reminders">提醒中心</string>
 
     <!-- X45 专注氛围与趋势页 -->

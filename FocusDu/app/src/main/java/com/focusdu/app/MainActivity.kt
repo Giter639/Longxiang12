@@ -163,6 +163,7 @@ class MainActivity : AppCompatActivity() {
             NAV_TARGET_REPORT -> R.id.p12RoundReportPage
             NAV_TARGET_REMINDERS -> R.id.p08ReminderCenterPage
             NAV_TARGET_TASK -> R.id.p16PlanPage
+            NAV_TARGET_CALIBRATION -> R.id.p03CalibrationPage
             else -> return
         }
         val args = if (dest == R.id.p16PlanPage) {
@@ -210,6 +211,7 @@ class MainActivity : AppCompatActivity() {
         const val NAV_TARGET_REPORT = "report"
         const val NAV_TARGET_REMINDERS = "reminders"
         const val NAV_TARGET_TASK = "task"
+        const val NAV_TARGET_CALIBRATION = "calibration"
         const val EXTRA_TASK_ID = "task_id"
         val topLevelDestinations = setOf(
             R.id.p05HomePage,

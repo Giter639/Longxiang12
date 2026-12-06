@@ -68,6 +68,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val cameraStatus = container.cameraStreamer.status
     val performance = container.performanceMonitor.state
     val visionMode: VisionEngineMode = container.visionMode
+    val cameraCalibrationStatus = container.cameraCalibrationState.status
     val debugHudEnabled = container.debugPreferences.postureHudEnabled
     val focusAtmosphere = container.focusAtmospherePreferences.selected
     val calibration = container.calibrationSession.state
@@ -350,7 +351,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
                 return@launch
             }
             container.baselineStore.save(baseline)
-            container.visionEngine.setBaseline(baseline)
+            container.onBaselineUpdated(baseline)
             _baselineOutcome.value = BaselineOutcome.Ready(baseline)
         }
     }
@@ -538,7 +539,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
             sceneTag = trainingScene.value.storageValue,
         )
         container.baselineStore.save(baseline)
-        container.visionEngine.setBaseline(baseline)
+        container.onBaselineUpdated(baseline)
         _baselineOutcome.value = BaselineOutcome.Ready(baseline)
     }
 

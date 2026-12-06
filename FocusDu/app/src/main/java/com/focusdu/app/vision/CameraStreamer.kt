@@ -314,7 +314,7 @@ class CameraXStreamer(
 }
 
 /**
- * 设备移动检测使用陀螺仪优先，无陀螺仪时使用加速度计变化。
+ * 设备移动检测同时使用陀螺仪旋转与加速度计平移变化，任一明显越界即判定移动。
  * 连续运动会在最后一帧后保留 500ms，避免一两帧抖动造成状态闪烁。
  */
 private class DeviceMotionMonitor(
@@ -331,10 +331,8 @@ private class DeviceMotionMonitor(
         gyroscope?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
-        if (gyroscope == null) {
-            accelerometer?.let {
-                sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-            }
+        accelerometer?.let {
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
     }
 
