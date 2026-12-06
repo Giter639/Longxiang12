@@ -191,14 +191,20 @@ class P06PomodoroPage : BasePageFragment() {
         binding.pageStatus.visibility = android.view.View.GONE   // P06 状态由环形倒计时承载，空状态卡会留白
         binding.pageBody.addView(cameraCard, 3)
 
-        // 三种模式并排选择（次级样式，等宽）
+        // 三种模式并排选择（次级样式，等宽）；X53：开始前先问一次是否校准
         val modeRow = addButtonRow()
-        addRowButton(modeRow, getString(R.string.p06_mode_standard)) { vm.startPomodoro(PomodoroMode.STANDARD) }
-        addRowButton(modeRow, getString(R.string.p06_mode_deep)) { vm.startPomodoro(PomodoroMode.DEEP) }
-        addRowButton(modeRow, getString(R.string.p06_mode_health)) { vm.startPomodoro(PomodoroMode.HEALTH_FIRST) }
+        addRowButton(modeRow, getString(R.string.p06_mode_standard)) {
+            startWithCalibrationPrompt { vm.startPomodoro(PomodoroMode.STANDARD) }
+        }
+        addRowButton(modeRow, getString(R.string.p06_mode_deep)) {
+            startWithCalibrationPrompt { vm.startPomodoro(PomodoroMode.DEEP) }
+        }
+        addRowButton(modeRow, getString(R.string.p06_mode_health)) {
+            startWithCalibrationPrompt { vm.startPomodoro(PomodoroMode.HEALTH_FIRST) }
+        }
         customModeButton = addButton(
             getString(R.string.p06_mode_custom, vm.customFocusMinutes.value)
-        ) { vm.startCustomPomodoro() }
+        ) { startWithCalibrationPrompt { vm.startCustomPomodoro() } }
         addButton(getString(R.string.p06_edit_custom_duration)) {
             FocusDurationDialog.show(
                 this,

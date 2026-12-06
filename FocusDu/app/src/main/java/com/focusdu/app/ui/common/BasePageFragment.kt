@@ -6,12 +6,14 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.findNavController
 import com.focusdu.app.R
 import com.focusdu.app.databinding.FragmentPageBinding
+import com.focusdu.app.vision.calibrationPromptReason
 import com.google.android.material.button.MaterialButton
 
 /**
@@ -48,10 +50,39 @@ abstract class BasePageFragment : Fragment(R.layout.fragment_page) {
         onPageReady(view)
     }
 
+    override fun onDestroyView() {
+        calibrationPrompt?.takeIf { it.isShowing }?.dismiss()   // 页面销毁时收掉开始前的校准询问
+        calibrationPrompt = null
+        super.onDestroyView()
+    }
+
     protected abstract fun onPageReady(view: View)
 
     protected fun navigateTo(destinationId: Int) {
         findNavController().navigate(destinationId)
+    }
+
+    private var calibrationPrompt: AlertDialog? = null
+
+    /**
+     * X53：每次开始专注前先问一次是否做固定机位与坐姿校准（首页任务卡、番茄钟各模式都走这里）。
+     * 「去校准」默认进 P02；这次提示之后完成了校准，下一次开始不再问（见 CalibrationPromptGate）。
+     */
+    protected fun startWithCalibrationPrompt(
+        onCalibrate: () -> Unit = { navigateTo(R.id.p02PositioningPage) },
+        onStart: () -> Unit,
+    ) {
+        if (calibrationPrompt?.isShowing == true) return   // 连点只保留一个弹窗
+        if (!vm.shouldPromptCalibrationBeforeStart()) {
+            onStart()
+            return
+        }
+        calibrationPrompt = CalibrationPromptDialog.show(
+            requireContext(),
+            vm.cameraCalibrationStatus.value.calibrationPromptReason(),
+            onCalibrate = { vm.onStartCalibrationChosen(); onCalibrate() },
+            onStartNow = onStart,
+        )
     }
 
     /**

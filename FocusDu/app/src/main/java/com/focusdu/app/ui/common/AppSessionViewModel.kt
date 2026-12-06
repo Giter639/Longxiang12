@@ -32,6 +32,7 @@ import com.focusdu.app.reminder.RiskType
 import com.focusdu.app.reminder.ReminderMessageResolver
 import com.focusdu.app.reminder.ReminderPersona
 import com.focusdu.app.vision.CalibrationIssue
+import com.focusdu.app.vision.CalibrationPromptGate
 import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.PersonalBaseline
 import com.focusdu.app.vision.TrainingScene
@@ -97,6 +98,15 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         val taskId: Long,
         val offerClearDemoData: Boolean,
     )
+
+    // ---- X53：开始专注前提示固定机位与坐姿校准 ----
+    private val calibrationPromptGate = CalibrationPromptGate()
+
+    /** 页面每次「开始专注」前调用：true = 先弹窗询问是否校准 */
+    fun shouldPromptCalibrationBeforeStart(): Boolean = calibrationPromptGate.onRequestStart()
+
+    /** 用户在弹窗里选了「去校准」；这次提示之后基线写入成功，下一次开始不再询问 */
+    fun onStartCalibrationChosen() = calibrationPromptGate.onChooseCalibrate()
 
     // ---- 番茄（T3-01/T3-02） ----
     fun startPomodoro(mode: PomodoroMode) = launchPomodoro(mode, _selectedPlanTask.value?.id)
@@ -353,6 +363,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
             }
             container.baselineStore.save(baseline)
             container.onBaselineUpdated(baseline)
+            calibrationPromptGate.onCalibrated()
             _baselineOutcome.value = BaselineOutcome.Ready(baseline)
         }
     }
@@ -554,6 +565,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         )
         container.baselineStore.save(baseline)
         container.onBaselineUpdated(baseline)
+        calibrationPromptGate.onCalibrated()
         _baselineOutcome.value = BaselineOutcome.Ready(baseline)
     }
 
