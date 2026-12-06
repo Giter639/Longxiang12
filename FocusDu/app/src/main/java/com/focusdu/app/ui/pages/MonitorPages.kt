@@ -559,7 +559,11 @@ class P07VisionMonitorPage : BasePageFragment() {
                     pitchDeg = if (ui.baselineCalibrated) ui.relativeHeadPitchDeg else ui.headPitchDeg,
                     yawDeg = if (ui.baselineCalibrated) ui.relativeHeadYawDeg else ui.headYawDeg,
                     forwardDeg = if (ui.upperBodyLeanValid) ui.upperBodyForwardDeg else 0f,
-                    shoulderTiltDeg = ui.shoulderTiltDeg,
+                    shoulderTiltDeg = if (ui.upperBodyLeanValid) {
+                        kotlin.math.abs(ui.upperBodyShoulderTiltDeg)
+                    } else {
+                        ui.shoulderTiltDeg
+                    },
                     baselinePitchDeg = if (ui.baselineCalibrated) 0f else baseline?.pitchDeg,
                     drowsiness = ui.drowsiness,
                     eyeOpenRatio = ui.eyeOpenRatio,

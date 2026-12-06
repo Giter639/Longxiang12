@@ -53,6 +53,7 @@ class BaselineStore(private val db: AppDatabase) {
                 forwardY = bodyForwardY,
                 forwardZ = bodyForwardZ,
                 shoulderWidthMeters = bodyShoulderWidthMeters,
+                shoulderTiltDeg = bodyShoulderTiltDeg ?: 0f,
             )
         } else {
             null
@@ -75,5 +76,6 @@ class BaselineStore(private val db: AppDatabase) {
         bodyForwardY = upperBodyLean?.forwardY,
         bodyForwardZ = upperBodyLean?.forwardZ,
         bodyShoulderWidthMeters = upperBodyLean?.shoulderWidthMeters,
+        bodyShoulderTiltDeg = upperBodyLean?.shoulderTiltDeg,
     )
 }

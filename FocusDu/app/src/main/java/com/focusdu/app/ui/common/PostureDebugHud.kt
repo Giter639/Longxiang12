@@ -291,12 +291,16 @@ class PostureDebugHud(private val activity: Activity) {
             } else {
                 lines += activity.getString(R.string.debug_hud_upperbody_unavailable)
             }
-            lines += activity.getString(
-                R.string.debug_hud_shoulder_fmt,
-                ui.shoulderTiltDeg,
-                postureConfig.shoulderTiltEnterDeg,
-                postureConfig.shoulderTiltExitDeg,
-            )
+            if (ui.upperBodyLeanValid) {
+                lines += activity.getString(
+                    R.string.debug_hud_shoulder_fmt,
+                    kotlin.math.abs(ui.upperBodyShoulderTiltDeg),
+                    postureConfig.shoulderTiltEnterDeg,
+                    postureConfig.shoulderTiltExitDeg,
+                )
+            } else {
+                lines += activity.getString(R.string.debug_hud_shoulder_unavailable)
+            }
             lines += activity.getString(
                 R.string.debug_hud_event_fmt,
                 postureEventLabel(ui.postureEvent),

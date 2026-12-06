@@ -432,7 +432,7 @@ class MediaPipeVisionEngine(
             tsMs,
             angles.pitchDeg,
             upperBodyLean?.takeIf { it.valid }?.forwardDeg ?: 0f,
-            body?.shoulderTiltDeg ?: 0f,
+            kotlin.math.abs(upperBodyLean?.takeIf { it.valid }?.shoulderTiltDeg ?: 0f),
             cfg.confidence,
         )
         val faceLossHeadDownActive = faceLossHeadDown.update(
@@ -544,6 +544,7 @@ class MediaPipeVisionEngine(
                 upperBodyForwardDeg = upperBodyLean?.forwardDeg ?: 0f,
                 upperBodySideDeg = upperBodyLean?.sideDeg ?: 0f,
                 upperBodyVectorAngleDeg = upperBodyLean?.vectorAngleDeg ?: 0f,
+                upperBodyShoulderTiltDeg = upperBodyLean?.shoulderTiltDeg ?: 0f,
                 upperBodyLeanValid = upperBodyLean?.valid == true,
                 upperBodyGeometry = body?.upperBody,
                 attentionState = attentionState.name.lowercase(),

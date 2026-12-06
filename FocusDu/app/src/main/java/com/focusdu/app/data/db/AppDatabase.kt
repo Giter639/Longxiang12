@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlanItemEntity::class,
         PlanSubtaskEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -104,9 +104,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v4→v5（X52）：保存个人正常肩线角，用于三维肩轴相对倾斜判定。 */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE baseline ADD COLUMN bodyShoulderTiltDeg REAL")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "focusdu.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

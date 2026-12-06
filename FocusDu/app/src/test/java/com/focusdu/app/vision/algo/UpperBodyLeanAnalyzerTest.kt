@@ -25,6 +25,7 @@ class UpperBodyLeanAnalyzerTest {
         assertTrue(result.valid)
         assertEquals(0f, result.forwardDeg, 0.01f)
         assertEquals(0f, result.sideDeg, 0.01f)
+        assertEquals(0f, result.shoulderTiltDeg, 0.01f)
     }
 
     @Test
@@ -35,7 +36,7 @@ class UpperBodyLeanAnalyzerTest {
             earShoulder = PoseVector3(
                 0f,
                 (-0.4f * cos(Math.toRadians(degrees))).toFloat(),
-                (-0.4f * sin(Math.toRadians(degrees))).toFloat(),
+                (0.4f * sin(Math.toRadians(degrees))).toFloat(),
             ),
         )
 
@@ -44,6 +45,30 @@ class UpperBodyLeanAnalyzerTest {
         assertTrue(result.valid)
         assertEquals(20f, result.forwardDeg, 0.5f)
         assertEquals(0f, result.sideDeg, 0.5f)
+    }
+
+    @Test
+    fun `backward tilt is negative`() {
+        val baseline = UpperBodyLeanAnalyzer.createBaseline(listOf(baselineGeometry))!!
+        val current = baselineGeometry.copy(
+            earShoulder = PoseVector3(0f, -0.375f, -0.137f),
+        )
+
+        val result = UpperBodyLeanAnalyzer.measure(current, baseline)
+
+        assertEquals(-20f, result.forwardDeg, 0.5f)
+    }
+
+    @Test
+    fun `shoulder tilt is relative to calibrated normal shoulder line`() {
+        val baseline = UpperBodyLeanAnalyzer.createBaseline(listOf(baselineGeometry))!!
+        val current = baselineGeometry.copy(
+            shoulderAxis = PoseVector3(0.4f, -0.1f, 0f),
+        )
+
+        val result = UpperBodyLeanAnalyzer.measure(current, baseline)
+
+        assertEquals(14f, result.shoulderTiltDeg, 0.5f)
     }
 
     @Test

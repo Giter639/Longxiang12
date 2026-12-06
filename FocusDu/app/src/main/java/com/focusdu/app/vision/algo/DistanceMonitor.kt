@@ -14,8 +14,8 @@ class DistanceMonitor(
     config: Config = Config(),
 ) {
     data class Config(
-        val nearEnterRatio: Float = 1.10f,
-        val nearExitRatio: Float = 1.06f,
+        val nearEnterRatio: Float = 1.15f,
+        val nearExitRatio: Float = 1.10f,
         val veryNearEnterRatio: Float = 1.30f,
         val veryNearExitRatio: Float = 1.24f,
         val minValidConf: Float = 0.5f,

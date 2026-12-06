@@ -24,12 +24,14 @@ object UpperBodyLeanAnalyzer {
         val forwardY: Float,
         val forwardZ: Float,
         val shoulderWidthMeters: Float,
+        val shoulderTiltDeg: Float,
     )
 
     data class Result(
         val forwardDeg: Float,
         val sideDeg: Float,
         val vectorAngleDeg: Float,
+        val shoulderTiltDeg: Float,
         val valid: Boolean,
     )
 
@@ -50,6 +52,7 @@ object UpperBodyLeanAnalyzer {
             median(valid.map { it.shoulderAxis.y }),
             median(valid.map { it.shoulderAxis.z }),
         )
+        val rawSideUnit = rawSide.normalized() ?: return null
         val side = rawSide.minus(up.scale(rawSide.dot(up))).normalized() ?: return null
         val forward = side.cross(up).normalized() ?: return null
         return Baseline(
@@ -63,6 +66,7 @@ object UpperBodyLeanAnalyzer {
             forwardY = forward.y,
             forwardZ = forward.z,
             shoulderWidthMeters = median(valid.map { it.shoulderWidthMeters }),
+            shoulderTiltDeg = signedShoulderTiltDeg(rawSideUnit, up, side, forward),
         )
     }
 
@@ -70,15 +74,17 @@ object UpperBodyLeanAnalyzer {
         current: UpperBodyGeometry,
         baseline: Baseline?,
     ): Result {
-        if (baseline == null) return Result(0f, 0f, 0f, false)
-        val currentUp = current.earShoulder.normalized() ?: return Result(0f, 0f, 0f, false)
+        if (baseline == null) return Result(0f, 0f, 0f, 0f, false)
+        val currentUp = current.earShoulder.normalized() ?: return Result(0f, 0f, 0f, 0f, false)
+        val currentShoulderAxis = current.shoulderAxis.normalized()
+            ?: return Result(0f, 0f, 0f, 0f, false)
         val baselineUp = PoseVector3(baseline.upX, baseline.upY, baseline.upZ)
         val side = PoseVector3(baseline.sideX, baseline.sideY, baseline.sideZ)
         val forward = PoseVector3(baseline.forwardX, baseline.forwardY, baseline.forwardZ)
         val upComponent = currentUp.dot(baselineUp)
-        if (upComponent <= 0f) return Result(0f, 0f, 180f, false)
+        if (upComponent <= 0f) return Result(0f, 0f, 180f, 0f, false)
         val forwardDeg = Math.toDegrees(
-            atan2(currentUp.dot(forward), upComponent).toDouble(),
+            atan2(-currentUp.dot(forward), upComponent).toDouble(),
         ).toFloat()
         val sideDeg = Math.toDegrees(
             atan2(currentUp.dot(side), upComponent).toDouble(),
@@ -86,10 +92,17 @@ object UpperBodyLeanAnalyzer {
         val vectorAngle = Math.toDegrees(
             acos(currentUp.dot(baselineUp).coerceIn(-1f, 1f).toDouble()),
         ).toFloat()
+        val shoulderTiltDeg = signedShoulderTiltDeg(
+            currentShoulderAxis,
+            baselineUp,
+            side,
+            forward,
+        ) - baseline.shoulderTiltDeg
         return Result(
             forwardDeg = forwardDeg,
             sideDeg = sideDeg,
             vectorAngleDeg = vectorAngle,
+            shoulderTiltDeg = shoulderTiltDeg,
             valid = true,
         )
     }
@@ -124,6 +137,20 @@ object UpperBodyLeanAnalyzer {
         y = z * other.x - x * other.z,
         z = x * other.y - y * other.x,
     )
+
+    private fun signedShoulderTiltDeg(
+        shoulderAxis: PoseVector3,
+        up: PoseVector3,
+        side: PoseVector3,
+        forward: PoseVector3,
+    ): Float {
+        val vertical = shoulderAxis.dot(up)
+        val horizontal = sqrt(
+            shoulderAxis.dot(side) * shoulderAxis.dot(side) +
+                shoulderAxis.dot(forward) * shoulderAxis.dot(forward),
+        )
+        return Math.toDegrees(atan2(vertical, horizontal).toDouble()).toFloat()
+    }
 
     private const val EPSILON = 1e-5f
 }

@@ -158,7 +158,9 @@ class MockVisionEngine(
             upperBodyForwardDeg = if (state == FusionState.LEANING_FORWARD) 18f else 0f,
             upperBodySideDeg = 0f,
             upperBodyVectorAngleDeg = if (state == FusionState.LEANING_FORWARD) 18f else 0f,
-            upperBodyLeanValid = state == FusionState.LEANING_FORWARD,
+            upperBodyShoulderTiltDeg = if (state == FusionState.SHOULDER_TILT) 10f else 0f,
+            upperBodyLeanValid = state == FusionState.LEANING_FORWARD ||
+                state == FusionState.SHOULDER_TILT,
             drowsiness = when (state) {
                 FusionState.DROWSY -> "moderate"
                 else -> "none"

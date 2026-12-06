@@ -40,6 +40,7 @@ class StateStreamDebouncerTest {
         upperBodyForward: Float = 0f,
         upperBodySide: Float = 0f,
         upperBodyVectorAngle: Float = 0f,
+        upperBodyShoulderTilt: Float = 0f,
         upperBodyLeanValid: Boolean = false,
     ) = VisionSample(
         tsMs = ts, seq = 0, facePresent = true, conf = conf,
@@ -51,6 +52,7 @@ class StateStreamDebouncerTest {
         upperBodyForwardDeg = upperBodyForward,
         upperBodySideDeg = upperBodySide,
         upperBodyVectorAngleDeg = upperBodyVectorAngle,
+        upperBodyShoulderTiltDeg = upperBodyShoulderTilt,
         upperBodyLeanValid = upperBodyLeanValid,
         shoulderTiltDeg = 2f, eyeOpenRatio = 0.9f, blinkRatePerMin = 16f, mouthOpenRatio = 0.05f,
         lumFace = 128f, lumDesktop = 96f, lumBackground = 110f, overexposureRatio = 0.02f,
@@ -213,6 +215,7 @@ class StateStreamDebouncerTest {
                 upperBodyForward = 16f,
                 upperBodySide = 2f,
                 upperBodyVectorAngle = 16.1f,
+                upperBodyShoulderTilt = -9f,
                 upperBodyLeanValid = true,
             ),
         )
@@ -229,6 +232,7 @@ class StateStreamDebouncerTest {
         assertEquals("distracted_right", live.attentionState)
         assertEquals(16f, live.upperBodyForwardDeg, 0.001f)
         assertEquals(2f, live.upperBodySideDeg, 0.001f)
+        assertEquals(-9f, live.upperBodyShoulderTiltDeg, 0.001f)
         assertTrue(live.upperBodyLeanValid)
     }
 }

@@ -61,6 +61,7 @@ data class VisionSample(
     val upperBodyForwardDeg: Float = 0f,
     val upperBodySideDeg: Float = 0f,
     val upperBodyVectorAngleDeg: Float = 0f,
+    val upperBodyShoulderTiltDeg: Float = 0f,
     val upperBodyLeanValid: Boolean = false,
     val upperBodyGeometry: UpperBodyGeometry? = null,
     val attentionState: String = "unknown",
