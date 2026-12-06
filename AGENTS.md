@@ -72,6 +72,7 @@ wb.save("任务卡.xlsx")
 - ✅ 机位移动提醒（X49）：专注期同时监听陀螺仪/加速度计，移动后稳定 2s 发出一次声音通知与 App 内重校准提示；重新校准后清除；
 - ✅ 姿态状态拆分（X50）：低头、身体前倾、肩线倾斜分别输出主状态，`postureEvents` 保留全部同时存在的姿态标签；提醒仍统一归 `POSTURE`；
 - ✅ 注意力重分类（X51）：删除实时 `OFF_SCREEN`，新增正常、看本机、左右走神和未知；上身前倾使用 P03 耳肩三维向量与身体前向轴，不依赖髋部；
+- ✅ 近距与肩线校准（X52）：偏近进入/退出改为 1.15/1.10；前倾角改为前向正、后仰负；肩线使用三维肩轴相对个人正常肩线角，Room v5；
 - ✅ 已完成（X24/X26）：`imu/ImuStateClassifier`（IMU 规则状态机，五态判定）+ `imu/VisionImuArbiter`（视觉×IMU 主备切换仲裁）——
   双源经仲裁输出单一状态流喂 StateStreamDebouncer，埋点/提醒无双计；视觉断流/遮挡时 IMU 兜底（规则与参数见 docs/接口协议IMU-v0.md 第 6/8 节）；
 - 算法事件源（PostureDetector.activeEvent / SittingMonitor.sedentaryEvent）就绪后，用事件流替换 `reminder/RiskEventWire.kt`（当前是骨架演示接线）。
@@ -83,7 +84,7 @@ wb.save("任务卡.xlsx")
 
 ### 测试要求（CI 是硬闸门）
 
-- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **246 个测试全绿**才算完成；
+- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **249 个测试全绿**才算完成；
 - 测试是验收锚点：`PomodoroEngineTest`（息屏恢复<2s）、`ReminderEngineTest`（冷却/上限）、`MetricsCalculatorTest`（口径重算）、`RestValidatorTest`、`ReportAdvisorTest`、`CalibrationSessionTest` 等——改引擎行为必须同步更新/新增测试；
 - CI（`.github/workflows/ci.yml`）在每个 PR 上跑同一套；分支保护要求 **CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（对 ADMIN 同样生效）。
 
@@ -138,3 +139,4 @@ wb.save("任务卡.xlsx")
 | `FocusDu/docs/X49机位移动声音重校准提醒.md` | 传感器移动检测、声音通知、App 内重校准与真机验收 |
 | `FocusDu/docs/X50姿态状态拆分.md` | 低头/前倾/肩线倾斜独立状态、多标签与兼容说明 |
 | `FocusDu/docs/X51注意力状态与上身前倾.md` | 正常/看本机/左右走神/未知与耳肩三维前倾算法 |
+| `FocusDu/docs/X52近距与三维肩线校准.md` | 1.15/1.10 近距阈值、前倾符号和三维肩轴 |

@@ -443,6 +443,7 @@
     <string name="debug_hud_forward_fmt">身体前倾：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_upperbody_components_fmt">耳肩向量变化：%1$.1f° · 侧向分量：%2$.1f°</string>
     <string name="debug_hud_upperbody_unavailable">上身前倾：关键点或校准向量不足</string>
+    <string name="debug_hud_shoulder_unavailable">肩线倾斜：三维肩轴或校准基线不足</string>
     <string name="debug_hud_shoulder_fmt">肩线倾斜：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_event_fmt">主姿态事件：%1$s</string>
     <string name="debug_hud_posture_tags_fmt">同时存在的姿态：%1$s</string>

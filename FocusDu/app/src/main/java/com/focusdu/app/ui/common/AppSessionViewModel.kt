@@ -549,6 +549,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
                 forwardY = 0f,
                 forwardZ = -1f,
                 shoulderWidthMeters = 0.4f,
+                shoulderTiltDeg = 0f,
             ),
         )
         container.baselineStore.save(baseline)
