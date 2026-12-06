@@ -7,21 +7,27 @@ package com.focusdu.app.vision.algo
  * exists. After the last moving frame the camera must remain stable for [Config.settleMs]
  * before the event is emitted, preventing movement while the user is still repositioning from
  * producing an early alert.
+ *
+ * X55: starting a round always means the user has just touched the phone, so relocation within
+ * [Config.startGraceMs] of the first in-focus frame is ignored. The grace restarts after
+ * [reset], because recalibrating mid-round is another touch.
  */
 class CameraMoveTracker(
     private val config: Config = Config(),
 ) {
     data class Config(
         val settleMs: Long = 2_000L,
+        val startGraceMs: Long = 5_000L,
     )
 
+    private var focusSinceMs = UNSET
     private var sawMovement = false
     private var stableSinceMs = UNSET
     private var emitted = false
 
     fun update(
         tsMs: Long,
-        isDeviceMoving: Boolean,
+        isCameraRelocated: Boolean,
         inFocus: Boolean,
         hasBaseline: Boolean,
     ): Boolean {
@@ -29,9 +35,12 @@ class CameraMoveTracker(
             reset()
             return false
         }
-        if (isDeviceMoving) {
-            sawMovement = true
-            stableSinceMs = UNSET
+        if (focusSinceMs == UNSET) focusSinceMs = tsMs
+        if (isCameraRelocated) {
+            if (tsMs - focusSinceMs >= config.startGraceMs) {
+                sawMovement = true
+                stableSinceMs = UNSET
+            }
             return false
         }
         if (!sawMovement || emitted) return false
@@ -42,6 +51,7 @@ class CameraMoveTracker(
     }
 
     fun reset() {
+        focusSinceMs = UNSET
         sawMovement = false
         stableSinceMs = UNSET
         emitted = false
