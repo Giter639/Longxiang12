@@ -3,7 +3,6 @@ package com.focusdu.app.ai
 import com.focusdu.app.vision.algo.DistanceMonitor
 import com.focusdu.app.vision.algo.DrowsinessGrader
 import com.focusdu.app.vision.protocol.FusionState
-import kotlin.math.abs
 
 enum class LiveCoachSignal {
     PITCH_ABOVE_BASELINE,
@@ -14,6 +13,10 @@ enum class LiveCoachSignal {
     EYES_CLOSING,
     DROWSINESS_LEVEL,
     LOOKING_AWAY,
+    LOOKING_LEFT,
+    LOOKING_RIGHT,
+    LOOKING_AT_DEVICE,
+    UNKNOWN_STATE,
     FACE_NOT_VISIBLE,
     IMU_FALLBACK,
     IMU_HEAD_DOWN,
@@ -91,18 +94,19 @@ object FocusCoachReasoner {
                 if (shoulderTiltDeg >= SHOULDER_TILT_DEG) signals += LiveCoachSignal.SHOULDER_TILT
             }
 
-            FusionState.OFF_SCREEN -> {
-                if (!facePresent) {
-                    signals += LiveCoachSignal.FACE_NOT_VISIBLE
-                } else if (abs(yawDeg) >= LOOK_AWAY_YAW_DEG || offScreenRatio >= OFF_SCREEN_RATIO) {
-                    signals += LiveCoachSignal.LOOKING_AWAY
-                }
-            }
+            FusionState.LOOKING_AT_DEVICE -> signals += LiveCoachSignal.LOOKING_AT_DEVICE
+            FusionState.DISTRACTED_LEFT -> signals += LiveCoachSignal.LOOKING_LEFT
+            FusionState.DISTRACTED_RIGHT -> signals += LiveCoachSignal.LOOKING_RIGHT
 
             FusionState.AWAY -> signals += if (imu) {
                 LiveCoachSignal.IMU_AWAY
             } else {
                 LiveCoachSignal.FACE_NOT_VISIBLE
+            }
+
+            FusionState.UNKNOWN -> {
+                if (!facePresent) signals += LiveCoachSignal.FACE_NOT_VISIBLE
+                else signals += LiveCoachSignal.UNKNOWN_STATE
             }
         }
 
@@ -127,7 +131,5 @@ object FocusCoachReasoner {
     private const val HEAD_PITCH_HIGH_DEG = 20f
     private const val FORWARD_LEAN_DEG = 15f
     private const val SHOULDER_TILT_DEG = 8f
-    private const val LOOK_AWAY_YAW_DEG = 20f
-    private const val OFF_SCREEN_RATIO = 0.5f
     private const val MAX_SIGNALS = 4
 }

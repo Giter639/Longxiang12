@@ -69,7 +69,7 @@ class MockVisionEngine(
     }
 
     private fun scriptState(seq: Long): FusionState {
-        val t = (seq / 2L) % 70L   // 每 500ms 一帧 → 秒序号，70 秒一个周期
+        val t = (seq / 2L) % 78L   // 每 500ms 一帧 → 秒序号，78 秒一个周期
         return when {
             t in 0L..7L -> FusionState.NORMAL
             t in 8L..17L -> FusionState.NEAR
@@ -80,8 +80,10 @@ class MockVisionEngine(
             t in 36L..39L -> FusionState.NORMAL
             t in 40L..49L -> FusionState.DROWSY
             t in 50L..53L -> FusionState.NORMAL
-            t in 54L..59L -> FusionState.OFF_SCREEN
+            t in 54L..59L -> FusionState.DISTRACTED_LEFT
             t in 60L..63L -> FusionState.NORMAL
+            t in 64L..69L -> FusionState.LOOKING_AT_DEVICE
+            t in 70L..73L -> FusionState.NORMAL
             else -> FusionState.AWAY
         }
     }
@@ -95,8 +97,31 @@ class MockVisionEngine(
             facePresent = state != FusionState.AWAY,
             conf = 0.94f + jitter,
             faceScale = if (state == FusionState.NEAR) 0.42f else 0.30f,
-            headPitchDeg = if (state == FusionState.HEAD_DOWN) 28f else 8f,
-            headYawDeg = 3f + jitter * 10,
+            headPitchDeg = when (state) {
+                FusionState.HEAD_DOWN -> 28f
+                FusionState.LOOKING_AT_DEVICE -> 6f
+                else -> 8f
+            },
+            headYawDeg = when (state) {
+                FusionState.DISTRACTED_LEFT -> -30f
+                FusionState.DISTRACTED_RIGHT -> 30f
+                FusionState.LOOKING_AT_DEVICE -> 3f
+                else -> 3f + jitter * 10
+            },
+            relativeHeadPitchDeg = when (state) {
+                FusionState.HEAD_DOWN -> 20f
+                FusionState.LOOKING_AT_DEVICE -> -2f
+                else -> 0f
+            },
+            relativeHeadYawDeg = when (state) {
+                FusionState.DISTRACTED_LEFT -> -30f
+                FusionState.DISTRACTED_RIGHT -> 30f
+                FusionState.LOOKING_AT_DEVICE -> -27f
+                else -> jitter * 10
+            },
+            baselineHeadPitchDeg = 8f,
+            baselineHeadYawDeg = 30f,
+            baselineCalibrated = true,
             headForwardDeg = if (state == FusionState.LEANING_FORWARD) 18f else 4f,
             shoulderTiltDeg = if (state == FusionState.SHOULDER_TILT) 10f else 2f,
             eyeOpenRatio = if (state == FusionState.DROWSY) 0.25f else 0.9f,
@@ -109,7 +134,9 @@ class MockVisionEngine(
             leftRightDelta = 12f,
             lightClass = "normal",
             atDesk = state != FusionState.AWAY,
-            offScreenRatio = if (state == FusionState.OFF_SCREEN) 0.8f else 0.05f,
+            offScreenRatio = if (
+                state == FusionState.DISTRACTED_LEFT || state == FusionState.DISTRACTED_RIGHT
+            ) 0.8f else 0.05f,
             headStability = 0.93f,
             distanceBand = when {
                 state == FusionState.NEAR -> "veryNear"
@@ -128,12 +155,22 @@ class MockVisionEngine(
                 FusionState.SHOULDER_TILT -> listOf("shoulderTilt")
                 else -> emptyList()
             },
+            upperBodyForwardDeg = if (state == FusionState.LEANING_FORWARD) 18f else 0f,
+            upperBodySideDeg = 0f,
+            upperBodyVectorAngleDeg = if (state == FusionState.LEANING_FORWARD) 18f else 0f,
+            upperBodyLeanValid = state == FusionState.LEANING_FORWARD,
             drowsiness = when (state) {
                 FusionState.DROWSY -> "moderate"
-                FusionState.OFF_SCREEN -> "mild"
                 else -> "none"
             },
             state = state,
+            attentionState = when (state) {
+                FusionState.NORMAL -> "normal"
+                FusionState.LOOKING_AT_DEVICE -> "looking_at_device"
+                FusionState.DISTRACTED_LEFT -> "distracted_left"
+                FusionState.DISTRACTED_RIGHT -> "distracted_right"
+                else -> "unknown"
+            },
             poseBackend = "mock",
             poseQuality = "invalid",
         )

@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlanItemEntity::class,
         PlanSubtaskEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -84,9 +84,29 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v3→v4（X51）：保存无髋部场景下的耳肩三维校准向量。 */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "bodyUpX",
+                    "bodyUpY",
+                    "bodyUpZ",
+                    "bodySideX",
+                    "bodySideY",
+                    "bodySideZ",
+                    "bodyForwardX",
+                    "bodyForwardY",
+                    "bodyForwardZ",
+                    "bodyShoulderWidthMeters",
+                ).forEach { column ->
+                    db.execSQL("ALTER TABLE baseline ADD COLUMN $column REAL")
+                }
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "focusdu.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

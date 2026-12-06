@@ -55,7 +55,7 @@ class RiskEventWire(
             FusionState.SHOULDER_TILT,
             -> RiskType.POSTURE
             FusionState.DROWSY -> RiskType.DROWSINESS
-            FusionState.OFF_SCREEN, FusionState.AWAY -> RiskType.OFF_SCREEN
+            FusionState.AWAY -> RiskType.OFF_SCREEN
             else -> null
         }
         val type = mapping ?: run {

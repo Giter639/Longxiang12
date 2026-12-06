@@ -85,6 +85,8 @@ class PosePostureMapperTest {
         assertEquals(0.5f, body.noseShoulderDropRatio!!, 0.01f)
         assertEquals("partial", body.quality)
         assertEquals(false, body.hipVisible)
+        assertEquals(0.4f, body.upperBody!!.shoulderWidthMeters, 0.01f)
+        assertEquals(-0.4f, body.upperBody!!.earShoulder.y, 0.01f)
     }
 
     @Test

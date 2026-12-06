@@ -22,7 +22,6 @@ import com.focusdu.app.vision.MediaPipeVisionEngine
 import com.focusdu.app.vision.PosePostureMapper
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.VisionEngineMode
-import com.focusdu.app.vision.algo.FusionStateMachine
 import com.focusdu.app.vision.algo.PostureDetector
 import com.google.android.material.card.MaterialCardView
 import kotlin.math.abs
@@ -33,7 +32,6 @@ class PostureDebugHud(private val activity: Activity) {
     private val density = activity.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
     private val postureConfig = PostureDetector.Config()
-    private val fusionConfig = FusionStateMachine.Config()
     private val visionConfig = MediaPipeVisionEngine.Config()
 
     private val title = TextView(activity).apply {
@@ -239,11 +237,7 @@ class PostureDebugHud(private val activity: Activity) {
         if (ui is StateStreamDebouncer.UiState.Live && camera.state == CameraState.STREAMING) {
             lines += activity.getString(R.string.debug_hud_status_fmt, ui.stateLabel)
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
-            lines += activity.getString(
-                R.string.debug_hud_offscreen_fmt,
-                ui.offScreenRatio,
-                fusionConfig.offScreenEnterRatio,
-            )
+            lines += activity.getString(R.string.debug_hud_attention_fmt, ui.attentionState)
             if (!ui.objectDetectorAvailable) {
                 lines += activity.getString(R.string.debug_hud_scene_unavailable)
             } else if (ui.objects.isEmpty()) {
@@ -282,12 +276,21 @@ class PostureDebugHud(private val activity: Activity) {
                 ui.headPitchDeg,
                 ui.headYawDeg,
             )
-            lines += activity.getString(
-                R.string.debug_hud_forward_fmt,
-                ui.headForwardDeg,
-                postureConfig.leanForwardEnterDeg,
-                postureConfig.leanForwardExitDeg,
-            )
+            if (ui.upperBodyLeanValid) {
+                lines += activity.getString(
+                    R.string.debug_hud_forward_fmt,
+                    ui.upperBodyForwardDeg,
+                    postureConfig.leanForwardEnterDeg,
+                    postureConfig.leanForwardExitDeg,
+                )
+                lines += activity.getString(
+                    R.string.debug_hud_upperbody_components_fmt,
+                    ui.upperBodyVectorAngleDeg,
+                    ui.upperBodySideDeg,
+                )
+            } else {
+                lines += activity.getString(R.string.debug_hud_upperbody_unavailable)
+            }
             lines += activity.getString(
                 R.string.debug_hud_shoulder_fmt,
                 ui.shoulderTiltDeg,

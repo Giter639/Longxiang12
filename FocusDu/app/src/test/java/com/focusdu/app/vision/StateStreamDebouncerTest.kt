@@ -36,12 +36,22 @@ class StateStreamDebouncerTest {
         baselinePitch: Float? = null,
         baselineYaw: Float? = null,
         baselineCalibrated: Boolean = false,
+        attentionState: String = "unknown",
+        upperBodyForward: Float = 0f,
+        upperBodySide: Float = 0f,
+        upperBodyVectorAngle: Float = 0f,
+        upperBodyLeanValid: Boolean = false,
     ) = VisionSample(
         tsMs = ts, seq = 0, facePresent = true, conf = conf,
         faceScale = 0.3f, headPitchDeg = 8f, headYawDeg = 3f, headForwardDeg = 4f,
         relativeHeadPitchDeg = relativePitch, relativeHeadYawDeg = relativeYaw,
         baselineHeadPitchDeg = baselinePitch, baselineHeadYawDeg = baselineYaw,
         baselineCalibrated = baselineCalibrated,
+        attentionState = attentionState,
+        upperBodyForwardDeg = upperBodyForward,
+        upperBodySideDeg = upperBodySide,
+        upperBodyVectorAngleDeg = upperBodyVectorAngle,
+        upperBodyLeanValid = upperBodyLeanValid,
         shoulderTiltDeg = 2f, eyeOpenRatio = 0.9f, blinkRatePerMin = 16f, mouthOpenRatio = 0.05f,
         lumFace = 128f, lumDesktop = 96f, lumBackground = 110f, overexposureRatio = 0.02f,
         leftRightDelta = 12f, lightClass = "normal", atDesk = true, offScreenRatio = 0f,
@@ -193,12 +203,17 @@ class StateStreamDebouncerTest {
         val d = StateStreamDebouncer(backgroundScope, clock)
         d.onSample(
             sample(
-                FusionState.OFF_SCREEN,
+                FusionState.DISTRACTED_RIGHT,
                 relativePitch = 4f,
                 relativeYaw = 21f,
                 baselinePitch = 8f,
                 baselineYaw = 32f,
                 baselineCalibrated = true,
+                attentionState = "distracted_right",
+                upperBodyForward = 16f,
+                upperBodySide = 2f,
+                upperBodyVectorAngle = 16.1f,
+                upperBodyLeanValid = true,
             ),
         )
         runCurrent()
@@ -211,5 +226,9 @@ class StateStreamDebouncerTest {
         assertEquals(8f, live.baselineHeadPitchDeg!!, 0.001f)
         assertEquals(32f, live.baselineHeadYawDeg!!, 0.001f)
         assertTrue(live.baselineCalibrated)
+        assertEquals("distracted_right", live.attentionState)
+        assertEquals(16f, live.upperBodyForwardDeg, 0.001f)
+        assertEquals(2f, live.upperBodySideDeg, 0.001f)
+        assertTrue(live.upperBodyLeanValid)
     }
 }

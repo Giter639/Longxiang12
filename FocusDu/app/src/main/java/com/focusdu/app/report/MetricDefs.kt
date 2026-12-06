@@ -9,7 +9,18 @@ object MetricDefs {
     const val VERSION = "DRAFT_v0.1"
 
     /** 高风险状态集合（STATE_SPAN 的 detail 命中即计入高风险时长） */
-    val HIGH_RISK_STATES = setOf("NEAR", "HEAD_DOWN", "DROWSY", "OFF_SCREEN", "AWAY", "LIGHT_ANOMALY")
+    val HIGH_RISK_STATES = setOf(
+        "NEAR",
+        "HEAD_DOWN",
+        "LEANING_FORWARD",
+        "SHOULDER_TILT",
+        "DROWSY",
+        "DISTRACTED_LEFT",
+        "DISTRACTED_RIGHT",
+        "OFF_SCREEN", // 仅兼容历史数据
+        "AWAY",
+        "LIGHT_ANOMALY",
+    )
 
     /** 久坐单独成桶（构成表里单列「久坐」） */
     const val SEDENTARY_STATE = "SEDENTARY"

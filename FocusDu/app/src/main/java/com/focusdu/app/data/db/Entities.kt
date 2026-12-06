@@ -101,4 +101,14 @@ data class BaselineEntity(
     val sampleCount: Int,
     val createdAtWall: Long,
     val sceneTag: String,             // 书桌/床头/自习室
+    val bodyUpX: Float? = null,
+    val bodyUpY: Float? = null,
+    val bodyUpZ: Float? = null,
+    val bodySideX: Float? = null,
+    val bodySideY: Float? = null,
+    val bodySideZ: Float? = null,
+    val bodyForwardX: Float? = null,
+    val bodyForwardY: Float? = null,
+    val bodyForwardZ: Float? = null,
+    val bodyShoulderWidthMeters: Float? = null,
 )

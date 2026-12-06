@@ -1,0 +1,19 @@
+package com.focusdu.app.vision.protocol
+
+data class PoseVector3(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+)
+
+/**
+ * Upper-body geometry estimated by MediaPipe Pose world landmarks.
+ *
+ * [earShoulder] points from the shoulder midpoint toward the ear midpoint.
+ * [shoulderAxis] points from the user's left shoulder toward the right shoulder.
+ */
+data class UpperBodyGeometry(
+    val earShoulder: PoseVector3,
+    val shoulderAxis: PoseVector3,
+    val shoulderWidthMeters: Float,
+)

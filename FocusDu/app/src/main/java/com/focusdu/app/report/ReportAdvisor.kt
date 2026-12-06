@@ -28,17 +28,17 @@ object ReportAdvisor {
         // 找出占比最高的风险类型给针对性建议
         val buckets = listOf(
             "近距离用眼" to m.nearMs,
-            "低头" to m.headDownMs,
+            "姿态" to m.headDownMs,
             "困倦" to m.drowsyMs,
             "光照异常" to m.lightAnomalyMs,
-            "离开/离屏" to (m.offScreenMs + m.awayMs),
+            "走神/离开" to (m.offScreenMs + m.awayMs),
         ).filter { it.second > 0 }.maxByOrNull { it.second }
         when (buckets?.first) {
             "近距离用眼" -> tips += "近距离用眼占比最高——注意屏幕摆远一点/字调大，身体后靠"
-            "低头" -> tips += "低头时间最长——建议垫高屏幕或调整椅子高度"
+            "姿态" -> tips += "姿态风险时间最长——建议调整椅子、屏幕高度和肩部姿势"
             "困倦" -> tips += "困倦特征明显——本轮结束后建议起身活动、补水"
             "光照异常" -> tips += "光照异常——调整台灯位置或角度，避免逆光和眩光"
-            "离开/离屏" -> tips += "离开或离屏时间最长——先检查机位，让脸和肩部稳定留在画面内"
+            "走神/离开" -> tips += "走神或离开时间最长——先检查机位，让脸和肩部稳定留在画面内"
         }
 
         if (m.reminderCount > 0 && m.improvementRate >= 0 && m.improvementRate < 0.5) {

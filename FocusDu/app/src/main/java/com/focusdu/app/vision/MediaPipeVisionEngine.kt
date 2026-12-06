@@ -11,6 +11,7 @@ import android.util.Log
 import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.perf.FrameRateWindow
 import com.focusdu.app.vision.algo.AngleNormalizer
+import com.focusdu.app.vision.algo.AttentionStateTracker
 import com.focusdu.app.vision.algo.BlinkCounter
 import com.focusdu.app.vision.algo.DistanceMonitor
 import com.focusdu.app.vision.algo.DrowsinessDetector
@@ -21,6 +22,7 @@ import com.focusdu.app.vision.algo.LightClassifier
 import com.focusdu.app.vision.algo.OffScreenTracker
 import com.focusdu.app.vision.algo.PostureDetector
 import com.focusdu.app.vision.algo.SceneRiskEvidenceTracker
+import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
 import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionObjectMapper
@@ -105,6 +107,7 @@ class MediaPipeVisionEngine(
     private val sittingMonitor = com.focusdu.app.vision.algo.SittingMonitor()
     private val fusion = FusionStateMachine()
     private val sceneRiskEvidence = SceneRiskEvidenceTracker()
+    private val attentionTracker = AttentionStateTracker()
 
     // 逐帧平滑状态
     private var headStabilityEma = 1f
@@ -237,6 +240,7 @@ class MediaPipeVisionEngine(
         drowsinessDetector.reset()
         faceLossHeadDown.reset()
         offScreenTracker.reset()
+        attentionTracker.reset()
         headStabilityEma = 1f
         lastHeadPitch = 0f
         lastHeadYaw = 0f
@@ -410,12 +414,24 @@ class MediaPipeVisionEngine(
         val body = latestBodyPosture
             ?.takeIf { tsMs - it.tsMs in 0..BODY_POSTURE_FRESH_MS }
             ?.value
+        val upperBodyLean = body?.upperBody?.let {
+            UpperBodyLeanAnalyzer.measure(it, baselineSnapshot?.upperBodyLean)
+        }
+        val attentionState = attentionTracker.update(
+            tsMs = tsMs,
+            rawYawDeg = rawYaw,
+            rawPitchDeg = rawPitch,
+            relativeYawDeg = angles.yawDeg,
+            relativePitchDeg = angles.pitchDeg,
+            facePresent = facePresent,
+            baselineCalibrated = angles.calibrated,
+        )
         val band = distanceMonitor?.update(tsMs, scale, cfg.confidence)
             ?: DistanceMonitor.BAND_NORMAL // 无基线不判距离（上层引导校准）
         val directPostureEvent = postureDetector.update(
             tsMs,
             angles.pitchDeg,
-            body?.forwardLeanDeg ?: 0f,
+            upperBodyLean?.takeIf { it.valid }?.forwardDeg ?: 0f,
             body?.shoulderTiltDeg ?: 0f,
             cfg.confidence,
         )
@@ -473,7 +489,13 @@ class MediaPipeVisionEngine(
         val present = Presence.resolve(atDesk, sitting.away)
         val state = fusion.update(
             tsMs,
-            FusionStateMachine.FusionInput(band, postureEvent, drowsiness, present, offStats.avgOffScreenRatio, facePresent),
+            FusionStateMachine.FusionInput(
+                band,
+                postureEvent,
+                drowsiness,
+                present,
+                attentionState,
+            ),
         )
         val phoneRiskEvidence = sceneRiskEvidence.update(tsMs, state, phoneVisible)
 
@@ -519,6 +541,12 @@ class MediaPipeVisionEngine(
                 distanceBand = band,
                 postureEvent = postureEvent,
                 postureEvents = postureEvents,
+                upperBodyForwardDeg = upperBodyLean?.forwardDeg ?: 0f,
+                upperBodySideDeg = upperBodyLean?.sideDeg ?: 0f,
+                upperBodyVectorAngleDeg = upperBodyLean?.vectorAngleDeg ?: 0f,
+                upperBodyLeanValid = upperBodyLean?.valid == true,
+                upperBodyGeometry = body?.upperBody,
+                attentionState = attentionState.name.lowercase(),
                 drowsiness = drowsiness,
                 state = state,
                 postureConfidence = body?.confidence ?: 0f,

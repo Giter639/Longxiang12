@@ -84,4 +84,14 @@ class PostureDetectorTest {
         assertEquals(PostureDetector.EVENT_LEANING_FORWARD, event)
         assertEquals(setOf(PostureDetector.EVENT_LEANING_FORWARD), d.activeEvents)
     }
+
+    @Test
+    fun `向后倾斜不会归入身体前倾`() {
+        val d = PostureDetector()
+        var event = "none"
+        for (i in 0..5) event = d.update(i * 500L, 8f, -20f, 2f, 0.95f)
+
+        assertEquals(PostureDetector.EVENT_NONE, event)
+        assertTrue(d.activeEvents.isEmpty())
+    }
 }

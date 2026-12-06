@@ -20,5 +20,6 @@ fun VisionSample.toCalibrationFeatures(): CalibrationFrameFeatures? {
         lumFace = lumFace,
         lumBackground = lumBackground,
         conf = conf,
+        upperBody = upperBodyGeometry,
     )
 }

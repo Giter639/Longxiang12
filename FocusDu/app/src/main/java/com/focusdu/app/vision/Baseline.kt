@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.data.db.AppDatabase
 import com.focusdu.app.data.db.BaselineEntity
+import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
 
 /** 个人基线（T1-04 算法侧字段，R1 存储侧对齐） */
 data class PersonalBaseline(
@@ -16,6 +17,7 @@ data class PersonalBaseline(
     val sampleCount: Int,
     val createdAtWall: Long,
     val sceneTag: String,
+    val upperBodyLean: UpperBodyLeanAnalyzer.Baseline? = null,
 )
 
 /**
@@ -34,6 +36,27 @@ class BaselineStore(private val db: AppDatabase) {
     private fun BaselineEntity.toModel() = PersonalBaseline(
         faceScale, pitchDeg, yawDeg, forwardDeg, shoulderTiltDeg,
         lumFace, lumBackground, confidence, sampleCount, createdAtWall, sceneTag,
+        upperBodyLean = if (
+            bodyUpX != null && bodyUpY != null && bodyUpZ != null &&
+            bodySideX != null && bodySideY != null && bodySideZ != null &&
+            bodyForwardX != null && bodyForwardY != null && bodyForwardZ != null &&
+            bodyShoulderWidthMeters != null
+        ) {
+            UpperBodyLeanAnalyzer.Baseline(
+                upX = bodyUpX,
+                upY = bodyUpY,
+                upZ = bodyUpZ,
+                sideX = bodySideX,
+                sideY = bodySideY,
+                sideZ = bodySideZ,
+                forwardX = bodyForwardX,
+                forwardY = bodyForwardY,
+                forwardZ = bodyForwardZ,
+                shoulderWidthMeters = bodyShoulderWidthMeters,
+            )
+        } else {
+            null
+        },
     )
 
     private fun PersonalBaseline.toEntity() = BaselineEntity(
@@ -42,5 +65,15 @@ class BaselineStore(private val db: AppDatabase) {
         lumFace = lumFace, lumBackground = lumBackground,
         confidence = confidence, sampleCount = sampleCount,
         createdAtWall = createdAtWall, sceneTag = sceneTag,
+        bodyUpX = upperBodyLean?.upX,
+        bodyUpY = upperBodyLean?.upY,
+        bodyUpZ = upperBodyLean?.upZ,
+        bodySideX = upperBodyLean?.sideX,
+        bodySideY = upperBodyLean?.sideY,
+        bodySideZ = upperBodyLean?.sideZ,
+        bodyForwardX = upperBodyLean?.forwardX,
+        bodyForwardY = upperBodyLean?.forwardY,
+        bodyForwardZ = upperBodyLean?.forwardZ,
+        bodyShoulderWidthMeters = upperBodyLean?.shoulderWidthMeters,
     )
 }

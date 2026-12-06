@@ -1,7 +1,7 @@
 package com.focusdu.app.vision.protocol
 
 /**
- * R4（T2-10）六态融合状态机输出。客户端 UI、提醒、报告全部只认这六个态，
+ * R4 融合状态输出。客户端 UI、提醒和报告只消费这里的统一状态，
  * 阈值与滞回在算法端，客户端（X18）只做防抖显示与断流兜底。
  */
 enum class FusionState(val label: String) {
@@ -10,9 +10,12 @@ enum class FusionState(val label: String) {
     HEAD_DOWN("低头"),
     LEANING_FORWARD("身体前倾"),
     SHOULDER_TILT("肩线倾斜"),
+    LOOKING_AT_DEVICE("看本机"),
+    DISTRACTED_LEFT("向左走神"),
+    DISTRACTED_RIGHT("向右走神"),
     DROWSY("困倦"),
-    OFF_SCREEN("离屏"),
     AWAY("离开"),
+    UNKNOWN("无法判断"),
 }
 
 /**
@@ -55,6 +58,12 @@ data class VisionSample(
     val distanceBand: String,     // normal / near / veryNear
     val postureEvent: String,     // none / headDown / leaningForward / shoulderTilt
     val postureEvents: List<String> = emptyList(),
+    val upperBodyForwardDeg: Float = 0f,
+    val upperBodySideDeg: Float = 0f,
+    val upperBodyVectorAngleDeg: Float = 0f,
+    val upperBodyLeanValid: Boolean = false,
+    val upperBodyGeometry: UpperBodyGeometry? = null,
+    val attentionState: String = "unknown",
     val drowsiness: String,       // none / mild / moderate / severe
     val state: FusionState,       // 六态融合输出
     // 调试遥测：不参与业务判定，供端侧姿态调试小窗显示

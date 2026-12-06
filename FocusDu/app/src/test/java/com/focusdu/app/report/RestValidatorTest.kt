@@ -61,7 +61,7 @@ class RestValidatorTest {
 
         v.onPhase(Phase.BREAK, sessionId = 3L)
         clock.advance(10_000L)
-        v.onVisionState(FusionState.OFF_SCREEN)         // 离屏 10 秒（<60s）
+        v.onVisionState(FusionState.DISTRACTED_RIGHT)   // 走神 10 秒，不算有效休息
         v.onPhase(Phase.IDLE, sessionId = 3L)           // 用户点"提前结束休息"
 
         assertTrue(!v.lastCheck()!!.effective)

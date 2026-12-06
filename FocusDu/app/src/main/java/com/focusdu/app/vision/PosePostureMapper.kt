@@ -1,6 +1,8 @@
 package com.focusdu.app.vision
 
 import com.google.mediapipe.tasks.components.containers.Landmark
+import com.focusdu.app.vision.protocol.PoseVector3
+import com.focusdu.app.vision.protocol.UpperBodyGeometry
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -28,6 +30,7 @@ object PosePostureMapper {
         val earShoulderLeanDeg: Float? = null,
         val noseShoulderDropRatio: Float? = null,
         val shoulderWidthMeters: Float? = null,
+        val upperBody: UpperBodyGeometry? = null,
         val hipVisible: Boolean = false,
         val quality: String = "partial",
     )
@@ -95,6 +98,31 @@ object PosePostureMapper {
             torsoLean != null || neckLean != null -> "partial"
             else -> "invalid"
         }
+        val upperBody = if (worldLandmarks.size > IDX_RIGHT_EAR) {
+            val leftEar = worldLandmarks[IDX_LEFT_EAR]
+            val rightEar = worldLandmarks[IDX_RIGHT_EAR]
+            if (minOf(landmarkConfidence(leftEar), landmarkConfidence(rightEar)) >= minConfidence &&
+                shoulderWidth != null
+            ) {
+                UpperBodyGeometry(
+                    earShoulder = PoseVector3(
+                        x = (leftEar.x() + rightEar.x()) / 2f - (leftShoulder.x() + rightShoulder.x()) / 2f,
+                        y = (leftEar.y() + rightEar.y()) / 2f - shoulderMidY,
+                        z = (leftEar.z() + rightEar.z()) / 2f - shoulderMidZ,
+                    ),
+                    shoulderAxis = PoseVector3(
+                        x = (rightShoulder.x() - leftShoulder.x()).toFloat(),
+                        y = (rightShoulder.y() - leftShoulder.y()).toFloat(),
+                        z = (rightShoulder.z() - leftShoulder.z()).toFloat(),
+                    ),
+                    shoulderWidthMeters = shoulderWidth,
+                )
+            } else {
+                null
+            }
+        } else {
+            null
+        }
 
         return BodyPosture(
             shoulderTiltDeg = shoulderTilt.coerceIn(0f, 90f),
@@ -103,6 +131,7 @@ object PosePostureMapper {
             earShoulderLeanDeg = neckLean,
             noseShoulderDropRatio = noseDrop,
             shoulderWidthMeters = shoulderWidth,
+            upperBody = upperBody,
             hipVisible = torsoLean != null,
             quality = quality,
         )

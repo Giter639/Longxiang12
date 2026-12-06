@@ -38,6 +38,7 @@ import com.focusdu.app.vision.TrainingScene
 import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.algo.BaselineCalculator
 import com.focusdu.app.vision.algo.CalibrationFrameFeatures
+import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
 import com.focusdu.app.vision.toCalibrationFeatures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -537,6 +538,18 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
             confidence = 0.95f, sampleCount = 160,
             createdAtWall = System.currentTimeMillis(),
             sceneTag = trainingScene.value.storageValue,
+            upperBodyLean = UpperBodyLeanAnalyzer.Baseline(
+                upX = 0f,
+                upY = -1f,
+                upZ = 0f,
+                sideX = 1f,
+                sideY = 0f,
+                sideZ = 0f,
+                forwardX = 0f,
+                forwardY = 0f,
+                forwardZ = -1f,
+                shoulderWidthMeters = 0.4f,
+            ),
         )
         container.baselineStore.save(baseline)
         container.onBaselineUpdated(baseline)
