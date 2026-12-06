@@ -14,7 +14,7 @@ class ImuVisionBridgeTest {
         assertEquals(FusionState.NORMAL, ImuVisionBridge.mapState(ImuState.NORMAL))
         assertEquals(FusionState.NORMAL, ImuVisionBridge.mapState(ImuState.FIDGET))   // 不伪造视觉语义
         assertEquals(FusionState.HEAD_DOWN, ImuVisionBridge.mapState(ImuState.HEAD_DOWN))
-        assertEquals(FusionState.HEAD_DOWN, ImuVisionBridge.mapState(ImuState.LEAN))  // 侧趴归 POSTURE
+        assertEquals(FusionState.LEANING_FORWARD, ImuVisionBridge.mapState(ImuState.LEAN))
         assertEquals(FusionState.AWAY, ImuVisionBridge.mapState(ImuState.AWAY))
     }
 
@@ -46,8 +46,9 @@ class ImuVisionBridgeTest {
             state = ImuState.LEAN, conf = 0.9f,
         )
         val out = ImuVisionBridge.toVisionSample(src)
-        assertEquals(FusionState.HEAD_DOWN, out.state)
+        assertEquals(FusionState.LEANING_FORWARD, out.state)
         assertEquals(35f, out.shoulderTiltDeg)
+        assertEquals("leaningForward", out.postureEvent)
     }
 
     @Test

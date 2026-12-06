@@ -333,7 +333,9 @@
     <string name="p07_ai_camera_idle">开始专注后，AI 会结合个人基线、面部姿态和身体姿态解释当前状态。</string>
     <string name="p07_ai_normal">目前没有检测到持续风险。关键点与个人坐姿基线基本一致。</string>
     <string name="p07_ai_near">AI 判断当前用眼距离持续偏近，主要依据是脸部尺度相对个人基线增大。</string>
-    <string name="p07_ai_head_down">AI 判断你正在持续低头或前倾，并已找到支持这一判断的姿态证据。</string>
+    <string name="p07_ai_head_down">AI 判断你正在持续低头，并已找到头部俯仰相关的姿态证据。</string>
+    <string name="p07_ai_leaning_forward">AI 判断你的上身前倾幅度已持续超过阈值，请调整坐姿。</string>
+    <string name="p07_ai_shoulder_tilt">AI 判断你的肩线持续倾斜，请观察左右肩膀是否保持水平。</string>
     <string name="p07_ai_drowsy">AI 检测到持续闭眼、眨眼节律变化或点头等困倦特征。</string>
     <string name="p07_ai_off_screen">AI 判断视线正在持续离开屏幕，当前计时不会被误当作专注风险。</string>
     <string name="p07_ai_away">AI 暂时没有在画面中确认你仍在工位。</string>
@@ -432,7 +434,12 @@
     <string name="debug_hud_angle_uncalibrated">角度校准：未完成，暂用原始角度</string>
     <string name="debug_hud_forward_fmt">身体前倾：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_shoulder_fmt">肩线倾斜：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
-    <string name="debug_hud_event_fmt">姿态事件：%1$s</string>
+    <string name="debug_hud_event_fmt">主姿态事件：%1$s</string>
+    <string name="debug_hud_posture_tags_fmt">同时存在的姿态：%1$s</string>
+    <string name="posture_tag_head_down">低头</string>
+    <string name="posture_tag_leaning_forward">身体前倾</string>
+    <string name="posture_tag_shoulder_tilt">肩线倾斜</string>
+    <string name="posture_tag_none">无</string>
     <string name="debug_hud_face_fmt">人脸可见：%1$s</string>
     <string name="debug_hud_eye_fmt">眼部信号：%1$s</string>
     <string name="debug_hud_mouth_fmt">嘴部信号：%1$s</string>

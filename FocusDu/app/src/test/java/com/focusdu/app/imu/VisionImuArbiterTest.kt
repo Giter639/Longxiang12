@@ -64,7 +64,7 @@ class VisionImuArbiterTest {
             onVisionSample(vision(0, conf = 0.3f))              // 遮挡：不刷新健康度
             clock.advance(3500); onImuSample(imu(3500, ImuState.LEAN))
         }
-        assertEquals(listOf(FusionState.HEAD_DOWN), got.map { it.state })   // 侧趴→HEAD_DOWN 映射
+        assertEquals(listOf(FusionState.LEANING_FORWARD), got.map { it.state })
     }
 
     @Test

@@ -8,7 +8,7 @@ import com.focusdu.app.vision.protocol.VisionSample
  * 下游（P07/提醒/报告）不需要为 IMU 新增类型。纯映射，单测锚定（对齐 FaceFeatureMapper 定位）。
  *
  * 映射口径：
- * - HEAD_DOWN/LEAN → HEAD_DOWN（六态不区分低头/侧趴，提醒类型都是 POSTURE）；
+ * - HEAD_DOWN → HEAD_DOWN，LEAN → LEANING_FORWARD（提醒类型都是 POSTURE）；
  * - AWAY → AWAY（离座即六态的离开）；
  * - NORMAL/FIDGET → NORMAL：六态词汇没有「乱动」，X24 若为 FIDGET 增补 RiskType 再放开，
  *   现在不得伪造视觉语义（不把乱动算成任何视觉风险）；
@@ -18,7 +18,8 @@ object ImuVisionBridge {
 
     fun mapState(state: ImuState): FusionState = when (state) {
         ImuState.NORMAL, ImuState.FIDGET -> FusionState.NORMAL
-        ImuState.HEAD_DOWN, ImuState.LEAN -> FusionState.HEAD_DOWN
+        ImuState.HEAD_DOWN -> FusionState.HEAD_DOWN
+        ImuState.LEAN -> FusionState.LEANING_FORWARD
         ImuState.AWAY -> FusionState.AWAY
     }
 
@@ -48,7 +49,16 @@ object ImuVisionBridge {
             offScreenRatio = 0f,
             headStability = (1f - s.motionRms).coerceIn(0f, 1f),
             distanceBand = "normal",
-            postureEvent = if (mapped == FusionState.HEAD_DOWN) "headDown" else "none",
+            postureEvent = when (mapped) {
+                FusionState.HEAD_DOWN -> "headDown"
+                FusionState.LEANING_FORWARD -> "leaningForward"
+                else -> "none"
+            },
+            postureEvents = when (mapped) {
+                FusionState.HEAD_DOWN -> listOf("headDown")
+                FusionState.LEANING_FORWARD -> listOf("leaningForward")
+                else -> emptyList()
+            },
             drowsiness = "none",
             state = mapped,
         )

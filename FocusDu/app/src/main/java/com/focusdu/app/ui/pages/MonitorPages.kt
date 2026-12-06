@@ -572,6 +572,10 @@ class P07VisionMonitorPage : BasePageFragment() {
                     com.focusdu.app.vision.protocol.FusionState.NORMAL -> getString(R.string.p07_ai_normal)
                     com.focusdu.app.vision.protocol.FusionState.NEAR -> getString(R.string.p07_ai_near)
                     com.focusdu.app.vision.protocol.FusionState.HEAD_DOWN -> getString(R.string.p07_ai_head_down)
+                    com.focusdu.app.vision.protocol.FusionState.LEANING_FORWARD ->
+                        getString(R.string.p07_ai_leaning_forward)
+                    com.focusdu.app.vision.protocol.FusionState.SHOULDER_TILT ->
+                        getString(R.string.p07_ai_shoulder_tilt)
                     com.focusdu.app.vision.protocol.FusionState.DROWSY -> getString(R.string.p07_ai_drowsy)
                     com.focusdu.app.vision.protocol.FusionState.OFF_SCREEN -> getString(R.string.p07_ai_off_screen)
                     com.focusdu.app.vision.protocol.FusionState.AWAY -> getString(R.string.p07_ai_away)

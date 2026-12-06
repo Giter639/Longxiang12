@@ -74,7 +74,9 @@ class MockVisionEngine(
             t in 0L..7L -> FusionState.NORMAL
             t in 8L..17L -> FusionState.NEAR
             t in 18L..21L -> FusionState.NORMAL
-            t in 22L..35L -> FusionState.HEAD_DOWN
+            t in 22L..26L -> FusionState.HEAD_DOWN
+            t in 27L..31L -> FusionState.LEANING_FORWARD
+            t in 32L..35L -> FusionState.SHOULDER_TILT
             t in 36L..39L -> FusionState.NORMAL
             t in 40L..49L -> FusionState.DROWSY
             t in 50L..53L -> FusionState.NORMAL
@@ -95,8 +97,8 @@ class MockVisionEngine(
             faceScale = if (state == FusionState.NEAR) 0.42f else 0.30f,
             headPitchDeg = if (state == FusionState.HEAD_DOWN) 28f else 8f,
             headYawDeg = 3f + jitter * 10,
-            headForwardDeg = if (state == FusionState.HEAD_DOWN) 15f else 4f,
-            shoulderTiltDeg = 2f,
+            headForwardDeg = if (state == FusionState.LEANING_FORWARD) 18f else 4f,
+            shoulderTiltDeg = if (state == FusionState.SHOULDER_TILT) 10f else 2f,
             eyeOpenRatio = if (state == FusionState.DROWSY) 0.25f else 0.9f,
             blinkRatePerMin = if (state == FusionState.DROWSY) 8f else 16f,
             mouthOpenRatio = 0.05f,
@@ -114,7 +116,18 @@ class MockVisionEngine(
                 risky -> "near"
                 else -> "normal"
             },
-            postureEvent = if (state == FusionState.HEAD_DOWN) "headDown" else "none",
+            postureEvent = when (state) {
+                FusionState.HEAD_DOWN -> "headDown"
+                FusionState.LEANING_FORWARD -> "leaningForward"
+                FusionState.SHOULDER_TILT -> "shoulderTilt"
+                else -> "none"
+            },
+            postureEvents = when (state) {
+                FusionState.HEAD_DOWN -> listOf("headDown")
+                FusionState.LEANING_FORWARD -> listOf("leaningForward")
+                FusionState.SHOULDER_TILT -> listOf("shoulderTilt")
+                else -> emptyList()
+            },
             drowsiness = when (state) {
                 FusionState.DROWSY -> "moderate"
                 FusionState.OFF_SCREEN -> "mild"

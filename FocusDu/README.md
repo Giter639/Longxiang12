@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48 支持侧面机位相对角判定，X49 支持机位移动声音提醒与重新校准（待真机验证）｜CI 全绿（229 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48 支持侧面机位，X49 支持机位移动声音提醒，X50 已完成姿态状态拆分（待真机验证）｜CI 全绿（233 个验收单测）
 
 ## 一句话架构
 
@@ -56,6 +56,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X47 | 修复在场标志取反（在位误判「离开」） | `vision/Presence` + `MediaPipeVisionEngine` 接线 + `PresenceTest` | ✅ 220 个单测通过，vivo 真机调试小窗实测在位不再报 AWAY |
 | X48 | 侧面机位相对角度归一化 | `AngleNormalizer` + `MediaPipeVisionEngine` + P07/HUD 相对角展示 | ✅ 225 个单测通过，待侧面机位真机验收 |
 | X49 | 机位移动检测、声音提醒与重新校准 | `CameraMoveTracker` + `CameraCalibrationStateStore` + `CameraMoveNotifier` + P06/P11 提示 | ✅ 229 个单测通过，待 OPPO 通知声音与传感器真机验收 |
+| X50 | 姿态状态拆分：低头 / 前倾 / 肩线倾斜 | `PostureDetector` + `FusionStateMachine` + 多姿态标签 | ✅ 233 个单测通过，待实时窗口真机验收 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
@@ -81,7 +82,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 ## CI
 
-每次 push / PR 自动：构建 APK + 跑全部 **229 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度归一化、机位移动确认及 R4 算法判定层等）。
+每次 push / PR 自动：构建 APK + 跑全部 **233 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度、机位移动与姿态多标签等）。
 `main` 分支保护：**CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（含 ADMIN）。
 
 ## 已知边界

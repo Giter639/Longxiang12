@@ -81,7 +81,20 @@ class FusionStateMachineTest {
                 ),
             )
         }
-        assertEquals(FusionState.HEAD_DOWN, s)
+        assertEquals(FusionState.LEANING_FORWARD, s)
+    }
+
+    @Test
+    fun `shoulder tilt maps to its own state`() {
+        val m = FusionStateMachine()
+        var s = FusionState.NORMAL
+        repeat(4) { i ->
+            s = m.update(
+                i * 500L,
+                input(posture = PostureDetector.EVENT_SHOULDER_TILT),
+            )
+        }
+        assertEquals(FusionState.SHOULDER_TILT, s)
     }
 
     @Test

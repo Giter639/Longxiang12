@@ -21,6 +21,7 @@ class StateStreamDebouncerTest {
         conf: Float = 0.95f,
         ts: Long = 0L,
         postureEvent: String = "none",
+        postureEvents: List<String> = emptyList(),
         postureConfidence: Float = 0f,
         eyeSignalValid: Boolean = false,
         mouthSignalValid: Boolean = false,
@@ -45,6 +46,7 @@ class StateStreamDebouncerTest {
         lumFace = 128f, lumDesktop = 96f, lumBackground = 110f, overexposureRatio = 0.02f,
         leftRightDelta = 12f, lightClass = "normal", atDesk = true, offScreenRatio = 0f,
         headStability = 0.9f, distanceBand = "normal", postureEvent = postureEvent,
+        postureEvents = postureEvents,
         drowsiness = "none",
         state = state,
         postureConfidence = postureConfidence,
@@ -133,6 +135,7 @@ class StateStreamDebouncerTest {
             sample(
                 FusionState.HEAD_DOWN,
                 postureEvent = "headDown",
+                postureEvents = listOf("headDown", "leaningForward"),
                 postureConfidence = 0.82f,
                 eyeSignalValid = true,
                 mouthSignalValid = true,
@@ -143,6 +146,7 @@ class StateStreamDebouncerTest {
 
         val live = d.ui.value as StateStreamDebouncer.UiState.Live
         assertEquals("headDown", live.postureEvent)
+        assertEquals(listOf("headDown", "leaningForward"), live.postureEvents)
         assertEquals(0.82f, live.postureConfidence, 0.001f)
         assertTrue(live.eyeSignalValid)
         assertTrue(live.mouthSignalValid)
