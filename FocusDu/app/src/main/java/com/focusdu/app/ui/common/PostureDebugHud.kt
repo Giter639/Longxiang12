@@ -257,16 +257,30 @@ class PostureDebugHud(private val activity: Activity) {
             if (ui.phoneRiskEvidence) {
                 lines += activity.getString(R.string.debug_hud_phone_risk)
             }
+            if (ui.baselineCalibrated) {
+                lines += activity.getString(
+                    R.string.debug_hud_angle_baseline_fmt,
+                    ui.baselineHeadPitchDeg ?: 0f,
+                    ui.baselineHeadYawDeg ?: 0f,
+                )
+            } else {
+                lines += activity.getString(R.string.debug_hud_angle_uncalibrated)
+            }
             lines += activity.getString(
                 R.string.debug_hud_pitch_fmt,
-                ui.headPitchDeg,
+                ui.relativeHeadPitchDeg,
                 postureConfig.headDownEnterDeg,
                 postureConfig.headDownExitDeg,
             )
             lines += activity.getString(
                 R.string.debug_hud_yaw_fmt,
-                ui.headYawDeg,
+                ui.relativeHeadYawDeg,
                 visionConfig.lookAwayYawDeg,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_raw_angles_fmt,
+                ui.headPitchDeg,
+                ui.headYawDeg,
             )
             lines += activity.getString(
                 R.string.debug_hud_forward_fmt,

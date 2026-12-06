@@ -25,8 +25,13 @@ data class VisionSample(
     val facePresent: Boolean,
     val conf: Float,              // 检测置信度 0~1，<0.5 的样本客户端视为无效
     val faceScale: Float,         // 脸部尺度（与个人基线比较得距离档位）
-    val headPitchDeg: Float,      // 俯仰：正=低头
-    val headYawDeg: Float,        // 偏航
+    val headPitchDeg: Float,      // 相机坐标系原始俯仰：正=低头
+    val headYawDeg: Float,        // 相机坐标系原始偏航
+    val relativeHeadPitchDeg: Float = headPitchDeg, // 相对个人校准零点
+    val relativeHeadYawDeg: Float = headYawDeg,     // 相对个人校准零点
+    val baselineHeadPitchDeg: Float? = null,
+    val baselineHeadYawDeg: Float? = null,
+    val baselineCalibrated: Boolean = false,
     val headForwardDeg: Float,    // 前倾（侧视模式才有意义）
     val shoulderTiltDeg: Float,   // 肩线倾角
     // 眼部

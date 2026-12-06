@@ -30,9 +30,17 @@ class StateStreamDebouncerTest {
         objects: List<VisionObject> = emptyList(),
         objectDetectorAvailable: Boolean = false,
         phoneRiskEvidence: Boolean = false,
+        relativePitch: Float = 8f,
+        relativeYaw: Float = 3f,
+        baselinePitch: Float? = null,
+        baselineYaw: Float? = null,
+        baselineCalibrated: Boolean = false,
     ) = VisionSample(
         tsMs = ts, seq = 0, facePresent = true, conf = conf,
         faceScale = 0.3f, headPitchDeg = 8f, headYawDeg = 3f, headForwardDeg = 4f,
+        relativeHeadPitchDeg = relativePitch, relativeHeadYawDeg = relativeYaw,
+        baselineHeadPitchDeg = baselinePitch, baselineHeadYawDeg = baselineYaw,
+        baselineCalibrated = baselineCalibrated,
         shoulderTiltDeg = 2f, eyeOpenRatio = 0.9f, blinkRatePerMin = 16f, mouthOpenRatio = 0.05f,
         lumFace = 128f, lumDesktop = 96f, lumBackground = 110f, overexposureRatio = 0.02f,
         leftRightDelta = 12f, lightClass = "normal", atDesk = true, offScreenRatio = 0f,
@@ -173,5 +181,31 @@ class StateStreamDebouncerTest {
         assertEquals(listOf(phone), live.objects)
         assertTrue(live.objectDetectorAvailable)
         assertTrue(live.phoneRiskEvidence)
+    }
+
+    @Test
+    fun `relative head angles and baseline reach live ui state`() = runTest {
+        val clock = FakeMonotonicClock(1_000L)
+        val d = StateStreamDebouncer(backgroundScope, clock)
+        d.onSample(
+            sample(
+                FusionState.OFF_SCREEN,
+                relativePitch = 4f,
+                relativeYaw = 21f,
+                baselinePitch = 8f,
+                baselineYaw = 32f,
+                baselineCalibrated = true,
+            ),
+        )
+        runCurrent()
+
+        val live = d.ui.value as StateStreamDebouncer.UiState.Live
+        assertEquals(8f, live.headPitchDeg, 0.001f)
+        assertEquals(3f, live.headYawDeg, 0.001f)
+        assertEquals(4f, live.relativeHeadPitchDeg, 0.001f)
+        assertEquals(21f, live.relativeHeadYawDeg, 0.001f)
+        assertEquals(8f, live.baselineHeadPitchDeg!!, 0.001f)
+        assertEquals(32f, live.baselineHeadYawDeg!!, 0.001f)
+        assertTrue(live.baselineCalibrated)
     }
 }
