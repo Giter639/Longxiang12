@@ -22,6 +22,8 @@ import com.focusdu.app.ui.common.FocusDurationDialog
 import com.focusdu.app.ui.common.FocusAtmosphereDialog
 import com.focusdu.app.ui.common.RingCountdownView
 import com.focusdu.app.ui.common.TrendLineChart
+import com.focusdu.app.ui.common.resolveUnknownReason
+import com.focusdu.app.ui.common.unknownStateLabel
 import com.focusdu.app.data.plan.PlanDateUtils
 import com.focusdu.app.data.plan.PlanItemType
 import com.focusdu.app.focus.FocusAtmosphere
@@ -480,9 +482,25 @@ class P07VisionMonitorPage : BasePageFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             combine(vm.visionUi, vm.cameraStatus, vm.activeCoachSource) { ui, camera, source ->
                 Triple(ui, camera, source)
-            }.collect { (ui, camera, source) ->
-                binding.pageStatus.text = statusText(ui, camera, vm.visionMode)
-                renderAiCoach(aiSummary, aiEvidence, aiSource, ui, camera, source, baseline)
+            }.combine(vm.cameraCalibrationStatus) { state, calibration ->
+                P07RenderState(state.first, state.second, state.third, calibration)
+            }.collect { state ->
+                binding.pageStatus.text = statusText(
+                    state.ui,
+                    state.camera,
+                    vm.visionMode,
+                    state.calibration,
+                )
+                renderAiCoach(
+                    aiSummary,
+                    aiEvidence,
+                    aiSource,
+                    state.ui,
+                    state.camera,
+                    state.source,
+                    state.calibration,
+                    baseline,
+                )
             }
         }
 
@@ -535,10 +553,16 @@ class P07VisionMonitorPage : BasePageFragment() {
         ui: StateStreamDebouncer.UiState,
         camera: CameraStatus,
         source: String,
+        calibration: com.focusdu.app.vision.CameraCalibrationStatus,
         baseline: PersonalBaseline?,
     ) {
         evidenceView.visibility = android.view.View.GONE
         sourceView.visibility = android.view.View.GONE
+        val unknownReason = resolveUnknownReason(ui, camera, calibration)
+        if (unknownReason != null) {
+            summaryView.text = unknownStateLabel(requireContext(), unknownReason)
+            return
+        }
         if (camera.state != CameraState.STREAMING) {
             summaryView.text = when (camera.state) {
                 CameraState.STARTING -> getString(R.string.p07_ai_waiting)
@@ -677,8 +701,13 @@ class P07VisionMonitorPage : BasePageFragment() {
         ui: StateStreamDebouncer.UiState,
         camera: CameraStatus,
         mode: VisionEngineMode,
+        calibration: com.focusdu.app.vision.CameraCalibrationStatus,
     ): String {
         val modeText = getString(R.string.p07_runtime_mode, modeLabel(mode))
+        val unknownReason = resolveUnknownReason(ui, camera, calibration)
+        if (unknownReason != null) {
+            return "${unknownStateLabel(requireContext(), unknownReason)}\n$modeText"
+        }
         if (camera.state != CameraState.STREAMING) {
             val base = when (camera.state) {
                 CameraState.STARTING -> getString(R.string.p07_camera_starting)
@@ -706,6 +735,13 @@ class P07VisionMonitorPage : BasePageFragment() {
             VisionEngineMode.MOCK_FALLBACK -> R.string.p07_mode_mock_fallback
             VisionEngineMode.MOCK -> R.string.p07_mode_mock
         }
+    )
+
+    private data class P07RenderState(
+        val ui: StateStreamDebouncer.UiState,
+        val camera: CameraStatus,
+        val source: String,
+        val calibration: com.focusdu.app.vision.CameraCalibrationStatus,
     )
 }
 

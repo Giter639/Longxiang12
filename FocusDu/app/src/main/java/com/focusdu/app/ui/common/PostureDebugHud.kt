@@ -17,12 +17,14 @@ import com.focusdu.app.R
 import com.focusdu.app.imu.VisionImuArbiter
 import com.focusdu.app.perf.PerformanceSnapshot
 import com.focusdu.app.vision.CameraState
+import com.focusdu.app.vision.CameraCalibrationStatus
 import com.focusdu.app.vision.CameraStatus
 import com.focusdu.app.vision.MediaPipeVisionEngine
 import com.focusdu.app.vision.PosePostureMapper
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.algo.PostureDetector
+import com.focusdu.app.vision.protocol.UnknownReason
 import com.google.android.material.card.MaterialCardView
 import kotlin.math.abs
 
@@ -170,6 +172,7 @@ class PostureDebugHud(private val activity: Activity) {
         camera: CameraStatus,
         source: String,
         performance: PerformanceSnapshot,
+        calibration: CameraCalibrationStatus,
         mode: VisionEngineMode,
     ) {
         val hasFinalSource = camera.state == CameraState.STREAMING || source == VisionImuArbiter.SOURCE_IMU
@@ -178,7 +181,10 @@ class PostureDebugHud(private val activity: Activity) {
         } else {
             activity.getString(R.string.debug_hud_source_none)
         }
-        val stateText = if (!hasFinalSource) {
+        val unknownReason = resolveUnknownReason(ui, camera, calibration)
+        val stateText = if (unknownReason != null) {
+            unknownStateLabel(activity, unknownReason)
+        } else if (!hasFinalSource) {
             activity.getString(R.string.debug_hud_source_none)
         } else {
             when (ui) {
@@ -189,14 +195,15 @@ class PostureDebugHud(private val activity: Activity) {
             }
         }
         title.text = when {
-            !expanded && !hasFinalSource -> activity.getString(R.string.debug_hud_collapsed_idle)
+            !expanded && !hasFinalSource && unknownReason == null ->
+                activity.getString(R.string.debug_hud_collapsed_idle)
             expanded -> activity.getString(R.string.debug_hud_title_fmt, stateText, sourceText) +
                 " · " + activity.getString(R.string.debug_hud_expand_hint)
             else -> activity.getString(R.string.debug_hud_collapsed_fmt, stateText, sourceText)
         }
 
         collapsedObjects.text = buildCollapsedObjectSummary(ui)
-        details.text = buildDetails(ui, camera, sourceText, performance, mode)
+        details.text = buildDetails(ui, camera, sourceText, performance, mode, unknownReason)
         applyExpandedVisibility()
         if (shown) card.post { clampPosition() }
     }
@@ -232,10 +239,14 @@ class PostureDebugHud(private val activity: Activity) {
         sourceText: String,
         performance: PerformanceSnapshot,
         mode: VisionEngineMode,
+        unknownReason: UnknownReason?,
     ): CharSequence {
         val lines = mutableListOf<String>()
         if (ui is StateStreamDebouncer.UiState.Live && camera.state == CameraState.STREAMING) {
-            lines += activity.getString(R.string.debug_hud_status_fmt, ui.stateLabel)
+            lines += activity.getString(
+                R.string.debug_hud_status_fmt,
+                unknownReason?.let { unknownStateLabel(activity, it) } ?: ui.stateLabel,
+            )
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
             lines += activity.getString(R.string.debug_hud_attention_fmt, ui.attentionState)
             if (!ui.objectDetectorAvailable) {
@@ -358,7 +369,9 @@ class PostureDebugHud(private val activity: Activity) {
             lines += activity.getString(R.string.debug_hud_updated_fmt, ageSeconds)
             lines += activity.getString(R.string.debug_hud_camera_fmt, cameraLabel(camera.state))
         } else {
-            val status = when (ui) {
+            val status = if (unknownReason != null) {
+                unknownStateLabel(activity, unknownReason)
+            } else when (ui) {
                 is StateStreamDebouncer.UiState.Interrupted -> activity.getString(
                     R.string.debug_hud_interrupted_fmt,
                     ui.lastState?.label ?: activity.getString(R.string.debug_hud_source_none),

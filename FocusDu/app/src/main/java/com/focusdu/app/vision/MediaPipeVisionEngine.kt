@@ -26,6 +26,8 @@ import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
 import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionObjectMapper
+import com.focusdu.app.vision.protocol.UnknownReason
+import com.focusdu.app.vision.protocol.FusionState
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -498,6 +500,17 @@ class MediaPipeVisionEngine(
             ),
         )
         val phoneRiskEvidence = sceneRiskEvidence.update(tsMs, state, phoneVisible)
+        val unknownReason = if (state == FusionState.UNKNOWN) {
+            when {
+                !angles.calibrated -> UnknownReason.NO_BASELINE
+                !facePresent && (body != null || personVisible) -> UnknownReason.FACE_OCCLUDED
+                !facePresent && body == null && !personVisible -> UnknownReason.PERSON_CHECKING
+                body?.quality == "invalid" || body == null -> UnknownReason.SIGNAL_TOO_WEAK
+                else -> UnknownReason.UNDEFINED_STATE
+            }
+        } else {
+            null
+        }
 
         // 头部朝向稳定性：朝向突变的 EMA（纯展示指标，不出分数口径）
         val turn = (
@@ -548,6 +561,7 @@ class MediaPipeVisionEngine(
                 upperBodyLeanValid = upperBodyLean?.valid == true,
                 upperBodyGeometry = body?.upperBody,
                 attentionState = attentionState.name.lowercase(),
+                unknownReason = unknownReason,
                 drowsiness = drowsiness,
                 state = state,
                 postureConfidence = body?.confidence ?: 0f,

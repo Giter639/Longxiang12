@@ -468,6 +468,15 @@
     <string name="debug_hud_source_vision">视觉</string>
     <string name="debug_hud_source_imu">IMU</string>
     <string name="debug_hud_source_none">未采集</string>
+    <string name="unknown_state_reason_fmt">未知（%1$s）</string>
+    <string name="unknown_reason_no_baseline">未校准</string>
+    <string name="unknown_reason_stale_calibration">机位已移动</string>
+    <string name="unknown_reason_face_occluded">脸部遮挡</string>
+    <string name="unknown_reason_person_checking">在场确认中</string>
+    <string name="unknown_reason_undefined">状态未定义</string>
+    <string name="unknown_reason_signal_weak">信号质量不足</string>
+    <string name="unknown_reason_camera_unavailable">相机不可用</string>
+    <string name="unknown_reason_interrupted">检测中断</string>
     <string name="debug_hud_camera_idle">未开启</string>
     <string name="debug_hud_camera_starting">启动中</string>
     <string name="debug_hud_camera_streaming">采集中</string>

@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.UnknownReason
 import com.focusdu.app.vision.protocol.VisionSample
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -58,6 +59,7 @@ class StateStreamDebouncer(
             val upperBodyShoulderTiltDeg: Float = 0f,
             val upperBodyLeanValid: Boolean = false,
             val attentionState: String = "unknown",
+            val unknownReason: UnknownReason? = null,
             val postureConfidence: Float = 0f,
             val eyeSignalValid: Boolean = false,
             val mouthSignalValid: Boolean = false,
@@ -76,6 +78,7 @@ class StateStreamDebouncer(
         data class Interrupted(
             val lastState: FusionState?,
             val sinceMs: Long,       // 断流从何时起
+            val reason: UnknownReason = UnknownReason.STREAM_INTERRUPTED,
         ) : UiState
     }
 
@@ -147,6 +150,7 @@ class StateStreamDebouncer(
             upperBodyShoulderTiltDeg = s.upperBodyShoulderTiltDeg,
             upperBodyLeanValid = s.upperBodyLeanValid,
             attentionState = s.attentionState,
+            unknownReason = s.unknownReason,
             postureConfidence = s.postureConfidence,
             eyeSignalValid = s.eyeSignalValid,
             mouthSignalValid = s.mouthSignalValid,
