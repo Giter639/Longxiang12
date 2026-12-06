@@ -4,6 +4,7 @@ import com.focusdu.app.core.FakeMonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionSample
+import com.focusdu.app.vision.protocol.UnknownReason
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -42,6 +43,7 @@ class StateStreamDebouncerTest {
         upperBodyVectorAngle: Float = 0f,
         upperBodyShoulderTilt: Float = 0f,
         upperBodyLeanValid: Boolean = false,
+        unknownReason: UnknownReason? = null,
     ) = VisionSample(
         tsMs = ts, seq = 0, facePresent = true, conf = conf,
         faceScale = 0.3f, headPitchDeg = 8f, headYawDeg = 3f, headForwardDeg = 4f,
@@ -54,6 +56,7 @@ class StateStreamDebouncerTest {
         upperBodyVectorAngleDeg = upperBodyVectorAngle,
         upperBodyShoulderTiltDeg = upperBodyShoulderTilt,
         upperBodyLeanValid = upperBodyLeanValid,
+        unknownReason = unknownReason,
         shoulderTiltDeg = 2f, eyeOpenRatio = 0.9f, blinkRatePerMin = 16f, mouthOpenRatio = 0.05f,
         lumFace = 128f, lumDesktop = 96f, lumBackground = 110f, overexposureRatio = 0.02f,
         leftRightDelta = 12f, lightClass = "normal", atDesk = true, offScreenRatio = 0f,
@@ -234,5 +237,23 @@ class StateStreamDebouncerTest {
         assertEquals(2f, live.upperBodySideDeg, 0.001f)
         assertEquals(-9f, live.upperBodyShoulderTiltDeg, 0.001f)
         assertTrue(live.upperBodyLeanValid)
+    }
+
+    @Test
+    fun `unknown reason reaches live ui state`() = runTest {
+        val clock = FakeMonotonicClock(1_000L)
+        val d = StateStreamDebouncer(backgroundScope, clock)
+        d.onSample(
+            sample(
+                FusionState.UNKNOWN,
+                attentionState = "unknown",
+                unknownReason = UnknownReason.FACE_OCCLUDED,
+            ),
+        )
+        runCurrent()
+
+        val live = d.ui.value as StateStreamDebouncer.UiState.Live
+        assertEquals(UnknownReason.FACE_OCCLUDED, live.unknownReason)
+        assertEquals("未知", live.stateLabel)
     }
 }

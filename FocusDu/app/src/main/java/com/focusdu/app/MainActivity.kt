@@ -110,6 +110,8 @@ class MainActivity : AppCompatActivity() {
                 appViewModel.performance,
             ) { enabled, ui, camera, source, performance ->
                 DebugHudRender(enabled, ui, camera, source, performance)
+            }.combine(appViewModel.cameraCalibrationStatus) { state, calibration ->
+                state.copy(calibration = calibration)
             }.collect { state ->
                 if (state.enabled) {
                     postureDebugHud.show()
@@ -118,6 +120,7 @@ class MainActivity : AppCompatActivity() {
                         camera = state.camera,
                         source = state.source,
                         performance = state.performance,
+                        calibration = state.calibration,
                         mode = appViewModel.visionMode,
                     )
                 } else {
@@ -235,5 +238,7 @@ class MainActivity : AppCompatActivity() {
         val camera: com.focusdu.app.vision.CameraStatus,
         val source: String,
         val performance: com.focusdu.app.perf.PerformanceSnapshot,
+        val calibration: com.focusdu.app.vision.CameraCalibrationStatus =
+            com.focusdu.app.vision.CameraCalibrationStatus(),
     )
 }

@@ -15,7 +15,18 @@ enum class FusionState(val label: String) {
     DISTRACTED_RIGHT("向右走神"),
     DROWSY("困倦"),
     AWAY("离开"),
-    UNKNOWN("无法判断"),
+    UNKNOWN("未知"),
+}
+
+enum class UnknownReason {
+    NO_BASELINE,
+    STALE_CALIBRATION,
+    FACE_OCCLUDED,
+    PERSON_CHECKING,
+    UNDEFINED_STATE,
+    SIGNAL_TOO_WEAK,
+    CAMERA_UNAVAILABLE,
+    STREAM_INTERRUPTED,
 }
 
 /**
@@ -65,6 +76,7 @@ data class VisionSample(
     val upperBodyLeanValid: Boolean = false,
     val upperBodyGeometry: UpperBodyGeometry? = null,
     val attentionState: String = "unknown",
+    val unknownReason: UnknownReason? = null,
     val drowsiness: String,       // none / mild / moderate / severe
     val state: FusionState,       // 六态融合输出
     // 调试遥测：不参与业务判定，供端侧姿态调试小窗显示
