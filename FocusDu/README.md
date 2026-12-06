@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48/X49/X50/X51/X52 已完成状态与姿态校准，X53 增加未知原因分类（待真机验证）｜CI 全绿（254 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48/X49/X50/X51/X52 已完成状态与姿态校准，X53 增加未知原因分类（待真机验证），X54 开始专注前提醒固定机位与坐姿校准｜CI 全绿（260 个验收单测）
 
 ## 一句话架构
 
@@ -60,6 +60,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X51 | 注意力状态重分类与上身前倾代理 | `AttentionStateTracker` + `UpperBodyLeanAnalyzer` + `FusionStateMachine` | ✅ 246 个单测通过，删除离屏并加入正常/看本机/左右走神/未知 |
 | X52 | 近距阈值、前倾方向与三维肩线校准 | `DistanceMonitor` + `UpperBodyLeanAnalyzer` + Room v5 | ✅ 249 个单测通过，偏近 1.15/1.10、前倾正值、三维肩轴 |
 | X53 | 未知状态原因分类 | `UnknownReason` + `UnknownReasonUi` + StateStream | ✅ 254 个单测通过，显示“未知（原因）” |
+| X54 | 开始专注前提示固定机位与坐姿校准 | `CalibrationPromptGate` + `CalibrationPromptDialog` + 首页任务卡/番茄钟四模式开始入口接线 | ✅ 260 个单测通过，PixelTest 模拟器实测五入口弹窗、「去校准」直达 P02、校准后下一次开始免问 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
