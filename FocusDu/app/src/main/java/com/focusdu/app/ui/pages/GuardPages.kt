@@ -142,6 +142,7 @@ class P11PersonaThemePage : BasePageFragment() {
     private lateinit var customDurationSummary: android.widget.TextView
     private lateinit var aiStatusText: android.widget.TextView
     private lateinit var debugHudButton: MaterialButton
+    private lateinit var calibrationStatusText: android.widget.TextView
 
     override fun onPageReady(view: android.view.View) {
         addSectionLabel(getString(R.string.p11_section_focus_duration))
@@ -167,6 +168,12 @@ class P11PersonaThemePage : BasePageFragment() {
         }
 
         addSectionLabel(getString(R.string.p11_section_guard_device))
+        calibrationStatusText = android.widget.TextView(requireContext()).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            setPadding(0, 0, 0, dp(8))
+        }
+        binding.pageBody.addView(calibrationStatusText)
         addButton(getString(R.string.p11_open_positioning)) { navigateTo(R.id.p02PositioningPage) }
         addButton(getString(R.string.p11_open_reminders)) { navigateTo(R.id.p08ReminderCenterPage) }
         addButton(getString(R.string.p11_open_guard)) { navigateTo(R.id.p10GuardInterceptPage) }
@@ -242,6 +249,33 @@ class P11PersonaThemePage : BasePageFragment() {
                 debugHudButton.text = getString(
                     if (enabled) R.string.p11_debug_hud_on else R.string.p11_debug_hud_off,
                 )
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.cameraCalibrationStatus.collect { status ->
+                when {
+                    status.needsRecalibration -> {
+                        calibrationStatusText.setText(R.string.camera_calibration_status_moved)
+                        calibrationStatusText.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.focusdu_warning),
+                        )
+                    }
+
+                    status.hasBaseline -> {
+                        calibrationStatusText.setText(R.string.camera_calibration_status_ready)
+                        calibrationStatusText.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary),
+                        )
+                    }
+
+                    else -> {
+                        calibrationStatusText.setText(R.string.camera_calibration_status_unconfigured)
+                        calibrationStatusText.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary),
+                        )
+                    }
+                }
             }
         }
     }

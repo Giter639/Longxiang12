@@ -49,6 +49,7 @@ class P06PomodoroPage : BasePageFragment() {
     private var cameraToggleBtn: com.google.android.material.button.MaterialButton? = null
     private var cameraCardRef: com.google.android.material.card.MaterialCardView? = null
     private var cameraHintRef: TextView? = null
+    private var recalibrationNoticeRef: TextView? = null
     private var cameraPreviewBox: CameraPreviewBox? = null
     private var previewView: androidx.camera.view.PreviewView? = null
     private var cameraPreviewShown = false
@@ -140,6 +141,23 @@ class P06PomodoroPage : BasePageFragment() {
         cameraToggle.setOnClickListener { toggleCameraPreview() }
         binding.pageBody.addView(cameraToggle, 1)
 
+        val recalibrationNotice = TextView(requireContext()).apply {
+            setText(R.string.camera_move_p06_notice)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_warning))
+            setBackgroundResource(R.drawable.bg_banner_warning)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            isClickable = true
+            visibility = android.view.View.GONE
+            setOnClickListener { navigateTo(R.id.p03CalibrationPage) }
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        recalibrationNoticeRef = recalibrationNotice
+        binding.pageBody.addView(recalibrationNotice, 2)
+
         val cameraCard = com.google.android.material.card.MaterialCardView(requireContext()).apply {
             radius = resources.getDimensionPixelSize(R.dimen.card_radius).toFloat()
             strokeColor = ContextCompat.getColor(requireContext(), R.color.focusdu_card_stroke)
@@ -171,7 +189,7 @@ class P06PomodoroPage : BasePageFragment() {
         cameraHintRef = cameraHint
         cameraCard.addView(cameraHint)
         binding.pageStatus.visibility = android.view.View.GONE   // P06 状态由环形倒计时承载，空状态卡会留白
-        binding.pageBody.addView(cameraCard, 2)
+        binding.pageBody.addView(cameraCard, 3)
 
         // 三种模式并排选择（次级样式，等宽）
         val modeRow = addButtonRow()
@@ -232,6 +250,15 @@ class P06PomodoroPage : BasePageFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             vm.customFocusMinutes.collect { minutes ->
                 customModeButton?.text = getString(R.string.p06_mode_custom, minutes)
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.cameraCalibrationStatus.collect { status ->
+                recalibrationNoticeRef?.visibility = if (status.needsRecalibration) {
+                    android.view.View.VISIBLE
+                } else {
+                    android.view.View.GONE
+                }
             }
         }
 
@@ -388,6 +415,7 @@ class P06PomodoroPage : BasePageFragment() {
     override fun onDestroyView() {
         vm.setSessionPreview(null)   // 页面销毁时摘除预览绑定，避免持有已销毁的视图
         cameraPreviewBox = null
+        recalibrationNoticeRef = null
         super.onDestroyView()
     }
 

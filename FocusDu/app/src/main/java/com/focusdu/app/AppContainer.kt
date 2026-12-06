@@ -23,6 +23,7 @@ import com.focusdu.app.imu.VisionImuArbiter
 import com.focusdu.app.imu.ble.BleImuEngine
 import com.focusdu.app.perf.DevicePerformanceMonitor
 import com.focusdu.app.pomodoro.PomodoroEngine
+import com.focusdu.app.pomodoro.Phase
 import com.focusdu.app.pomodoro.PomodoroPreferences
 import com.focusdu.app.pomodoro.PomodoroStore
 import com.focusdu.app.pomodoro.RoomPomodoroStore
@@ -36,9 +37,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 import com.focusdu.app.vision.BaselineStore
+import com.focusdu.app.vision.CameraCalibrationStateStore
 import com.focusdu.app.vision.CalibrationSession
 import com.focusdu.app.vision.CameraStreamer
 import com.focusdu.app.vision.CameraXStreamer
+import com.focusdu.app.vision.CameraMoveNotifier
 import com.focusdu.app.vision.MockVisionEngine
 import com.focusdu.app.vision.MediaPipeVisionEngine
 import com.focusdu.app.vision.SessionCameraGate
@@ -49,6 +52,7 @@ import com.focusdu.app.vision.VisionEngine
 import com.focusdu.app.vision.VisionEngineFactory
 import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.VisionSampleRecorder
+import com.focusdu.app.vision.algo.CameraMoveTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -148,6 +152,9 @@ class AppContainer(context: Context) {
     // 仲裁后单一状态流喂既有 debouncer 管线，埋点/提醒无双计（下游零改动）
     val stateArbiter = VisionImuArbiter(clock)
     val baselineStore = BaselineStore(db)
+    val cameraCalibrationState = CameraCalibrationStateStore(appContext)
+    private val cameraMoveTracker = CameraMoveTracker()
+    private val cameraMoveNotifier = CameraMoveNotifier(appContext)
     val reportGenerator = ReportGenerator(db, tracker, clock, cleaner)
     val aiSettings = AiSettings(appContext)
     val deepSeekFocusCoach = DeepSeekFocusCoach(appContext, aiSettings, DeepSeekClient())
@@ -169,7 +176,9 @@ class AppContainer(context: Context) {
         appScope.launch { pomodoroEngine.recoverIfPossible() }          // T3-02 异常恢复
         appScope.launch {
             // 重启后把已保存的个人基线交给引擎，距离判定无需重新校准（T1-04）
-            visionEngine.setBaseline(baselineStore.current())
+            val baseline = baselineStore.current()
+            cameraCalibrationState.setBaselineLoaded(baseline != null)
+            visionEngine.setBaseline(baseline)
         }
         appScope.launch {
             // 番茄期间自动开关相机：专注、休息阶段开启，其余阶段关闭
@@ -188,6 +197,19 @@ class AppContainer(context: Context) {
         }
         appScope.launch { visionEngine.samples().collect { calibrationSession.onVisionSample(it) } }
         appScope.launch { cameraStreamer.frames().collect { calibrationSession.onFrame(it) } }
+        appScope.launch {
+            cameraStreamer.frames().collect { frame ->
+                val moved = cameraMoveTracker.update(
+                    tsMs = frame.tsMs,
+                    isDeviceMoving = frame.isDeviceMoving,
+                    inFocus = pomodoroEngine.state.value.phase == Phase.FOCUS,
+                    hasBaseline = cameraCalibrationState.status.value.hasBaseline,
+                )
+                if (moved && cameraCalibrationState.markMovementDetected()) {
+                    cameraMoveNotifier.notifyMovement()
+                }
+            }
+        }
         spanLogger.start(appScope)
         riskWire.start(appScope)
         // T3-04 休息恢复校验：观察相位变化 + 实时状态流
@@ -202,6 +224,13 @@ class AppContainer(context: Context) {
                 (u as? StateStreamDebouncer.UiState.Live)?.let { restValidator.onVisionState(it.state) }
             }
         }
+    }
+
+    fun onBaselineUpdated(baseline: com.focusdu.app.vision.PersonalBaseline) {
+        visionEngine.setBaseline(baseline)
+        cameraCalibrationState.markCalibrated()
+        cameraMoveTracker.reset()
+        cameraMoveNotifier.clear()
     }
 
     private companion object {
