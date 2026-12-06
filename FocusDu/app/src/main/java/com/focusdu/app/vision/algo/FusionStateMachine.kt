@@ -67,7 +67,11 @@ class FusionStateMachine(config: Config = Config()) {
     private fun rawCandidate(input: FusionInput): FusionState = when {
         input.drowsiness == "severe" || input.drowsiness == cfg.drowsyMinLevel -> FusionState.DROWSY
         // 身体姿态是主动风险信号：即使脸部暂时丢失，也不能被离屏/离开状态吞掉。
-        input.postureEvent != PostureDetector.EVENT_NONE -> FusionState.HEAD_DOWN
+        input.postureEvent != PostureDetector.EVENT_NONE -> when (input.postureEvent) {
+            PostureDetector.EVENT_LEANING_FORWARD -> FusionState.LEANING_FORWARD
+            PostureDetector.EVENT_SHOULDER_TILT -> FusionState.SHOULDER_TILT
+            else -> FusionState.HEAD_DOWN
+        }
         !input.atDesk -> FusionState.AWAY
         !input.facePresent || input.offScreenRatio >= cfg.offScreenEnterRatio -> FusionState.OFF_SCREEN
         input.distanceBand != DistanceMonitor.BAND_NORMAL -> FusionState.NEAR

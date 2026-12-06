@@ -50,7 +50,10 @@ class RiskEventWire(
     private suspend fun handleLive(u: StateStreamDebouncer.UiState.Live) {
         val mapping = when (u.state) {
             FusionState.NEAR -> RiskType.DISTANCE
-            FusionState.HEAD_DOWN -> RiskType.POSTURE
+            FusionState.HEAD_DOWN,
+            FusionState.LEANING_FORWARD,
+            FusionState.SHOULDER_TILT,
+            -> RiskType.POSTURE
             FusionState.DROWSY -> RiskType.DROWSINESS
             FusionState.OFF_SCREEN, FusionState.AWAY -> RiskType.OFF_SCREEN
             else -> null

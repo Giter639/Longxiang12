@@ -57,6 +57,14 @@ class PostureDetectorTest {
         val d = PostureDetector()
         for (t in 0..2) d.update(t * 500L, 25f, 20f, 12f, 0.95f)
         assertEquals(PostureDetector.EVENT_HEAD_DOWN, d.update(2000, 25f, 20f, 12f, 0.95f))
+        assertEquals(
+            setOf(
+                PostureDetector.EVENT_HEAD_DOWN,
+                PostureDetector.EVENT_LEANING_FORWARD,
+                PostureDetector.EVENT_SHOULDER_TILT,
+            ),
+            d.activeEvents,
+        )
     }
 
     @Test
@@ -65,5 +73,15 @@ class PostureDetectorTest {
         val event = (0..3).map { d.update(it * 500L, 8f, 4f, 12f, 0.95f) }.last()
         assertEquals(PostureDetector.EVENT_SHOULDER_TILT, event)
         assertNotNull(d.activeEvent)
+        assertEquals(setOf(PostureDetector.EVENT_SHOULDER_TILT), d.activeEvents)
+    }
+
+    @Test
+    fun `前倾单独成为主事件`() {
+        val d = PostureDetector()
+        val event = (0..3).map { d.update(it * 500L, 8f, 18f, 2f, 0.95f) }.last()
+
+        assertEquals(PostureDetector.EVENT_LEANING_FORWARD, event)
+        assertEquals(setOf(PostureDetector.EVENT_LEANING_FORWARD), d.activeEvents)
     }
 }

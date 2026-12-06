@@ -73,12 +73,17 @@ class PostureDetector(config: Config = Config()) {
     private val gLean = Gesture(EVENT_LEANING_FORWARD, cfg.leanForwardEnterDeg, cfg.leanForwardExitDeg)
     private val gShoulder = Gesture(EVENT_SHOULDER_TILT, cfg.shoulderTiltEnterDeg, cfg.shoulderTiltExitDeg)
 
+    /** 所有当前生效的姿态标签；主事件按低头 > 前倾 > 肩线倾斜选择。 */
+    var activeEvents: Set<String> = emptySet()
+        private set
+
     /** 当前生效的 POSTURE 风险事件（null = 无），供事件流替换 RiskEventWire */
     var activeEvent: RiskEvent? = null
         private set
 
     fun reset() {
         listOf(gHeadDown, gLean, gShoulder).forEach { it.reset() }
+        activeEvents = emptySet()
         activeEvent = null
     }
 
@@ -91,6 +96,11 @@ class PostureDetector(config: Config = Config()) {
         val headDown = gHeadDown.update(tsMs, pitchDeg, cfg)
         val lean = gLean.update(tsMs, forwardDeg, cfg)
         val shoulder = gShoulder.update(tsMs, shoulderTiltDeg, cfg)
+        activeEvents = buildSet {
+            if (headDown) add(EVENT_HEAD_DOWN)
+            if (lean) add(EVENT_LEANING_FORWARD)
+            if (shoulder) add(EVENT_SHOULDER_TILT)
+        }
         val name = when {
             headDown -> EVENT_HEAD_DOWN
             lean -> EVENT_LEANING_FORWARD

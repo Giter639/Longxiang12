@@ -294,7 +294,16 @@ class PostureDebugHud(private val activity: Activity) {
                 postureConfig.shoulderTiltEnterDeg,
                 postureConfig.shoulderTiltExitDeg,
             )
-            lines += activity.getString(R.string.debug_hud_event_fmt, ui.postureEvent)
+            lines += activity.getString(
+                R.string.debug_hud_event_fmt,
+                postureEventLabel(ui.postureEvent),
+            )
+            if (ui.postureEvents.isNotEmpty()) {
+                lines += activity.getString(
+                    R.string.debug_hud_posture_tags_fmt,
+                    ui.postureEvents.joinToString("、", transform = ::postureEventLabel),
+                )
+            }
             lines += activity.getString(
                 R.string.debug_hud_face_fmt,
                 booleanLabel(ui.facePresent, yesIsValid = false),
@@ -370,6 +379,15 @@ class PostureDebugHud(private val activity: Activity) {
 
     private fun metric(value: Float?): String = value?.let { "%.3f".format(it) }
         ?: activity.getString(R.string.debug_hud_value_missing)
+
+    private fun postureEventLabel(event: String): String = activity.getString(
+        when (event) {
+            "headDown" -> R.string.posture_tag_head_down
+            "leaningForward" -> R.string.posture_tag_leaning_forward
+            "shoulderTilt" -> R.string.posture_tag_shoulder_tilt
+            else -> R.string.posture_tag_none
+        },
+    )
 
     private fun movePopup() {
         if (!popup.isShowing) return

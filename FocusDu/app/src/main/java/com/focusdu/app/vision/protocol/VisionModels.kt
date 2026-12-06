@@ -8,6 +8,8 @@ enum class FusionState(val label: String) {
     NORMAL("正常"),
     NEAR("偏近"),
     HEAD_DOWN("低头"),
+    LEANING_FORWARD("身体前倾"),
+    SHOULDER_TILT("肩线倾斜"),
     DROWSY("困倦"),
     OFF_SCREEN("离屏"),
     AWAY("离开"),
@@ -52,6 +54,7 @@ data class VisionSample(
     // 算法判定层（阈值归 R4）
     val distanceBand: String,     // normal / near / veryNear
     val postureEvent: String,     // none / headDown / leaningForward / shoulderTilt
+    val postureEvents: List<String> = emptyList(),
     val drowsiness: String,       // none / mild / moderate / severe
     val state: FusionState,       // 六态融合输出
     // 调试遥测：不参与业务判定，供端侧姿态调试小窗显示

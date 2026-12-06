@@ -51,6 +51,7 @@ class StateStreamDebouncer(
             val sinceMs: Long,       // 该状态从何时起（单调时钟）
             val updatedAtMs: Long,
             val postureEvent: String = "none",
+            val postureEvents: List<String> = emptyList(),
             val postureConfidence: Float = 0f,
             val eyeSignalValid: Boolean = false,
             val mouthSignalValid: Boolean = false,
@@ -133,6 +134,7 @@ class StateStreamDebouncer(
             sinceMs = since,
             updatedAtMs = now,
             postureEvent = s.postureEvent,
+            postureEvents = s.postureEvents,
             postureConfidence = s.postureConfidence,
             eyeSignalValid = s.eyeSignalValid,
             mouthSignalValid = s.mouthSignalValid,

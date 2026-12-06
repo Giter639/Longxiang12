@@ -90,4 +90,44 @@ class FocusCoachReasonerTest {
 
         assertEquals(listOf(LiveCoachSignal.POSTURE_STATE_PERSISTED), result.signals)
     }
+
+    @Test
+    fun `forward lean state reports forward evidence`() {
+        val result = FocusCoachReasoner.explain(
+            state = FusionState.LEANING_FORWARD,
+            pitchDeg = 10f,
+            yawDeg = 2f,
+            forwardDeg = 18f,
+            shoulderTiltDeg = 2f,
+            baselinePitchDeg = 8f,
+            drowsiness = "none",
+            eyeOpenRatio = 0.9f,
+            offScreenRatio = 0f,
+            facePresent = true,
+            source = FocusCoachReasoner.SOURCE_VISION,
+            durationMs = 3_000,
+        )
+
+        assertTrue(result.signals.contains(LiveCoachSignal.FORWARD_LEAN))
+    }
+
+    @Test
+    fun `shoulder tilt state reports shoulder evidence`() {
+        val result = FocusCoachReasoner.explain(
+            state = FusionState.SHOULDER_TILT,
+            pitchDeg = 10f,
+            yawDeg = 2f,
+            forwardDeg = 4f,
+            shoulderTiltDeg = 9f,
+            baselinePitchDeg = 8f,
+            drowsiness = "none",
+            eyeOpenRatio = 0.9f,
+            offScreenRatio = 0f,
+            facePresent = true,
+            source = FocusCoachReasoner.SOURCE_VISION,
+            durationMs = 3_000,
+        )
+
+        assertTrue(result.signals.contains(LiveCoachSignal.SHOULDER_TILT))
+    }
 }

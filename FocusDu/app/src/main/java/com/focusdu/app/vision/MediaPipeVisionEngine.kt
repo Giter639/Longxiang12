@@ -433,6 +433,12 @@ class MediaPipeVisionEngine(
         } else {
             directPostureEvent
         }
+        val postureEvents = buildSet {
+            addAll(postureDetector.activeEvents)
+            if (directPostureEvent == PostureDetector.EVENT_NONE && faceLossHeadDownActive) {
+                add(PostureDetector.EVENT_HEAD_DOWN)
+            }
+        }.toList()
         val blinkStats = blinkCounter.update(
             tsMs,
             expression.eyeOpenRatio,
@@ -512,6 +518,7 @@ class MediaPipeVisionEngine(
                 headStability = headStabilityEma,
                 distanceBand = band,
                 postureEvent = postureEvent,
+                postureEvents = postureEvents,
                 drowsiness = drowsiness,
                 state = state,
                 postureConfidence = body?.confidence ?: 0f,

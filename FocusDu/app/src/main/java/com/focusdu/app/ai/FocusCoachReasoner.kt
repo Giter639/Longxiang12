@@ -83,6 +83,14 @@ object FocusCoachReasoner {
                 }
             }
 
+            FusionState.LEANING_FORWARD -> {
+                if (forwardDeg >= FORWARD_LEAN_DEG) signals += LiveCoachSignal.FORWARD_LEAN
+            }
+
+            FusionState.SHOULDER_TILT -> {
+                if (shoulderTiltDeg >= SHOULDER_TILT_DEG) signals += LiveCoachSignal.SHOULDER_TILT
+            }
+
             FusionState.OFF_SCREEN -> {
                 if (!facePresent) {
                     signals += LiveCoachSignal.FACE_NOT_VISIBLE
@@ -98,7 +106,12 @@ object FocusCoachReasoner {
             }
         }
 
-        if (state == FusionState.HEAD_DOWN && !imu && signals.isEmpty()) {
+        if (state in setOf(
+                FusionState.HEAD_DOWN,
+                FusionState.LEANING_FORWARD,
+                FusionState.SHOULDER_TILT,
+            ) && !imu && signals.isEmpty()
+        ) {
             signals += LiveCoachSignal.POSTURE_STATE_PERSISTED
         }
 

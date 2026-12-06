@@ -56,6 +56,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X47 | 修复在场标志取反（在位误判「离开」） | `vision/Presence` + `MediaPipeVisionEngine` 接线 + `PresenceTest` | ✅ 220 个单测通过，vivo 真机调试小窗实测在位不再报 AWAY |
 | X48 | 侧面机位相对角度归一化 | `AngleNormalizer` + `MediaPipeVisionEngine` + P07/HUD 相对角展示 | ✅ 225 个单测通过，待侧面机位真机验收 |
 | X49 | 机位移动检测、声音提醒与重新校准 | `CameraMoveTracker` + `CameraCalibrationStateStore` + `CameraMoveNotifier` + P06/P11 提示 | ✅ 229 个单测通过，待 OPPO 通知声音与传感器真机验收 |
+| X50 | 姿态状态拆分：低头 / 前倾 / 肩线倾斜 | `PostureDetector` + `FusionStateMachine` + 多姿态标签 | ✅ 独立状态与多标签已接入，待实时窗口真机验收 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
