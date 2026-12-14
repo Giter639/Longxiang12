@@ -94,4 +94,5 @@ data class VisionSample(
     val objectDetectorAvailable: Boolean = false,
     val phoneRiskEvidence: Boolean = false,
     val hybridFeatures: HybridRawFeatures? = null,
+    val trainingFeatures: TrainingRawFeatures? = null,
 )

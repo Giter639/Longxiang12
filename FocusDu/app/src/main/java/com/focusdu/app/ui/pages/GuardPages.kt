@@ -229,6 +229,9 @@ class P11PersonaThemePage : BasePageFragment() {
         }
 
         addSectionLabel(getString(R.string.p11_section_debug))
+        addButton(getString(R.string.p11_open_training_capture)) {
+            navigateTo(R.id.p17TrainingCapturePage)
+        }
         binding.pageBody.addView(android.widget.TextView(requireContext()).apply {
             setText(R.string.p11_debug_hud_hint)
             textSize = 13f

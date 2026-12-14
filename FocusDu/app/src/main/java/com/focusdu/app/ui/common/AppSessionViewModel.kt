@@ -39,6 +39,7 @@ import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.PersonalBaseline
 import com.focusdu.app.vision.TrainingScene
 import com.focusdu.app.vision.VisionEngineMode
+import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.algo.BaselineCalculator
 import com.focusdu.app.vision.algo.CalibrationFrameFeatures
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
@@ -47,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -82,6 +84,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val voiceReminderEnabled = container.reminderPreferences.voiceEnabled
     val trainingScene = container.scenePreferences.scene
     val customFocusMinutes = container.pomodoroPreferences.customFocusMinutes
+    val trainingSamples: Flow<VisionSample> = container.visionEngine.samples()
 
     data class AiCoachUiState(
         val sessionId: Long? = null,
@@ -269,6 +272,15 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---- 番茄页摄像头预览开关（X33） ----
     fun setSessionPreview(view: PreviewView?) = container.sessionCamera.setSessionPreview(view)
+    fun beginTrainingCaptureCamera(preview: PreviewView) {
+        container.sessionCamera.setSessionPreview(preview)
+        container.sessionCamera.setSessionWanted(true)
+    }
+    fun endTrainingCaptureCamera() {
+        container.sessionCamera.setSessionPreview(null)
+        container.sessionCamera.setSessionWanted(false)
+    }
+    fun trainingCameraError(): Throwable? = container.sessionCamera.lastError
 
     fun setPostureDebugHudEnabled(enabled: Boolean) =
         container.debugPreferences.setPostureHudEnabled(enabled)

@@ -29,6 +29,7 @@ import com.focusdu.app.vision.protocol.VisionObjectMapper
 import com.focusdu.app.vision.protocol.UnknownReason
 import com.focusdu.app.vision.protocol.FusionState
 import com.focusdu.app.vision.protocol.HybridRawFeatures
+import com.focusdu.app.vision.protocol.TrainingRawFeatures
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -500,6 +501,20 @@ class MediaPipeVisionEngine(
                 attentionState,
             ),
         )
+        val trainingFeatures = buildTrainingFeatures(
+            rawPitchDeg = rawPitch,
+            rawYawDeg = rawYaw,
+            scale = scale,
+            facePresent = facePresent,
+            expression = expression,
+            eyeSignalValid = eyeSignalValid,
+            mouthSignalValid = mouthSignalValid,
+            box = box,
+            imageWidth = lastFrameW,
+            imageHeight = lastFrameH,
+            body = body,
+            lum = lum,
+        )
         val hybridFeatures = if (
             baselineSnapshot != null &&
             baselineSnapshot.faceScale > 1e-6f &&
@@ -601,7 +616,59 @@ class MediaPipeVisionEngine(
                 objectDetectorAvailable = objectDetector != null,
                 phoneRiskEvidence = phoneRiskEvidence,
                 hybridFeatures = hybridFeatures,
+                trainingFeatures = trainingFeatures,
             ),
+        )
+    }
+
+    private fun buildTrainingFeatures(
+        rawPitchDeg: Float,
+        rawYawDeg: Float,
+        scale: Float,
+        facePresent: Boolean,
+        expression: FaceFeatureMapper.EyeMouthSignals,
+        eyeSignalValid: Boolean,
+        mouthSignalValid: Boolean,
+        box: FaceFeatureMapper.FaceBox?,
+        imageWidth: Int,
+        imageHeight: Int,
+        body: PosePostureMapper.BodyPosture?,
+        lum: FaceFeatureMapper.LumStats,
+    ): TrainingRawFeatures {
+        val upperBody = body?.upperBody
+        val ear = upperBody?.earMid
+        val shoulder = upperBody?.shoulderMid
+        val axis = upperBody?.shoulderAxis
+        val faceCx = if (facePresent && box != null && imageWidth > 0) {
+            (box.left + box.right) / (2f * imageWidth)
+        } else {
+            0f
+        }
+        val faceCy = if (facePresent && box != null && imageHeight > 0) {
+            (box.top + box.bottom) / (2f * imageHeight)
+        } else {
+            0f
+        }
+        return TrainingRawFeatures(
+            rawPitchDeg = rawPitchDeg,
+            rawYawDeg = rawYawDeg,
+            faceScale = if (facePresent) scale else 0f,
+            faceCenterX = faceCx,
+            faceCenterY = faceCy,
+            eyeOpenRatio = if (facePresent && eyeSignalValid) expression.eyeOpenRatio else 0f,
+            mouthOpenRatio = if (facePresent && mouthSignalValid) expression.mouthOpenRatio else 0f,
+            smileRatio = if (facePresent && mouthSignalValid) expression.smileRatio else 0f,
+            earX = ear?.x ?: 0f,
+            earY = ear?.y ?: 0f,
+            earZ = ear?.z ?: 0f,
+            shoulderX = shoulder?.x ?: 0f,
+            shoulderY = shoulder?.y ?: 0f,
+            shoulderZ = shoulder?.z ?: 0f,
+            shoulderAxisX = axis?.x ?: 0f,
+            shoulderAxisY = axis?.y ?: 0f,
+            shoulderAxisZ = axis?.z ?: 0f,
+            lumFace = if (facePresent) lum.lumFace else 0f,
+            lumFrame = lum.lumFrame,
         )
     }
 
