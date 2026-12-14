@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48/X49/X50/X51/X52 已完成状态与姿态校准，X53 增加未知原因分类（待真机验证），X54 开始专注前提醒固定机位与坐姿校准，X55 修复机位移动误报｜CI 全绿（269 个验收单测）
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48–X55 已完成状态、姿态、机位与提醒接线；X56 增加按原因区分的普通话语音提醒｜CI 全绿
 
 ## 一句话架构
 
@@ -16,7 +16,7 @@
 ```
 CameraXStreamer(R3 已实装) → MediaPipeVisionEngine(FaceLandmarker + Pose Full/Lite + EfficientDet-Lite0，R4 已默认绑定) → StateStreamDebouncer(防抖+断流兜底)
         → P07 实时小窗 / StateSpanLogger(持续段埋点) / RiskEventWire(演示接线→R4事件源替换)
-        → ReminderEngine(分级提醒: 短时只记录/边缘触发/冷却≥3min/25min≤3次) → P08 / P06 横幅
+        → ReminderEngine(短时只记录/边缘触发/具体原因冷却90s/默认不限次数) → TTS / 通知 / P08 / P06 横幅
 PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 自动跳 P09 → 休息校验 RestValidator
         → FINISHED 自动跳 P12 → ReportGenerator(七区块卡片+下一步建议) → MetricsCalculator(埋点重算)
         → HistoryComparator(近7次中位, 样本<3降级) → P13 趋势折线图 / P14 对比
@@ -38,7 +38,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | --- | --- | --- | --- |
 | X02 | 单 Activity + 导航 + 统一状态容器 | `MainActivity` / `res/navigation` / `ui/common/AppSessionViewModel` | ✅ |
 | T3-01/02 | 三种番茄模式 + 计时恢复（息屏 30min 误差<2s） | `pomodoro/PomodoroEngine` + `PomodoroService` | ✅ 实测 |
-| T3-03 | 分级提醒引擎（只记录/边缘/冷却≥3min/25min≤3次） | `reminder/ReminderEngine`（P06 横幅触达） | ✅ 实测 |
+| T3-03 | 分级提醒引擎（只记录/边缘/具体原因冷却90s/默认不限次数） | `reminder/ReminderEngine`（P06 横幅触达） | ✅ 实测 |
 | T3-04 | 休息页与恢复校验 | `ui/pages/P09RestPage` + `report/RestValidator` | ✅ 实测 |
 | X18 | 状态机客户端接入（防抖+断流 3s 兜底） | `vision/StateStreamDebouncer` | ✅ 实测 |
 | X11 | CameraX 取流与机型适配 | `vision/CameraStreamer`（`CameraXStreamer` 已绑定） | ✅ R3 已合入 |
@@ -62,6 +62,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X53 | 未知状态原因分类 | `UnknownReason` + `UnknownReasonUi` + StateStream | ✅ 254 个单测通过，显示“未知（原因）” |
 | X54 | 开始专注前提示固定机位与坐姿校准 | `CalibrationPromptGate` + `CalibrationPromptDialog` + 首页任务卡/番茄钟四模式开始入口接线 | ✅ 260 个单测通过，PixelTest 模拟器实测五入口弹窗、「去校准」直达 P02、校准后下一次开始免问 |
 | X55 | 修复机位移动误报（点开始就判「手机被移动过」） | `DeviceMotionClassifier` + `CameraFrame.isCameraRelocated` + `CameraMoveTracker` 开始后 5 秒宽限 | ✅ 269 个单测通过，轻点/晃动不算，真转动或拿起才提醒 |
+| X56 | 按原因区分的普通话语音提醒 | `ReminderReason` + `ReminderReasonResolver` + `ReminderVoicePlayer` + 静默语音通知渠道 + P11 开关与试听 | ✅ 280 个单测、Debug 构建与 Release lintVital 通过；待 OPPO 真机验证 TTS、后台与勿扰 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
@@ -87,7 +88,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 ## CI
 
-每次 push / PR 自动：构建 APK + 跑全部 **254 个单测**（息屏恢复、提醒冷却、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度、机位移动、注意力状态、耳肩前倾、三维肩线和未知原因等）。
+每次 push / PR 自动：构建 APK + 跑全部 **280 个单测**（息屏恢复、提醒原因/冷却/优先级、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度、机位移动、注意力状态、耳肩前倾、三维肩线、未知原因和语音文案等）。
 `main` 分支保护：**CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（含 ADMIN）。
 
 ## 已知边界
@@ -99,5 +100,6 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 - 极端低头在脸部消失且身体仍可见时进入低头疑似；眼部区域强反光时停用眨眼/闭眼特征，仅保留点头与哈欠降级；
 - MediaPipe 原生库没有 x86_64 JNI，当前 x86_64 模拟器需回退 Mock 或改用 arm64 真机；
 - P10 已接入权限、前台检测与软拦截，待 OPPO 真机验证；P11 人格与主题待文案及选择界面接入；
+- X56 使用手机本地中文 TTS；不同 OPPO 系统版本的实际声线由系统语音引擎决定，TTS 不可用时回退默认通知音；
 - 视觉样本按 1 条/秒落盘（`MetricDefs.SAMPLE_PER_SEC`），与 X11 取流 8fps 是两个口径；
 - 口径整体 DRAFT_v0.1（`docs/指标口径表.md`），D5 前定稿；冻结前报告数字不得写进对外材料。

@@ -3,6 +3,7 @@ package com.focusdu.app.vision.algo
 import com.focusdu.app.reminder.RiskEvent
 import com.focusdu.app.reminder.RiskLevel
 import com.focusdu.app.reminder.RiskType
+import com.focusdu.app.reminder.ReminderReason
 
 /**
  * T2-02 低头/前倾/肩线检测（算法端；阈值 DRAFT_v0.1，归 R4 调）。
@@ -115,7 +116,17 @@ class PostureDetector(config: Config = Config()) {
                 EVENT_LEANING_FORWARD -> gLean.activeStartMs
                 else -> gShoulder.activeStartMs
             }
-            RiskEvent(RiskType.POSTURE, RiskLevel.LIGHT, start, tsMs - start)
+            RiskEvent(
+                type = RiskType.POSTURE,
+                level = RiskLevel.LIGHT,
+                startMs = start,
+                durationMs = tsMs - start,
+                reason = when (name) {
+                    EVENT_HEAD_DOWN -> ReminderReason.HEAD_DOWN
+                    EVENT_LEANING_FORWARD -> ReminderReason.LEANING_FORWARD
+                    else -> ReminderReason.SHOULDER_TILT
+                },
+            )
         }
         return name
     }

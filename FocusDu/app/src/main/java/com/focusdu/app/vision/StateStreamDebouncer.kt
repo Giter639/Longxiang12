@@ -49,6 +49,8 @@ class StateStreamDebouncer(
             val shoulderTiltDeg: Float,
             val eyeOpenRatio: Float,
             val offScreenRatio: Float,
+            val lightClass: String = "normal",
+            val continuousSittingMs: Long = 0L,
             val sinceMs: Long,       // 该状态从何时起（单调时钟）
             val updatedAtMs: Long,
             val postureEvent: String = "none",
@@ -140,6 +142,8 @@ class StateStreamDebouncer(
             shoulderTiltDeg = s.shoulderTiltDeg,
             eyeOpenRatio = s.eyeOpenRatio,
             offScreenRatio = s.offScreenRatio,
+            lightClass = s.lightClass,
+            continuousSittingMs = s.continuousSittingMs,
             sinceMs = since,
             updatedAtMs = now,
             postureEvent = s.postureEvent,

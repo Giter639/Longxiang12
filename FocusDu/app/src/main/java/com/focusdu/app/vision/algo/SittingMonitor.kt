@@ -4,6 +4,7 @@ import com.focusdu.app.vision.PersonalBaseline
 import com.focusdu.app.reminder.RiskEvent
 import com.focusdu.app.reminder.RiskLevel
 import com.focusdu.app.reminder.RiskType
+import com.focusdu.app.reminder.ReminderReason
 
 /**
  * T2-03 久坐、离座与恢复识别（算法端；阈值 DRAFT_v0.1，归 R4 调）。
@@ -17,7 +18,7 @@ import com.focusdu.app.reminder.RiskType
  */
 class SittingMonitor(config: Config = Config()) {
     data class Config(
-        val sedentaryLightMs: Long = 45 * 60_000L,
+        val sedentaryLightMs: Long = 30 * 60_000L + 5_000L,
         val sedentarySevereMs: Long = 60 * 60_000L,
         val awayConfirmMs: Long = 2 * 60_000L,
         val recoveryWindowMs: Long = 3 * 60_000L,
@@ -81,12 +82,24 @@ class SittingMonitor(config: Config = Config()) {
             when {
                 sedentaryMs >= cfg.sedentarySevereMs && sedentaryLevelEmitted.ordinal < RiskLevel.SEVERE.ordinal -> {
                     sedentaryLevelEmitted = RiskLevel.SEVERE
-                    sedentaryEvent = RiskEvent(RiskType.SEDENTARY, RiskLevel.SEVERE, tsMs - sedentaryMs, sedentaryMs)
+                    sedentaryEvent = RiskEvent(
+                        RiskType.SEDENTARY,
+                        RiskLevel.SEVERE,
+                        tsMs - sedentaryMs,
+                        sedentaryMs,
+                        ReminderReason.SEDENTARY,
+                    )
                 }
                 sedentaryMs >= cfg.sedentaryLightMs && sedentaryLevelEmitted.ordinal < RiskLevel.MODERATE.ordinal &&
                     sedentaryLevelEmitted != RiskLevel.MODERATE -> {
                     sedentaryLevelEmitted = RiskLevel.MODERATE
-                    sedentaryEvent = RiskEvent(RiskType.SEDENTARY, RiskLevel.MODERATE, tsMs - sedentaryMs, sedentaryMs)
+                    sedentaryEvent = RiskEvent(
+                        RiskType.SEDENTARY,
+                        RiskLevel.MODERATE,
+                        tsMs - sedentaryMs,
+                        sedentaryMs,
+                        ReminderReason.SEDENTARY,
+                    )
                 }
             }
         } else {

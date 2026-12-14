@@ -3,10 +3,13 @@ package com.focusdu.app.reminder
 import com.focusdu.app.R
 
 enum class ReminderScenario {
-    DISTANCE_LIGHT,
-    DISTANCE_SUSTAINED,
-    POSTURE_LIGHT,
-    POSTURE_SUSTAINED,
+    DISTANCE,
+    HEAD_DOWN,
+    LEANING_FORWARD,
+    SHOULDER_TILT,
+    LOOKING_AT_DEVICE,
+    DISTRACTED_LEFT,
+    DISTRACTED_RIGHT,
     DROWSINESS_LIGHT,
     DROWSINESS_MODERATE,
     DROWSINESS_SEVERE,
@@ -14,101 +17,171 @@ enum class ReminderScenario {
     LIGHT_BACKLIGHT,
     LIGHT_UNEVEN,
     SEDENTARY,
-    OFF_SCREEN,
+    AWAY,
+    CAMERA_MOVED,
 }
 
 object ReminderMessageResolver {
 
-    fun scenario(event: RiskEvent): ReminderScenario = when (event.type) {
-        RiskType.DISTANCE ->
-            if (event.level == RiskLevel.LIGHT) ReminderScenario.DISTANCE_LIGHT
-            else ReminderScenario.DISTANCE_SUSTAINED
+    fun scenario(event: RiskEvent): ReminderScenario {
+        val policy = ReminderPolicy()
+        return scenario(event.reason ?: policy.reasonFor(event), event.level)
+    }
 
-        RiskType.POSTURE ->
-            if (event.level == RiskLevel.LIGHT) ReminderScenario.POSTURE_LIGHT
-            else ReminderScenario.POSTURE_SUSTAINED
-
-        RiskType.DROWSINESS -> when (event.level) {
+    fun scenario(reason: ReminderReason, level: RiskLevel): ReminderScenario = when (reason) {
+        ReminderReason.DISTANCE_NEAR -> ReminderScenario.DISTANCE
+        ReminderReason.HEAD_DOWN -> ReminderScenario.HEAD_DOWN
+        ReminderReason.LEANING_FORWARD -> ReminderScenario.LEANING_FORWARD
+        ReminderReason.SHOULDER_TILT -> ReminderScenario.SHOULDER_TILT
+        ReminderReason.LOOKING_AT_DEVICE -> ReminderScenario.LOOKING_AT_DEVICE
+        ReminderReason.DISTRACTED_LEFT -> ReminderScenario.DISTRACTED_LEFT
+        ReminderReason.DISTRACTED_RIGHT -> ReminderScenario.DISTRACTED_RIGHT
+        ReminderReason.DROWSINESS -> when (level) {
             RiskLevel.LIGHT -> ReminderScenario.DROWSINESS_LIGHT
             RiskLevel.MODERATE -> ReminderScenario.DROWSINESS_MODERATE
             RiskLevel.SEVERE -> ReminderScenario.DROWSINESS_SEVERE
         }
-
-        // RiskEvent 协议当前没有光照子类型，暂用等级映射三种光照文案：
-        // LIGHT=偏暗、MODERATE=逆光、SEVERE=眩光/不均。
-        RiskType.LIGHT -> when (event.level) {
-            RiskLevel.LIGHT -> ReminderScenario.LIGHT_DARK
-            RiskLevel.MODERATE -> ReminderScenario.LIGHT_BACKLIGHT
-            RiskLevel.SEVERE -> ReminderScenario.LIGHT_UNEVEN
-        }
-
-        RiskType.SEDENTARY -> ReminderScenario.SEDENTARY
-        RiskType.OFF_SCREEN -> ReminderScenario.OFF_SCREEN
+        ReminderReason.LIGHT_DARK -> ReminderScenario.LIGHT_DARK
+        ReminderReason.LIGHT_BACKLIGHT -> ReminderScenario.LIGHT_BACKLIGHT
+        ReminderReason.LIGHT_UNEVEN -> ReminderScenario.LIGHT_UNEVEN
+        ReminderReason.SEDENTARY -> ReminderScenario.SEDENTARY
+        ReminderReason.AWAY -> ReminderScenario.AWAY
+        ReminderReason.CAMERA_MOVED -> ReminderScenario.CAMERA_MOVED
     }
 
     fun resourceId(event: RiskEvent, persona: ReminderPersona): Int =
         resourceId(scenario(event), persona)
 
     fun resourceId(scenario: ReminderScenario, persona: ReminderPersona): Int = when (scenario) {
-        ReminderScenario.DISTANCE_LIGHT -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_distance_light_gentle
-            ReminderPersona.COACH -> R.string.reminder_distance_light_coach
-            ReminderPersona.STRICT -> R.string.reminder_distance_light_strict
-        }
-        ReminderScenario.DISTANCE_SUSTAINED -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_distance_sustained_gentle
-            ReminderPersona.COACH -> R.string.reminder_distance_sustained_coach
-            ReminderPersona.STRICT -> R.string.reminder_distance_sustained_strict
-        }
-        ReminderScenario.POSTURE_LIGHT -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_posture_light_gentle
-            ReminderPersona.COACH -> R.string.reminder_posture_light_coach
-            ReminderPersona.STRICT -> R.string.reminder_posture_light_strict
-        }
-        ReminderScenario.POSTURE_SUSTAINED -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_posture_sustained_gentle
-            ReminderPersona.COACH -> R.string.reminder_posture_sustained_coach
-            ReminderPersona.STRICT -> R.string.reminder_posture_sustained_strict
-        }
-        ReminderScenario.DROWSINESS_LIGHT -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_drowsiness_light_gentle
-            ReminderPersona.COACH -> R.string.reminder_drowsiness_light_coach
-            ReminderPersona.STRICT -> R.string.reminder_drowsiness_light_strict
-        }
-        ReminderScenario.DROWSINESS_MODERATE -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_drowsiness_moderate_gentle
-            ReminderPersona.COACH -> R.string.reminder_drowsiness_moderate_coach
-            ReminderPersona.STRICT -> R.string.reminder_drowsiness_moderate_strict
-        }
-        ReminderScenario.DROWSINESS_SEVERE -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_drowsiness_severe_gentle
-            ReminderPersona.COACH -> R.string.reminder_drowsiness_severe_coach
-            ReminderPersona.STRICT -> R.string.reminder_drowsiness_severe_strict
-        }
-        ReminderScenario.LIGHT_DARK -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_light_dark_gentle
-            ReminderPersona.COACH -> R.string.reminder_light_dark_coach
-            ReminderPersona.STRICT -> R.string.reminder_light_dark_strict
-        }
-        ReminderScenario.LIGHT_BACKLIGHT -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_light_backlight_gentle
-            ReminderPersona.COACH -> R.string.reminder_light_backlight_coach
-            ReminderPersona.STRICT -> R.string.reminder_light_backlight_strict
-        }
-        ReminderScenario.LIGHT_UNEVEN -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_light_uneven_gentle
-            ReminderPersona.COACH -> R.string.reminder_light_uneven_coach
-            ReminderPersona.STRICT -> R.string.reminder_light_uneven_strict
-        }
-        ReminderScenario.SEDENTARY -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_sedentary_gentle
-            ReminderPersona.COACH -> R.string.reminder_sedentary_coach
-            ReminderPersona.STRICT -> R.string.reminder_sedentary_strict
-        }
-        ReminderScenario.OFF_SCREEN -> when (persona) {
-            ReminderPersona.GENTLE -> R.string.reminder_off_screen_gentle
-            ReminderPersona.COACH -> R.string.reminder_off_screen_coach
-            ReminderPersona.STRICT -> R.string.reminder_off_screen_strict
-        }
+        ReminderScenario.DISTANCE -> personaResource(
+            persona,
+            R.string.reminder_voice_distance_gentle,
+            R.string.reminder_voice_distance_coach,
+            R.string.reminder_voice_distance_strict,
+        )
+        ReminderScenario.HEAD_DOWN -> personaResource(
+            persona,
+            R.string.reminder_voice_head_down_gentle,
+            R.string.reminder_voice_head_down_coach,
+            R.string.reminder_voice_head_down_strict,
+        )
+        ReminderScenario.LEANING_FORWARD -> personaResource(
+            persona,
+            R.string.reminder_voice_leaning_forward_gentle,
+            R.string.reminder_voice_leaning_forward_coach,
+            R.string.reminder_voice_leaning_forward_strict,
+        )
+        ReminderScenario.SHOULDER_TILT -> personaResource(
+            persona,
+            R.string.reminder_voice_shoulder_tilt_gentle,
+            R.string.reminder_voice_shoulder_tilt_coach,
+            R.string.reminder_voice_shoulder_tilt_strict,
+        )
+        ReminderScenario.LOOKING_AT_DEVICE -> personaResource(
+            persona,
+            R.string.reminder_voice_looking_device_gentle,
+            R.string.reminder_voice_looking_device_coach,
+            R.string.reminder_voice_looking_device_strict,
+        )
+        ReminderScenario.DISTRACTED_LEFT -> personaResource(
+            persona,
+            R.string.reminder_voice_distracted_left_gentle,
+            R.string.reminder_voice_distracted_left_coach,
+            R.string.reminder_voice_distracted_left_strict,
+        )
+        ReminderScenario.DISTRACTED_RIGHT -> personaResource(
+            persona,
+            R.string.reminder_voice_distracted_right_gentle,
+            R.string.reminder_voice_distracted_right_coach,
+            R.string.reminder_voice_distracted_right_strict,
+        )
+        ReminderScenario.DROWSINESS_LIGHT -> personaResource(
+            persona,
+            R.string.reminder_voice_drowsiness_light_gentle,
+            R.string.reminder_voice_drowsiness_light_coach,
+            R.string.reminder_voice_drowsiness_light_strict,
+        )
+        ReminderScenario.DROWSINESS_MODERATE -> personaResource(
+            persona,
+            R.string.reminder_voice_drowsiness_moderate_gentle,
+            R.string.reminder_voice_drowsiness_moderate_coach,
+            R.string.reminder_voice_drowsiness_moderate_strict,
+        )
+        ReminderScenario.DROWSINESS_SEVERE -> personaResource(
+            persona,
+            R.string.reminder_voice_drowsiness_severe_gentle,
+            R.string.reminder_voice_drowsiness_severe_coach,
+            R.string.reminder_voice_drowsiness_severe_strict,
+        )
+        ReminderScenario.LIGHT_DARK -> personaResource(
+            persona,
+            R.string.reminder_voice_light_dark_gentle,
+            R.string.reminder_voice_light_dark_coach,
+            R.string.reminder_voice_light_dark_strict,
+        )
+        ReminderScenario.LIGHT_BACKLIGHT -> personaResource(
+            persona,
+            R.string.reminder_voice_light_backlight_gentle,
+            R.string.reminder_voice_light_backlight_coach,
+            R.string.reminder_voice_light_backlight_strict,
+        )
+        ReminderScenario.LIGHT_UNEVEN -> personaResource(
+            persona,
+            R.string.reminder_voice_light_uneven_gentle,
+            R.string.reminder_voice_light_uneven_coach,
+            R.string.reminder_voice_light_uneven_strict,
+        )
+        ReminderScenario.SEDENTARY -> personaResource(
+            persona,
+            R.string.reminder_voice_sedentary_gentle,
+            R.string.reminder_voice_sedentary_coach,
+            R.string.reminder_voice_sedentary_strict,
+        )
+        ReminderScenario.AWAY -> personaResource(
+            persona,
+            R.string.reminder_voice_away_gentle,
+            R.string.reminder_voice_away_coach,
+            R.string.reminder_voice_away_strict,
+        )
+        ReminderScenario.CAMERA_MOVED -> personaResource(
+            persona,
+            R.string.reminder_voice_camera_moved_gentle,
+            R.string.reminder_voice_camera_moved_coach,
+            R.string.reminder_voice_camera_moved_strict,
+        )
+    }
+
+    fun titleResourceId(scenario: ReminderScenario): Int = when (scenario) {
+        ReminderScenario.DISTANCE -> R.string.reminder_title_distance
+        ReminderScenario.HEAD_DOWN,
+        ReminderScenario.LEANING_FORWARD,
+        ReminderScenario.SHOULDER_TILT,
+        -> R.string.reminder_title_posture
+        ReminderScenario.LOOKING_AT_DEVICE,
+        ReminderScenario.DISTRACTED_LEFT,
+        ReminderScenario.DISTRACTED_RIGHT,
+        -> R.string.reminder_title_attention
+        ReminderScenario.DROWSINESS_LIGHT,
+        ReminderScenario.DROWSINESS_MODERATE,
+        ReminderScenario.DROWSINESS_SEVERE,
+        -> R.string.reminder_title_drowsiness
+        ReminderScenario.LIGHT_DARK,
+        ReminderScenario.LIGHT_BACKLIGHT,
+        ReminderScenario.LIGHT_UNEVEN,
+        -> R.string.reminder_title_light
+        ReminderScenario.SEDENTARY -> R.string.reminder_title_sedentary
+        ReminderScenario.AWAY -> R.string.reminder_title_away
+        ReminderScenario.CAMERA_MOVED -> R.string.reminder_title_camera
+    }
+
+    private fun personaResource(
+        persona: ReminderPersona,
+        gentle: Int,
+        coach: Int,
+        strict: Int,
+    ): Int = when (persona) {
+        ReminderPersona.GENTLE -> gentle
+        ReminderPersona.COACH -> coach
+        ReminderPersona.STRICT -> strict
     }
 }

@@ -10,13 +10,13 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * T3-03 分级提醒引擎 —— 任务卡标注「最易做烂的功能点」，规则顺序即优先级：
  *
- *   静默 → 短时只记录 → 同事件边缘压制 → 用户延后 → 冷却 → 次数上限 → 延后到休息 → 提醒
+ *   静默 → 短时只记录 → 同事件边缘压制 → 用户延后 → 冷却 → 可选次数上限 → 延后到休息 → 提醒
  *
  * 验收锚点（全部有单测覆盖）：
  * - 短时异常只记录；
  * - 持续风险才提示，且同一事件只提示一次（边缘触发）；
- * - 冷却 ≥3min 100% 生效；
- * - 健康优先 25min 内提醒 ≤3 次。
+ * - 同一具体原因冷却 1.5min 100% 生效；
+ * - 默认不限制全局次数，仍可通过 ReminderPolicy.capPerWindow 显式启用上限。
  */
 class ReminderEngine(
     private val clock: MonotonicClock,
@@ -27,10 +27,10 @@ class ReminderEngine(
     val decisions: StateFlow<List<ReminderDecision>> = _decisions   // P08 页面消费，最多留 20 条
 
     // ---- 引擎状态 ----
-    private val lastRemindAt = HashMap<RiskType, Long>()       // 每类上次提醒时刻
-    private val snoozeUntil = HashMap<RiskType, Long>()        // 每类延后截止时刻
-    private val episodeEnd = HashMap<RiskType, Long>()         // 每类当前持续事件的结束时刻
-    private val episodeRemindedLevel = HashMap<RiskType, RiskLevel>()  // 本事件已提醒的最高等级
+    private val lastRemindAt = HashMap<ReminderReason, Long>()
+    private val snoozeUntil = HashMap<ReminderReason, Long>()
+    private val episodeEnd = HashMap<ReminderReason, Long>()
+    private val episodeRemindedLevel = HashMap<ReminderReason, RiskLevel>()
     private val remindTimes = ArrayDeque<Long>()               // 时间窗内已提醒时刻
     private val shownAt = HashMap<String, Long>()              // reminderId -> 提醒时刻（改善率统计用）
 
@@ -57,35 +57,37 @@ class ReminderEngine(
         if (silentMode) return ReminderDecision(e, ReminderAction.SILENT_LOGGED, "静默模式")
 
         // 2. 短时异常只记录
-        val persist = policy.persistMsByType[e.type] ?: 15_000L
+        val reason = policy.reasonFor(e)
+        val persist = policy.persistMsFor(e)
         if (e.durationMs < persist) return ReminderDecision(e, ReminderAction.LOG_ONLY, "短时只记录(${persist / 1000}s)")
 
         // 3. 同一持续事件只提醒一次（间隔 ≤episodeGapMs 视为同一事件）；升级可再提醒
-        val prevEnd = episodeEnd[e.type]
+        val prevEnd = episodeEnd[reason]
         val sameEpisode = prevEnd != null && e.startMs - prevEnd <= policy.episodeGapMs
         if (sameEpisode) {
-            val reminded = episodeRemindedLevel[e.type]
+            val reminded = episodeRemindedLevel[reason]
             if (reminded != null && e.level.ordinal <= reminded.ordinal) {
                 return ReminderDecision(e, ReminderAction.EDGE_SUPPRESSED, "同事件边缘压制")
             }
         }
 
         // 4. 用户延后窗口
-        val snooze = snoozeUntil[e.type]
+        val snooze = snoozeUntil[reason]
         if (snooze != null && now < snooze) {
             return ReminderDecision(e, ReminderAction.SNOOZE_SUPPRESSED, "用户延后中")
         }
 
-        // 5. 冷却 ≥3min（按类型）
-        val last = lastRemindAt[e.type]
+        // 5. 同一具体原因冷却 1.5min
+        val last = lastRemindAt[reason]
         if (last != null && now - last < policy.cooldownMs) {
             return ReminderDecision(e, ReminderAction.COOLDOWN_SUPPRESSED, "冷却${policy.cooldownMs / 1000}s")
         }
 
-        // 6. 时间窗次数上限（健康优先验收：25min ≤3 次）
+        // 6. 可选时间窗次数上限；默认关闭
         while (remindTimes.isNotEmpty() && now - remindTimes.first() > policy.capWindowMs) remindTimes.removeFirst()
-        if (remindTimes.size >= policy.capPerWindow) {
-            return ReminderDecision(e, ReminderAction.CAP_SUPPRESSED, "窗口内上限${policy.capPerWindow}次")
+        val cap = policy.capPerWindow
+        if (cap != null && remindTimes.size >= cap) {
+            return ReminderDecision(e, ReminderAction.CAP_SUPPRESSED, "窗口内上限${cap}次")
         }
 
         // 7. 延后到休息（SEVERE 永不延后）
@@ -95,24 +97,25 @@ class ReminderEngine(
         }
 
         // 8. 提醒
-        val reminderId = "R$now-${e.type.name}"
+        val reminderId = "R$now-${reason.name}"
         return ReminderDecision(e, ReminderAction.REMIND, "持续风险提示", reminderId)
     }
 
     private fun record(e: RiskEvent, d: ReminderDecision, now: Long) {
+        val reason = policy.reasonFor(e)
         _decisions.value = (_decisions.value + d).takeLast(20)
         when (d.action) {
             ReminderAction.REMIND -> {
-                lastRemindAt[e.type] = now
+                lastRemindAt[reason] = now
                 remindTimes.addLast(now)
-                episodeEnd[e.type] = e.startMs + e.durationMs
-                val prev = episodeRemindedLevel[e.type]
-                if (prev == null || e.level.ordinal > prev.ordinal) episodeRemindedLevel[e.type] = e.level
+                episodeEnd[reason] = e.startMs + e.durationMs
+                val prev = episodeRemindedLevel[reason]
+                if (prev == null || e.level.ordinal > prev.ordinal) episodeRemindedLevel[reason] = e.level
                 shownAt[d.reminderId!!] = now
                 tracker.log(TrackEvent(0L, now, EventTypes.REMINDER_SHOWN, refId = d.reminderId, detail = "${e.type}:${e.level}"))
             }
             ReminderAction.DEFER_TO_REST -> {
-                episodeEnd[e.type] = e.startMs + e.durationMs
+                episodeEnd[reason] = e.startMs + e.durationMs
                 tracker.log(TrackEvent(0L, now, EventTypes.REMINDER_DEFERRED, detail = "${e.type}:${e.level}"))
             }
             else -> Unit
@@ -121,7 +124,8 @@ class ReminderEngine(
 
     /** 用户在提醒上点「延后」 */
     fun snooze(type: RiskType) {
-        snoozeUntil[type] = clock.nowMs() + policy.snoozeMs
+        val until = clock.nowMs() + policy.snoozeMs
+        ReminderReason.entries.filter { it.riskType == type }.forEach { snoozeUntil[it] = until }
     }
 
     /** 风险解除：通知引擎记录「提醒后 60s 内恢复」（T6-02 提醒改善率数据源） */

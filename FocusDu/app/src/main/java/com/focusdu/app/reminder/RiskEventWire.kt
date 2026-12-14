@@ -1,94 +1,129 @@
 package com.focusdu.app.reminder
 
 import com.focusdu.app.core.MonotonicClock
-import com.focusdu.app.pomodoro.Phase
-import com.focusdu.app.pomodoro.PomodoroEngine
-import com.focusdu.app.pomodoro.PomodoroState
 import com.focusdu.app.vision.StateStreamDebouncer
-import com.focusdu.app.vision.protocol.FusionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * ★ 骨架演示接线：把实时状态流转成 RiskEvent 喂给提醒引擎。
- * R4 真引擎上线后（T2-09/T2-03 输出事件）直接替换本类 —— 提醒引擎本身不用动。
+ * 将实时融合状态映射为具体提醒原因。
  *
- * 规则（演示口径，阈值最终以 R4 为准）：
- * - 持续达到该类型 persist 阈值才投递（引擎仍会按自己的规则过滤一遍）；
- * - 持续 2×阈值 → MODERATE，4×阈值 → SEVERE（升级时重新投递）；
- * - SEVERE + 健康优先番茄 → 触发提前休息（T3-01）。
+ * - 姿态、注意力、光照、久坐都保留独立原因；
+ * - 状态必须持续达到 ReminderReason.persistMs 才投递；
+ * - 多个原因同时成立时只投递最高优先级原因；
+ * - 每个原因单独冷却，默认不限制全局提醒次数。
  */
 class RiskEventWire(
     private val clock: MonotonicClock,
     private val reminderEngine: ReminderEngine,
-    private val pomodoroEngine: PomodoroEngine,
     private val ui: StateFlow<StateStreamDebouncer.UiState>,
-    private val pomodoroState: StateFlow<PomodoroState>,
+    private val focusActive: () -> Boolean,
+    private val onSevereRisk: suspend () -> Unit,
 ) {
-    private var lastEmitted: Pair<FusionState, RiskLevel>? = null
-    private val openReminders = HashMap<RiskType, String>()
+    private var currentSelected: ReminderReason? = null
+    private var lastEmitted: Pair<ReminderReason, RiskLevel>? = null
+    private val candidateSince = HashMap<ReminderReason, Long>()
+    private val openReminders = HashMap<ReminderReason, String>()
 
     fun start(scope: CoroutineScope) {
         scope.launch {
-            ui.collect { handle(it) }
+            ui.collect { onUiState(it) }
         }
     }
 
-    private suspend fun handle(u: StateStreamDebouncer.UiState) {
+    internal suspend fun onUiState(u: StateStreamDebouncer.UiState) {
         when (u) {
             is StateStreamDebouncer.UiState.Live -> handleLive(u)
-            else -> {
-                // 断流或空闲时并不知道用户是否恢复：只关闭未决提醒，不记「风险解除」，
-                // 否则相机关闭、切到后台都会被算成 60 秒内恢复，虚增报告里的改善率。
-                lastEmitted = null
-                openReminders.clear()
-            }
+            else -> resetAll()
         }
     }
 
     private suspend fun handleLive(u: StateStreamDebouncer.UiState.Live) {
-        val mapping = when (u.state) {
-            FusionState.NEAR -> RiskType.DISTANCE
-            FusionState.HEAD_DOWN,
-            FusionState.LEANING_FORWARD,
-            FusionState.SHOULDER_TILT,
-            -> RiskType.POSTURE
-            FusionState.DROWSY -> RiskType.DROWSINESS
-            FusionState.AWAY -> RiskType.OFF_SCREEN
-            else -> null
+        if (!focusActive()) {
+            resetAll()
+            return
         }
-        val type = mapping ?: run {
+
+        val now = clock.nowMs()
+        val candidates = ReminderReasonResolver.candidates(
+            state = u.state,
+            lightClass = u.lightClass,
+            continuousSittingMs = u.continuousSittingMs,
+        )
+        candidateSince.keys.retainAll(candidates)
+        candidates.forEach { candidateSince.putIfAbsent(it, now) }
+        clearOpenRemindersExcept(candidates)
+
+        val reason = ReminderReasonResolver.select(
+            state = u.state,
+            lightClass = u.lightClass,
+            continuousSittingMs = u.continuousSittingMs,
+        )
+        if (reason == null) {
+            currentSelected = null
             lastEmitted = null
             clearOpenReminders()
             return
         }
-        if (pomodoroState.value.phase != Phase.FOCUS) return   // 休息期不提醒
+        if (currentSelected != reason) {
+            currentSelected = reason
+            lastEmitted = null
+        }
 
-        val persist = reminderEngine.policy.persistMsByType[type] ?: 15_000L
-        val duration = clock.nowMs() - u.sinceMs
+        val duration = if (reason == ReminderReason.SEDENTARY) {
+            u.continuousSittingMs
+        } else {
+            now - (candidateSince[reason] ?: now)
+        }
+        if (duration < reason.persistMs) return
+
         val level = when {
-            duration >= persist * 4 -> RiskLevel.SEVERE
-            duration >= persist * 2 -> RiskLevel.MODERATE
+            duration >= reason.persistMs * 4 -> RiskLevel.SEVERE
+            duration >= reason.persistMs * 2 -> RiskLevel.MODERATE
             else -> RiskLevel.LIGHT
         }
-        if (duration < persist) return
-
-        val key = u.state to level
+        val key = reason to level
         if (key == lastEmitted) return
         lastEmitted = key
 
-        val decision = reminderEngine.onRiskEvent(RiskEvent(type, level, u.sinceMs, duration))
+        val event = RiskEvent(
+            type = reason.riskType,
+            level = level,
+            startMs = now - duration,
+            durationMs = duration,
+            reason = reason,
+        )
+        val decision = reminderEngine.onRiskEvent(event)
         if (decision.action == ReminderAction.REMIND && decision.reminderId != null) {
-            openReminders[type] = decision.reminderId
+            openReminders[reason] = decision.reminderId
         }
         if (level == RiskLevel.SEVERE) {
-            pomodoroEngine.onSevereRisk()
+            onSevereRisk()
+        }
+    }
+
+    private suspend fun clearOpenRemindersExcept(active: Set<ReminderReason>) {
+        val iterator = openReminders.iterator()
+        while (iterator.hasNext()) {
+            val (reason, id) = iterator.next()
+            if (reason !in active) {
+                reminderEngine.onRiskCleared(id)
+                iterator.remove()
+            }
         }
     }
 
     private suspend fun clearOpenReminders() {
         for ((_, id) in openReminders) reminderEngine.onRiskCleared(id)
+        openReminders.clear()
+    }
+
+    private fun resetAll() {
+        currentSelected = null
+        lastEmitted = null
+        candidateSince.clear()
+        // 断流或暂停无法确认风险是否恢复：只关闭未决提醒，不记录“风险解除”。
         openReminders.clear()
     }
 }

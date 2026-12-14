@@ -31,6 +31,7 @@ import com.focusdu.app.pomodoro.PomodoroService
 import com.focusdu.app.reminder.RiskType
 import com.focusdu.app.reminder.ReminderMessageResolver
 import com.focusdu.app.reminder.ReminderPersona
+import com.focusdu.app.reminder.ReminderScenario
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationPromptGate
 import com.focusdu.app.vision.CalibrationState
@@ -76,6 +77,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val calibration = container.calibrationSession.state
     val restrictedPackages = container.guardSettings.restrictedPackages
     val reminderPersona = container.reminderPreferences.persona
+    val voiceReminderEnabled = container.reminderPreferences.voiceEnabled
     val trainingScene = container.scenePreferences.scene
     val customFocusMinutes = container.pomodoroPreferences.customFocusMinutes
 
@@ -245,6 +247,17 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     fun setDefer(enabled: Boolean) { container.reminderEngine.deferMode = enabled }
     fun setReminderPersona(persona: ReminderPersona) =
         container.reminderPreferences.setPersona(persona)
+    fun setVoiceReminderEnabled(enabled: Boolean) =
+        container.reminderPreferences.setVoiceEnabled(enabled)
+    fun previewReminderVoice(): Boolean {
+        val text = container.appContext.getString(
+            ReminderMessageResolver.resourceId(
+                ReminderScenario.HEAD_DOWN,
+                reminderPersona.value,
+            ),
+        )
+        return container.reminderVoicePlayer.preview(text)
+    }
 
     fun reminderText(event: com.focusdu.app.reminder.RiskEvent): String =
         container.appContext.getString(

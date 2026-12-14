@@ -88,13 +88,16 @@ class PomodoroService : Service() {
 
     private fun postReminderNotification(d: ReminderDecision) {
         val persona = container.reminderPreferences.persona.value
-        val message = getString(ReminderMessageResolver.resourceId(d.event, persona))
-        val levelText = getString(
-            when (d.event.level) {
-                RiskLevel.LIGHT -> R.string.reminder_level_light
-                RiskLevel.MODERATE -> R.string.reminder_level_moderate
-                RiskLevel.SEVERE -> R.string.reminder_level_severe
-            }
+        val scenario = ReminderMessageResolver.scenario(d.event)
+        val message = getString(ReminderMessageResolver.resourceId(scenario, persona))
+        val voiceStarted = container.reminderVoicePlayer.speak(message)
+        val channel = if (voiceStarted) {
+            FocusDuApp.CHANNEL_REMINDER_VOICE
+        } else {
+            FocusDuApp.CHANNEL_REMINDER
+        }
+        val category = getString(
+            ReminderMessageResolver.titleResourceId(scenario),
         )
         val contentIntent = android.app.PendingIntent.getActivity(
             this, REQUEST_CODE_REMINDER,
@@ -103,9 +106,9 @@ class PomodoroService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(this, FocusDuApp.CHANNEL_REMINDER)
+        val notification = NotificationCompat.Builder(this, channel)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(getString(R.string.reminder_notif_title_fmt, levelText))
+            .setContentTitle(getString(R.string.reminder_notif_title_fmt, category))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(contentIntent)

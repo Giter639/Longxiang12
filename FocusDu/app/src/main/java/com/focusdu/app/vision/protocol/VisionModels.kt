@@ -63,6 +63,7 @@ data class VisionSample(
     val lightClass: String,       // normal/dark/backlight/glare/uneven/night
     // 在场
     val atDesk: Boolean,
+    val continuousSittingMs: Long = 0L,
     val offScreenRatio: Float,    // 视线离开屏幕占比
     val headStability: Float,
     // 算法判定层（阈值归 R4）

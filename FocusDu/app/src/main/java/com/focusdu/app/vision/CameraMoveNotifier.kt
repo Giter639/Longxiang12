@@ -13,6 +13,10 @@ import androidx.core.app.NotificationManagerCompat
 import com.focusdu.app.FocusDuApp
 import com.focusdu.app.MainActivity
 import com.focusdu.app.R
+import com.focusdu.app.reminder.ReminderMessageResolver
+import com.focusdu.app.reminder.ReminderPreferences
+import com.focusdu.app.reminder.ReminderScenario
+import com.focusdu.app.reminder.ReminderVoicePlayer
 
 /**
  * Sound + notification for a camera mount change.
@@ -21,16 +25,32 @@ import com.focusdu.app.R
  * notification permission/channel is disabled while the app is visible, a two-tone fallback cue
  * is played directly so the warning is not silent.
  */
-class CameraMoveNotifier(context: Context) {
+class CameraMoveNotifier(
+    context: Context,
+    private val reminderPreferences: ReminderPreferences,
+    private val voicePlayer: ReminderVoicePlayer,
+) {
     private val appContext = context.applicationContext
     private val app = appContext as FocusDuApp
     private val handler = Handler(Looper.getMainLooper())
     private var activeTone: ToneGenerator? = null
 
     fun notifyMovement() {
-        if (notificationsUsable()) {
-            postNotification()
-        } else if (app.isAppVisible && soundAllowed()) {
+        val voiceText = appContext.getString(
+            ReminderMessageResolver.resourceId(
+                ReminderScenario.CAMERA_MOVED,
+                reminderPreferences.persona.value,
+            ),
+        )
+        val voiceStarted = voicePlayer.speak(voiceText)
+        val channel = if (voiceStarted) {
+            FocusDuApp.CHANNEL_CAMERA_MOVE_VOICE
+        } else {
+            FocusDuApp.CHANNEL_CAMERA_MOVE
+        }
+        if (notificationsUsable(channel)) {
+            postNotification(channel, voiceText)
+        } else if (!voiceStarted && app.isAppVisible && soundAllowed()) {
             playShortCue()
         }
     }
@@ -42,14 +62,14 @@ class CameraMoveNotifier(context: Context) {
         activeTone = null
     }
 
-    private fun notificationsUsable(): Boolean {
+    private fun notificationsUsable(channelId: String): Boolean {
         if (!NotificationManagerCompat.from(appContext).areNotificationsEnabled()) return false
         val channel = appContext.getSystemService(NotificationManager::class.java)
-            .getNotificationChannel(FocusDuApp.CHANNEL_CAMERA_MOVE)
+            .getNotificationChannel(channelId)
         return channel?.importance?.let { it != NotificationManager.IMPORTANCE_NONE } == true
     }
 
-    private fun postNotification() {
+    private fun postNotification(channelId: String, body: String) {
         val contentIntent = PendingIntent.getActivity(
             appContext,
             REQUEST_CODE,
@@ -58,14 +78,15 @@ class CameraMoveNotifier(context: Context) {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(appContext, FocusDuApp.CHANNEL_CAMERA_MOVE)
+        val category = appContext.getString(
+            ReminderMessageResolver.titleResourceId(ReminderScenario.CAMERA_MOVED),
+        )
+        val title = appContext.getString(R.string.reminder_notif_title_fmt, category)
+        val notification = NotificationCompat.Builder(appContext, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(appContext.getString(R.string.camera_move_notification_title))
-            .setContentText(appContext.getString(R.string.camera_move_notification_body))
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText(appContext.getString(R.string.camera_move_notification_body)),
-            )
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(contentIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

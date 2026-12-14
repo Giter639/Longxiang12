@@ -22,14 +22,24 @@ class ReminderPreferences(context: Context) {
         ReminderPersona.fromStorage(prefs.getString(KEY_PERSONA, null))
     )
     val persona: StateFlow<ReminderPersona> = _persona.asStateFlow()
+    private val _voiceEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_VOICE_ENABLED, true),
+    )
+    val voiceEnabled: StateFlow<Boolean> = _voiceEnabled.asStateFlow()
 
     fun setPersona(persona: ReminderPersona) {
         prefs.edit().putString(KEY_PERSONA, persona.storageValue).apply()
         _persona.value = persona
     }
 
+    fun setVoiceEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VOICE_ENABLED, enabled).apply()
+        _voiceEnabled.value = enabled
+    }
+
     private companion object {
         const val PREFS = "reminder_preferences"
         const val KEY_PERSONA = "reminder_persona"
+        const val KEY_VOICE_ENABLED = "reminder_voice_enabled"
     }
 }
