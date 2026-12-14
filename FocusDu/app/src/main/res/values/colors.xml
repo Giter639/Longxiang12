@@ -24,5 +24,11 @@
     <color name="focusdu_break_blue">#3B7EA1</color>
     <color name="focusdu_break_tint">#E8F1F6</color>
 
+    <!-- X57 报告可视化扩展色：保持低饱和，避免七类图表过度跳色 -->
+    <color name="focusdu_chart_forward">#C8784E</color>
+    <color name="focusdu_chart_light">#C7A34B</color>
+    <color name="focusdu_chart_sedentary">#8A7A5D</color>
+    <color name="focusdu_chart_neutral">#9B9F9A</color>
+
     <color name="ic_launcher_background">#2E7D6B</color>
 </resources>

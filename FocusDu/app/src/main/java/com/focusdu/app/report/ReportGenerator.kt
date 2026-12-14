@@ -68,6 +68,32 @@ class ReportGenerator(
 
     suspend fun recent(n: Int): List<ReportEntity> = db.reportDao().recent(n)
 
+    /** P12 数据可视化页所需的同口径结构化数据；不从展示字符串反解析。 */
+    suspend fun dashboard(sessionId: Long): ReportDashboardData? {
+        val report = db.reportDao().bySession(sessionId) ?: return null
+        val session = db.sessionDao().byId(sessionId) ?: return null
+        val eventEntities = db.trackEventDao().bySession(sessionId)
+        if (eventEntities.isEmpty()) return null
+        val events = eventEntities.map {
+            TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
+        }
+        val sampleCount = db.visionSampleDao().countForSession(sessionId)
+        val metrics = MetricsCalculator.calculate(events, sampleCount).withStoredReliability(report)
+        val history = db.reportDao().recent(8).filter {
+            it.sessionId != sessionId &&
+                it.completeness >= MetricDefs.MIN_RELIABLE_COMPLETENESS
+        }
+        val restSummary = events.lastOrNull { it.type == EventTypes.REST_VALIDATED }?.detail
+        return ReportDashboardBuilder.build(
+            report = report,
+            session = session,
+            events = events,
+            metrics = metrics,
+            history = history,
+            restSummary = restSummary,
+        )
+    }
+
     /** Minimal, de-identified report context for the opt-in DeepSeek report action. */
     suspend fun coachContext(sessionId: Long): CoachReportContext? {
         val report = db.reportDao().bySession(sessionId) ?: return null

@@ -1,65 +1,595 @@
 package com.focusdu.app.ui.pages
 
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.content.res.ColorStateList
 import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.focusdu.app.R
-import com.focusdu.app.ai.AiReportInsight
 import com.focusdu.app.ai.CoachInsightSource
 import com.focusdu.app.data.db.ReportEntity
-import com.focusdu.app.databinding.FragmentPageBinding
 import com.focusdu.app.report.HistoryComparator
+import com.focusdu.app.report.ReportDashboardData
+import com.focusdu.app.report.ReportRiskKind
 import com.focusdu.app.ui.common.AppSessionViewModel
 import com.focusdu.app.ui.common.BasePageFragment
+import com.focusdu.app.ui.common.ReportComparisonView
+import com.focusdu.app.ui.common.ReportDonutView
+import com.focusdu.app.ui.common.ReportRingView
+import com.focusdu.app.ui.common.ReportTimelineView
 import com.focusdu.app.ui.common.TrendLineChart
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * P12–P14：报告与对比。数据全部来自 Room 埋点重算（口径见 MetricDefs，D5 前与 R2 定稿）。
  */
 
-/** P12 本轮报告 —— R1（T6-01 结束 3s 内出报告 / T6-02 指标引擎）：按 docx 七区块卡片化 */
+/** P12 本轮报告：交互式数据总览，所有值均从同一份埋点重算。 */
 class P12RoundReportPage : BasePageFragment() {
-    override val ownerTag = "R1 报告 T6-01/T6-02 · 口径 DRAFT_v0.1 待 R2 定稿"
-    override val hintText = "按 docx 报告内容表分七个区块展示（摘要/风险构成/干预效果/休息恢复/历史对比/可信度/建议），数据全部来自埋点重算。"
+    override val ownerTag = "R1 报告 T6-01/T6-02 · X57 数据可视化"
+    override val hintText = "环形图、风险构成、专注时间线和历史对比均来自本地埋点重算。"
 
     private var currentReport: ReportEntity? = null
+    private lateinit var dashboardRoot: LinearLayout
+    private lateinit var aiBody: LinearLayout
+    private lateinit var aiToggleButton: MaterialButton
+    private lateinit var localSuggestionsText: TextView
     private lateinit var aiConfigStatus: TextView
     private lateinit var aiRuntimeStatus: TextView
     private lateinit var aiInsightText: TextView
     private lateinit var aiSuggestionsText: TextView
     private lateinit var aiQaLog: TextView
-    private lateinit var aiQuestionInput: android.widget.EditText
+    private lateinit var aiQuestionInput: EditText
     private lateinit var aiGenerateButton: MaterialButton
     private lateinit var aiSendButton: MaterialButton
+    private var aiExpanded = false
 
-    override fun onPageReady(view: android.view.View) {
-        addAiCoachCard()
-        addButton("生成本轮报告") {
+    override fun onPageReady(view: View) {
+        addPrimaryButton(getString(R.string.btn_generate_report)) {
             viewLifecycleOwner.lifecycleScope.launch {
                 val report = vm.generateReport()
-                binding.pageStatus.text = report?.let(::displaySummary)
-                    ?: "暂无可生成报告的会话 —— 先在 P06 开始并完成（或放弃）一轮番茄"
-                report?.let {
-                    useReport(it)
-                    renderSections(vm.reportSections(it.sessionId))
+                if (report == null) {
+                    renderNoReport()
+                } else {
+                    loadReport(report)
                 }
             }
         }
+        dashboardRoot = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        binding.pageBody.addView(dashboardRoot)
+        addAiCoachCard()
+
         viewLifecycleOwner.lifecycleScope.launch {
-            vm.latestReport()?.let { r ->
-                binding.pageStatus.text = displaySummary(r)
-                useReport(r)
-                renderSections(vm.reportSections(r.sessionId))
-            }
+            val report = vm.latestReport()
+            if (report == null) renderNoReport() else loadReport(report)
         }
         viewLifecycleOwner.lifecycleScope.launch {
             vm.aiCoachUi.collect(::renderAiState)
         }
+    }
+
+    private suspend fun loadReport(report: ReportEntity) {
+        currentReport = report
+        vm.openAiReport(report.sessionId)
+        val dashboard = vm.reportDashboard(report.sessionId)
+        if (dashboard == null) {
+            renderNoReport()
+        } else {
+            renderDashboard(dashboard)
+        }
+        renderAiState(vm.aiCoachUi.value)
+    }
+
+    private fun renderNoReport() {
+        dashboardRoot.removeAllViews()
+        updateLocalSuggestions(emptyList())
+        binding.pageStatus.text = getString(R.string.p12_dashboard_no_report)
+        val card = addCard(getString(R.string.p12_dashboard_insufficient_title), dashboardRoot)
+        card.addView(bodyText(getString(R.string.p12_dashboard_no_report), 13f, R.color.focusdu_ink_secondary))
+    }
+
+    private fun renderDashboard(data: ReportDashboardData) {
+        dashboardRoot.removeAllViews()
+        binding.pageStatus.text = getString(R.string.p12_dashboard_page_status)
+        updateLocalSuggestions(data.suggestions)
+        if (!data.metrics.canSupportConclusions) {
+            renderInsufficient(data)
+            return
+        }
+        renderSummary(data)
+        renderDistribution(data)
+        renderTimeline(data)
+        renderMiniMetrics(data)
+        renderComparison(data)
+    }
+
+    private fun renderInsufficient(data: ReportDashboardData) {
+        val card = addCard(getString(R.string.p12_dashboard_insufficient_title), dashboardRoot)
+        card.addView(bodyText(
+            getString(
+                R.string.p12_dashboard_insufficient_body_fmt,
+                data.metrics.sampleCount,
+                data.metrics.expectedSamples,
+                (data.metrics.completeness * 100).roundToInt(),
+            ),
+            13f,
+            R.color.focusdu_ink_secondary,
+        ))
+    }
+
+    private fun renderSummary(data: ReportDashboardData) {
+        val ctx = requireContext()
+        val card = addCard(null, dashboardRoot)
+        val head = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(ctx).apply {
+            text = data.session.taskTitleSnapshot ?: getString(R.string.p06_task_free)
+            textSize = 18f
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val trust = pill(
+            getString(
+                R.string.p12_dashboard_trust_fmt,
+                (data.metrics.completeness * 100).roundToInt(),
+            ),
+            R.color.focusdu_primary_tint,
+            R.color.focusdu_primary_dark,
+        )
+        head.addView(title)
+        head.addView(trust, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(8) })
+        card.addView(head)
+
+        val summary = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(16) }
+        }
+        val ring = ReportRingView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(126), dp(126))
+            val ratio = if (data.metrics.focusMs > 0) {
+                data.metrics.effectiveStudyMs.toFloat() / data.metrics.focusMs
+            } else {
+                0f
+            }
+            configure(
+                progress = ratio,
+                centerText = "${(ratio * 100).roundToInt()}%",
+                labelText = getString(R.string.p12_dashboard_effective),
+            )
+        }
+        val stats = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(14) }
+        }
+        stats.addView(statLine(
+            getString(R.string.p12_dashboard_focus_duration),
+            fmtDuration(data.metrics.focusMs),
+        ))
+        stats.addView(statLine(
+            getString(R.string.p12_dashboard_high_risk),
+            fmtDuration(data.metrics.highRiskMs),
+        ))
+        stats.addView(statLine(
+            getString(R.string.p12_dashboard_reminder_count),
+            getString(R.string.p12_dashboard_count_fmt, data.metrics.reminderCount),
+        ))
+        summary.addView(ring)
+        summary.addView(stats)
+        card.addView(summary)
+    }
+
+    private fun renderDistribution(data: ReportDashboardData) {
+        val ctx = requireContext()
+        val card = addCard(getString(R.string.p12_dashboard_distribution_title), dashboardRoot)
+        card.addView(bodyText(
+            getString(R.string.p12_dashboard_distribution_hint),
+            10f,
+            R.color.focusdu_text_hint,
+        ))
+        val tabs = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+        }
+        val focusTab = dashboardTab(getString(R.string.p12_dashboard_tab_focus))
+        val riskTab = dashboardTab(getString(R.string.p12_dashboard_tab_risk))
+        tabs.addView(focusTab, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        tabs.addView(riskTab, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(6)
+        })
+        card.addView(tabs)
+        val modeContent = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+        }
+        card.addView(modeContent)
+        fun showMode(risk: Boolean) {
+            styleDashboardTab(focusTab, !risk)
+            styleDashboardTab(riskTab, risk)
+            renderDistributionMode(modeContent, data, risk)
+        }
+        focusTab.setOnClickListener { showMode(false) }
+        riskTab.setOnClickListener { showMode(true) }
+        showMode(false)
+    }
+
+    private fun renderDistributionMode(
+        container: LinearLayout,
+        data: ReportDashboardData,
+        riskMode: Boolean,
+    ) {
+        val ctx = requireContext()
+        container.removeAllViews()
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val chartFrame = FrameLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(180), 0.92f)
+        }
+        val donut = ReportDonutView(ctx).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(168), dp(168), Gravity.CENTER)
+        }
+        val center = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(92), dp(92), Gravity.CENTER)
+        }
+        val centerValue = TextView(ctx).apply {
+            gravity = Gravity.CENTER
+            textSize = 17f
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val centerLabel = TextView(ctx).apply {
+            gravity = Gravity.CENTER
+            textSize = 10f
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
+        }
+        center.addView(centerValue)
+        center.addView(centerLabel)
+        chartFrame.addView(donut)
+        chartFrame.addView(center)
+        val legend = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.08f)
+                .apply { marginStart = dp(8) }
+        }
+        val detail = bodyText("", 11f, R.color.focusdu_ink_secondary)
+        detail.setPadding(dp(10), dp(9), dp(10), dp(9))
+        detail.background = roundedBackground(R.color.focusdu_primary_tint, 12)
+        detail.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(8) }
+
+        val segments = if (riskMode) riskSegments(data) else focusSegments(data)
+        val legendViews = linkedMapOf<String, TextView>()
+        val total = segments.sumOf { it.value }.coerceAtLeast(1L)
+
+        fun updateSelection(segment: ReportDonutView.Segment) {
+            val pct = (segment.value.toDouble() / total * 100).roundToInt()
+            centerValue.text = fmtDuration(segment.value)
+            centerLabel.text = "${segment.label} · $pct%"
+            detail.text = if (riskMode) {
+                getString(
+                    R.string.p12_dashboard_risk_detail_fmt,
+                    segment.label,
+                    pct,
+                    fmtDuration(segment.value),
+                )
+            } else {
+                getString(R.string.p12_dashboard_focus_detail_fmt, segment.label, pct)
+            }
+            legendViews.forEach { (key, view) ->
+                view.background = if (key == segment.key) {
+                    roundedBackground(R.color.focusdu_primary_tint, 999)
+                } else {
+                    null
+                }
+                view.setTextColor(ContextCompat.getColor(
+                    ctx,
+                    if (key == segment.key) R.color.focusdu_primary_dark else R.color.focusdu_ink_secondary,
+                ))
+            }
+        }
+
+        segments.forEach { segment ->
+            val item = TextView(ctx).apply {
+                text = segment.label
+                textSize = 10.5f
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(32)
+                isClickable = true
+                isFocusable = true
+                compoundDrawablePadding = dp(6)
+                setPadding(dp(7), dp(4), dp(8), dp(4))
+                setCompoundDrawables(circleDrawable(segment.color), null, null, null)
+                setOnClickListener { donut.select(segment.key) }
+            }
+            legendViews[segment.key] = item
+            legend.addView(item, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(2) })
+        }
+        donut.onSelected = ::updateSelection
+        if (segments.isNotEmpty()) {
+            donut.setData(segments)
+        } else {
+            centerValue.text = getString(R.string.p12_dashboard_dash)
+            centerLabel.text = getString(R.string.p12_dashboard_high_risk_time)
+            detail.text = ""
+        }
+        row.addView(chartFrame)
+        row.addView(legend)
+        container.addView(row)
+        container.addView(detail)
+    }
+
+    private fun renderTimeline(data: ReportDashboardData) {
+        val ctx = requireContext()
+        val card = addCard(getString(R.string.p12_dashboard_timeline_title), dashboardRoot)
+        card.addView(bodyText(
+            getString(R.string.p12_dashboard_timeline_markers_fmt, data.reminderOffsetsMs.size),
+            10f,
+            R.color.focusdu_text_hint,
+        ))
+        if (data.timeline.isEmpty()) {
+            card.addView(bodyText(
+                getString(R.string.p12_dashboard_timeline_empty),
+                12f,
+                R.color.focusdu_ink_secondary,
+            ))
+            return
+        }
+        val totalMs = data.timeline.sumOf { it.durationMs }.coerceAtLeast(1L)
+        val range = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        val rangeStart = bodyText(
+            clockAt(data.session.startedAtWall, 0L),
+            9f,
+            R.color.focusdu_text_hint,
+        )
+        val rangeEnd = bodyText(
+            clockAt(data.session.startedAtWall, totalMs),
+            9f,
+            R.color.focusdu_text_hint,
+        ).apply { gravity = Gravity.END }
+        range.addView(rangeStart, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        range.addView(rangeEnd, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(range)
+
+        val timeline = ReportTimelineView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(50),
+            ).apply { topMargin = dp(4) }
+        }
+        val detailRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedBackground(R.color.focusdu_primary_tint, 12)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        val detailDot = View(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(9) }
+            background = circleDrawable(ContextCompat.getColor(ctx, R.color.focusdu_warning))
+        }
+        val detailText = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val detailTitle = bodyText("", 12f, R.color.focusdu_ink).apply {
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val detailSub = bodyText("", 10f, R.color.focusdu_ink_secondary)
+        detailText.addView(detailTitle)
+        detailText.addView(detailSub)
+        detailRow.addView(detailDot)
+        detailRow.addView(detailText)
+        card.addView(timeline)
+        card.addView(detailRow)
+
+        timeline.onSelected = { segment, _ ->
+            detailDot.background = circleDrawable(stateColor(segment.state))
+            detailTitle.text = getString(
+                R.string.p12_dashboard_timeline_detail_fmt,
+                stateLabel(segment.state),
+                fmtDuration(segment.durationMs),
+            )
+            detailSub.text = getString(
+                R.string.p12_dashboard_timeline_range_fmt,
+                clockAt(data.session.startedAtWall, segment.startOffsetMs),
+                clockAt(data.session.startedAtWall, segment.startOffsetMs + segment.durationMs),
+            )
+        }
+        val selected = data.timeline.indexOfFirst { it.state != "NORMAL" }.takeIf { it >= 0 } ?: 0
+        timeline.setData(
+            data.timeline.map {
+                ReportTimelineView.Segment(
+                    state = it.state,
+                    label = stateLabel(it.state),
+                    startOffsetMs = it.startOffsetMs,
+                    durationMs = it.durationMs,
+                    color = stateColor(it.state),
+                )
+            },
+            data.reminderOffsetsMs,
+            selected,
+        )
+    }
+
+    private fun renderMiniMetrics(data: ReportDashboardData) {
+        val ctx = requireContext()
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        dashboardRoot.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ))
+        val improvementCard = addCard(null, row).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginEnd = dp(6) }
+        }
+        val restCard = addCard(null, row).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(6) }
+        }
+        val improvementRatio = if (data.metrics.reminderCount > 0) {
+            data.metrics.improvementRate.coerceAtLeast(0.0).toFloat()
+        } else {
+            0f
+        }
+        miniMetric(
+            improvementCard,
+            getString(R.string.p12_dashboard_improvement_title),
+            if (data.metrics.reminderCount > 0) {
+                getString(
+                    R.string.p12_dashboard_improvement_value_fmt,
+                    data.metrics.improvementCount,
+                    data.metrics.reminderCount,
+                )
+            } else {
+                getString(R.string.p12_dashboard_dash)
+            },
+            if (data.metrics.reminderCount > 0) {
+                getString(R.string.p12_dashboard_improvement_note)
+            } else {
+                getString(R.string.p12_dashboard_improvement_none)
+            },
+            if (data.metrics.reminderCount > 0) "${(improvementRatio * 100).roundToInt()}%" else "—",
+            improvementRatio,
+            R.color.focusdu_ok,
+        )
+        miniMetric(
+            restCard,
+            getString(R.string.p12_dashboard_rest_title),
+            getString(R.string.p12_dashboard_rest_effective),
+            getString(R.string.p12_dashboard_rest_note_fmt, fmtDuration(data.metrics.effectiveRestMs)),
+            "${data.metrics.effectiveRestCount}",
+            if (data.metrics.effectiveRestCount > 0) 1f else 0f,
+            R.color.focusdu_break_blue,
+        )
+    }
+
+    private fun renderComparison(data: ReportDashboardData) {
+        val ctx = requireContext()
+        val comparison = data.comparison
+        val card = addCard(getString(R.string.p12_dashboard_compare_title), dashboardRoot)
+        if (comparison == null || !comparison.ready) {
+            card.addView(bodyText(
+                comparison?.reason ?: getString(R.string.p12_dashboard_compare_prompt),
+                12f,
+                R.color.focusdu_ink_secondary,
+            ))
+            return
+        }
+        card.addView(bodyText(
+            getString(R.string.p12_dashboard_compare_hint),
+            10f,
+            R.color.focusdu_text_hint,
+        ))
+        val note = bodyText(
+            getString(R.string.p12_dashboard_compare_prompt),
+            10f,
+            R.color.focusdu_ink_secondary,
+        ).apply {
+            setPadding(dp(9), dp(8), dp(9), dp(8))
+            background = roundedBackground(R.color.focusdu_primary_tint, 12)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(4) }
+        }
+        val chart = ReportComparisonView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val viewRows = comparison.rows.map { row ->
+            val reference = row.medianLast7 ?: row.previous ?: row.current
+            val maxValue = maxOf(row.current, row.previous ?: 0.0, reference, 1.0) * 1.15
+            ReportComparisonView.Row(
+                key = row.name,
+                label = row.name,
+                current = row.current,
+                median = reference,
+                maxValue = maxValue,
+                currentText = fmtNumber(row.current),
+                medianText = fmtNumber(reference),
+                betterWhenLower = row.betterWhenLower,
+            )
+        }
+        chart.onSelected = { row ->
+            val reference = row.median
+            val same = abs(reference) < 1e-9 || abs(row.current - reference) / abs(reference) <= 0.05
+            val direction = when {
+                same -> getString(R.string.p12_dashboard_compare_same)
+                row.betterWhenLower && row.current < reference -> getString(R.string.p12_dashboard_compare_better)
+                !row.betterWhenLower && row.current > reference -> getString(R.string.p12_dashboard_compare_better)
+                else -> getString(R.string.p12_dashboard_compare_worse)
+            }
+            note.text = getString(
+                R.string.p12_dashboard_compare_detail_fmt,
+                row.label,
+                row.currentText,
+                row.medianText,
+                direction,
+            )
+        }
+        chart.setRows(viewRows)
+        card.addView(chart)
+        card.addView(note)
     }
 
     private fun addAiCoachCard() {
@@ -67,39 +597,59 @@ class P12RoundReportPage : BasePageFragment() {
         val card = addCard(getString(R.string.p12_ai_section)).apply {
             tag = "ai_coach_card"
         }
-        card.addView(TextView(ctx).apply {
-            setText(R.string.p12_ai_description)
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
-            setLineSpacing(dp(3).toFloat(), 1f)
-        })
-        card.addView(TextView(ctx).apply {
-            setText(R.string.p12_ai_privacy)
-            textSize = 11f
-            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_text_hint))
-            setLineSpacing(dp(2).toFloat(), 1f)
+        aiToggleButton = addButtonInto(card, getString(R.string.p12_dashboard_ai_expand)) {
+            setAiExpanded(!aiExpanded)
+        }
+        aiBody = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) }
-        })
+        }
+        card.addView(aiBody)
+        aiBody.addView(bodyText(
+            getString(R.string.p12_dashboard_local_suggestion_title),
+            13f,
+            R.color.focusdu_ink,
+            bold = true,
+        ))
+        localSuggestionsText = bodyText(
+            getString(R.string.p12_dashboard_local_suggestion_empty),
+            12f,
+            R.color.focusdu_ink_secondary,
+        )
+        aiBody.addView(localSuggestionsText)
+        aiBody.addView(bodyText(
+            getString(R.string.p12_ai_description),
+            12f,
+            R.color.focusdu_ink_secondary,
+            topMarginDp = 12,
+        ))
+        aiBody.addView(bodyText(
+            getString(R.string.p12_ai_privacy),
+            10f,
+            R.color.focusdu_text_hint,
+            topMarginDp = 6,
+        ))
 
         aiConfigStatus = TextView(ctx).apply {
-            textSize = 12f
+            textSize = 11f
             setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_primary_dark))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) }
+            ).apply { topMargin = dp(10) }
         }
-        card.addView(aiConfigStatus)
+        aiBody.addView(aiConfigStatus)
 
         val actionRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) }
+            ).apply { topMargin = dp(6) }
         }
         val configButton = addButtonInto(actionRow, getString(R.string.p12_ai_configure_button)) {
             showAiConfigDialog()
@@ -113,7 +663,7 @@ class P12RoundReportPage : BasePageFragment() {
                 binding.pageStatus.text = getString(R.string.p12_ai_need_report)
             } else if (!vm.aiSettingsSnapshot().configured) {
                 aiRuntimeStatus.text = getString(R.string.p12_ai_error_not_configured)
-                aiRuntimeStatus.visibility = android.view.View.VISIBLE
+                aiRuntimeStatus.visibility = View.VISIBLE
                 showAiConfigDialog()
             } else {
                 vm.generateAiInsight(
@@ -125,64 +675,64 @@ class P12RoundReportPage : BasePageFragment() {
         aiGenerateButton.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(4)
         }
-        card.addView(actionRow)
+        aiBody.addView(actionRow)
 
         aiRuntimeStatus = TextView(ctx).apply {
-            textSize = 12f
+            textSize = 11f
             setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_warning))
-            visibility = android.view.View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) }
-        }
-        card.addView(aiRuntimeStatus)
-
-        aiInsightText = TextView(ctx).apply {
-            textSize = 15f
-            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
-            setLineSpacing(dp(4).toFloat(), 1f)
-            visibility = android.view.View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) }
-        }
-        aiSuggestionsText = TextView(ctx).apply {
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
-            setLineSpacing(dp(4).toFloat(), 1f)
-            visibility = android.view.View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) }
-        }
-        card.addView(aiInsightText)
-        card.addView(aiSuggestionsText)
-
-        card.addView(TextView(ctx).apply {
-            setText(R.string.p12_ai_qa_title)
-            textSize = 14f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(16) }
-        })
-
-        val questionRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(6) }
         }
-        aiQuestionInput = android.widget.EditText(ctx).apply {
-            hint = getString(R.string.p12_ai_qa_hint)
+        aiBody.addView(aiRuntimeStatus)
+
+        aiInsightText = TextView(ctx).apply {
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        }
+        aiSuggestionsText = TextView(ctx).apply {
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+        }
+        aiBody.addView(aiInsightText)
+        aiBody.addView(aiSuggestionsText)
+
+        aiBody.addView(TextView(ctx).apply {
+            setText(R.string.p12_ai_qa_title)
             textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(14) }
+        })
+
+        val questionRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(4) }
+        }
+        aiQuestionInput = EditText(ctx).apply {
+            hint = getString(R.string.p12_ai_qa_hint)
+            textSize = 12f
             maxLines = 3
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -194,7 +744,7 @@ class P12RoundReportPage : BasePageFragment() {
                 binding.pageStatus.text = getString(R.string.p12_ai_need_report)
             } else if (!vm.aiSettingsSnapshot().configured) {
                 aiRuntimeStatus.text = getString(R.string.p12_ai_error_not_configured)
-                aiRuntimeStatus.visibility = android.view.View.VISIBLE
+                aiRuntimeStatus.visibility = View.VISIBLE
                 showAiConfigDialog()
             } else {
                 vm.askAiCoach(report.sessionId, question)
@@ -205,27 +755,40 @@ class P12RoundReportPage : BasePageFragment() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply { marginStart = dp(6) }
-        card.addView(questionRow)
+        aiBody.addView(questionRow)
 
         aiQaLog = TextView(ctx).apply {
             setText(R.string.p12_ai_qa_empty)
-            textSize = 13f
+            textSize = 12f
             setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
-            setLineSpacing(dp(4).toFloat(), 1f)
+            setLineSpacing(dp(3).toFloat(), 1f)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) }
+            ).apply { topMargin = dp(8) }
         }
-        card.addView(aiQaLog)
+        aiBody.addView(aiQaLog)
         refreshAiConfiguration()
         renderAiState(vm.aiCoachUi.value)
     }
 
-    private fun useReport(report: ReportEntity) {
-        currentReport = report
-        vm.openAiReport(report.sessionId)
-        renderAiState(vm.aiCoachUi.value)
+    private fun setAiExpanded(expanded: Boolean) {
+        aiExpanded = expanded
+        aiBody.visibility = if (expanded) View.VISIBLE else View.GONE
+        aiToggleButton.text = getString(
+            if (expanded) R.string.p12_dashboard_ai_collapse else R.string.p12_dashboard_ai_expand,
+        )
+    }
+
+    private fun updateLocalSuggestions(suggestions: List<String>) {
+        if (!::localSuggestionsText.isInitialized) return
+        localSuggestionsText.text = if (suggestions.isEmpty()) {
+            getString(R.string.p12_dashboard_local_suggestion_empty)
+        } else {
+            suggestions.mapIndexed { index, suggestion ->
+                getString(R.string.p12_ai_suggestion_item, index + 1, suggestion)
+            }.joinToString("\n")
+        }
     }
 
     private fun renderAiState(state: AppSessionViewModel.AiCoachUiState) {
@@ -384,49 +947,242 @@ class P12RoundReportPage : BasePageFragment() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun displaySummary(report: com.focusdu.app.data.db.ReportEntity): String =
-        if (report.completeness < com.focusdu.app.report.MetricDefs.MIN_RELIABLE_COMPLETENESS) {
-            getString(R.string.p12_report_unreliable)
-        } else {
-            report.summaryText
-        }
-
-    /** 动态渲染区块卡片（重复渲染前先清掉旧的，保留按钮）；UI 改版：白卡+粗体标题+灰字条目 */
-    private fun renderSections(sections: List<com.focusdu.app.report.ReportGenerator.ReportSection>) {
+    private fun statLine(label: String, value: String): LinearLayout {
         val ctx = requireContext()
-        for (i in (binding.pageBody.childCount - 1) downTo 0) {
-            if (binding.pageBody.getChildAt(i)?.tag == "section_card") {
-                binding.pageBody.removeViewAt(i)
-            }
-        }
-        sections.forEach { sec ->
-            val card = LinearLayout(ctx).apply {
-                tag = "section_card"
-                orientation = android.widget.LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.bg_status_card)
-                setPadding(44, 34, 44, 40)   // px：≈16dp 卡内边距（2x 密度）
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = 32 }
-            }
-            val title = TextView(ctx).apply {
-                text = sec.title
-                textSize = 14.5f
-                setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-            }
-            val body = TextView(ctx).apply {
-                text = sec.lines.joinToString("\n") { "· $it" }
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
-                setLineSpacing(6f, 1f)
-            }
-            card.addView(title)
-            card.addView(body)
-            binding.pageBody.addView(card)
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+            addView(bodyText(label, 10.5f, R.color.focusdu_ink_secondary), LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f,
+            ))
+            addView(bodyText(value, 13.5f, R.color.focusdu_ink, bold = true))
         }
     }
+
+    private fun bodyText(
+        text: String,
+        textSize: Float,
+        colorRes: Int,
+        topMarginDp: Int = 0,
+        bold: Boolean = false,
+    ): TextView = TextView(requireContext()).apply {
+        this.text = text
+        this.textSize = textSize
+        setTextColor(ContextCompat.getColor(requireContext(), colorRes))
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(topMarginDp) }
+    }
+
+    private fun pill(text: String, fillColorRes: Int, textColorRes: Int): TextView =
+        TextView(requireContext()).apply {
+            this.text = text
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(requireContext(), textColorRes))
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+            background = roundedBackground(fillColorRes, 999)
+        }
+
+    private fun dashboardTab(label: String): MaterialButton =
+        MaterialButton(requireContext()).apply {
+            text = label
+            textSize = 11f
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            cornerRadius = dp(18)
+            insetTop = 0
+            insetBottom = 0
+        }
+
+    private fun styleDashboardTab(button: MaterialButton, selected: Boolean) {
+        button.backgroundTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(
+                requireContext(),
+                if (selected) R.color.focusdu_primary else R.color.focusdu_primary_tint,
+            ),
+        )
+        button.setTextColor(ContextCompat.getColor(
+            requireContext(),
+            if (selected) R.color.focusdu_on_primary else R.color.focusdu_primary_dark,
+        ))
+        button.isSelected = selected
+    }
+
+    private fun focusSegments(data: ReportDashboardData): List<ReportDonutView.Segment> {
+        val metrics = data.metrics
+        return buildList {
+            if (metrics.effectiveStudyMs > 0) add(ReportDonutView.Segment(
+                key = "effective",
+                label = getString(R.string.p12_dashboard_effective),
+                value = metrics.effectiveStudyMs,
+                color = ContextCompat.getColor(requireContext(), R.color.focusdu_primary),
+            ))
+            if (metrics.highRiskMs > 0) add(ReportDonutView.Segment(
+                key = "risk",
+                label = getString(R.string.p12_dashboard_high_risk_time),
+                value = metrics.highRiskMs,
+                color = ContextCompat.getColor(requireContext(), R.color.focusdu_warning),
+            ))
+        }
+    }
+
+    private fun riskSegments(data: ReportDashboardData): List<ReportDonutView.Segment> {
+        val entries = data.riskMs.entries.toList()
+        val top = entries.take(5).map { (kind, ms) ->
+            ReportDonutView.Segment(
+                key = kind.name,
+                label = riskLabel(kind),
+                value = ms,
+                color = riskColor(kind),
+            )
+        }.toMutableList()
+        val otherMs = entries.drop(5).sumOf { it.value }
+        if (otherMs > 0) {
+            top += ReportDonutView.Segment(
+                key = "other",
+                label = getString(R.string.p12_dashboard_risk_other),
+                value = otherMs,
+                color = ContextCompat.getColor(requireContext(), R.color.focusdu_chart_neutral),
+            )
+        }
+        return top
+    }
+
+    private fun riskLabel(kind: ReportRiskKind): String = getString(
+        when (kind) {
+            ReportRiskKind.HEAD_DOWN -> R.string.p12_dashboard_risk_head_down
+            ReportRiskKind.LEANING_FORWARD -> R.string.p12_dashboard_risk_leaning
+            ReportRiskKind.SHOULDER_TILT -> R.string.p12_dashboard_risk_shoulder
+            ReportRiskKind.DISTANCE_NEAR -> R.string.p12_dashboard_risk_distance
+            ReportRiskKind.DROWSINESS -> R.string.p12_dashboard_risk_drowsy
+            ReportRiskKind.LIGHT -> R.string.p12_dashboard_risk_light
+            ReportRiskKind.SEDENTARY -> R.string.p12_dashboard_risk_sedentary
+            ReportRiskKind.DISTRACTION -> R.string.p12_dashboard_risk_distraction
+            ReportRiskKind.AWAY -> R.string.p12_dashboard_risk_away
+        },
+    )
+
+    private fun riskColor(kind: ReportRiskKind): Int = ContextCompat.getColor(
+        requireContext(),
+        when (kind) {
+            ReportRiskKind.HEAD_DOWN -> R.color.focusdu_warning
+            ReportRiskKind.LEANING_FORWARD -> R.color.focusdu_chart_forward
+            ReportRiskKind.SHOULDER_TILT -> R.color.focusdu_mint
+            ReportRiskKind.DISTANCE_NEAR -> R.color.focusdu_break_blue
+            ReportRiskKind.DROWSINESS -> R.color.focusdu_danger
+            ReportRiskKind.LIGHT -> R.color.focusdu_chart_light
+            ReportRiskKind.SEDENTARY -> R.color.focusdu_chart_sedentary
+            ReportRiskKind.DISTRACTION -> R.color.focusdu_break_blue
+            ReportRiskKind.AWAY -> R.color.focusdu_chart_neutral
+        },
+    )
+
+    private fun stateLabel(state: String): String = getString(
+        when (state) {
+            "NORMAL" -> R.string.p12_dashboard_state_normal
+            "HEAD_DOWN" -> R.string.p12_dashboard_state_head_down
+            "LEANING_FORWARD" -> R.string.p12_dashboard_state_leaning
+            "SHOULDER_TILT" -> R.string.p12_dashboard_state_shoulder
+            "NEAR" -> R.string.p12_dashboard_state_near
+            "LOOKING_AT_DEVICE" -> R.string.p12_dashboard_state_looking_device
+            "DISTRACTED_LEFT" -> R.string.p12_dashboard_state_distracted_left
+            "DISTRACTED_RIGHT" -> R.string.p12_dashboard_state_distracted_right
+            "DROWSY" -> R.string.p12_dashboard_state_drowsy
+            "AWAY" -> R.string.p12_dashboard_state_away
+            "NO_DATA" -> R.string.p12_dashboard_state_no_data
+            else -> R.string.p12_dashboard_state_unknown
+        },
+    )
+
+    private fun stateColor(state: String): Int = ContextCompat.getColor(
+        requireContext(),
+        when (state) {
+            "NORMAL" -> R.color.focusdu_primary
+            "HEAD_DOWN" -> R.color.focusdu_warning
+            "LEANING_FORWARD" -> R.color.focusdu_chart_forward
+            "SHOULDER_TILT" -> R.color.focusdu_mint
+            "NEAR", "LOOKING_AT_DEVICE", "DISTRACTED_LEFT", "DISTRACTED_RIGHT" ->
+                R.color.focusdu_break_blue
+            "DROWSY" -> R.color.focusdu_danger
+            "AWAY" -> R.color.focusdu_chart_neutral
+            else -> R.color.focusdu_chart_neutral
+        },
+    )
+
+    private fun miniMetric(
+        card: LinearLayout,
+        label: String,
+        value: String,
+        note: String,
+        center: String,
+        progress: Float,
+        colorRes: Int,
+    ) {
+        val ctx = requireContext()
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val ring = ReportRingView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
+            configure(
+                progress = progress,
+                centerText = center,
+                labelText = "",
+                progressColor = ContextCompat.getColor(ctx, colorRes),
+            )
+        }
+        val info = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { marginStart = dp(8) }
+        }
+        info.addView(bodyText(label, 10f, R.color.focusdu_ink_secondary))
+        info.addView(bodyText(value, 13f, R.color.focusdu_ink, bold = true))
+        info.addView(bodyText(note, 9f, R.color.focusdu_text_hint))
+        row.addView(ring)
+        row.addView(info)
+        card.addView(row)
+    }
+
+    private fun fmtDuration(ms: Long): String {
+        val seconds = (ms.coerceAtLeast(0L) / 1000) % 60
+        val minutes = ms.coerceAtLeast(0L) / 60_000
+        return if (minutes == 0L) {
+            getString(R.string.p12_dashboard_duration_fmt, 0, seconds.toInt())
+        } else {
+            getString(R.string.p12_dashboard_duration_fmt, minutes.toInt(), seconds.toInt())
+        }
+    }
+
+    private fun fmtNumber(value: Double): String =
+        if (value == value.toLong().toDouble()) value.toLong().toString()
+        else "%.1f".format(Locale.SIMPLIFIED_CHINESE, value)
+
+    private fun clockAt(startedAtWall: Long, offsetMs: Long): String =
+        SimpleDateFormat("HH:mm", Locale.SIMPLIFIED_CHINESE).format(Date(startedAtWall + offsetMs))
+
+    private fun roundedBackground(colorRes: Int, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(ContextCompat.getColor(requireContext(), colorRes))
+            cornerRadius = dp(if (radiusDp == 999) 40 else radiusDp).toFloat()
+        }
+
+    private fun circleDrawable(color: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+            setSize(dp(8), dp(8))
+            setBounds(0, 0, dp(8), dp(8))
+        }
 }
 
 /** P13 历史趋势 —— R1 存储（T7-03 离线可用）：近 7 次折线（有效学习时长 / 风险率），零依赖自绘 */

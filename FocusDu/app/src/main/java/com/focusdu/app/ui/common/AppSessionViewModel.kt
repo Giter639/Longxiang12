@@ -32,6 +32,7 @@ import com.focusdu.app.reminder.RiskType
 import com.focusdu.app.reminder.ReminderMessageResolver
 import com.focusdu.app.reminder.ReminderPersona
 import com.focusdu.app.reminder.ReminderScenario
+import com.focusdu.app.report.ReportDashboardData
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationPromptGate
 import com.focusdu.app.vision.CalibrationState
@@ -423,6 +424,8 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun latestReport(): ReportEntity? = container.reportGenerator.latest()
     suspend fun recentReports(n: Int): List<ReportEntity> = container.reportGenerator.recent(n)
     suspend fun reportSections(sessionId: Long) = container.reportGenerator.buildSections(sessionId)
+    suspend fun reportDashboard(sessionId: Long): ReportDashboardData? =
+        container.reportGenerator.dashboard(sessionId)
 
     // ---- AI focus coach: P07 uses local evidence; P12 uses opt-in DeepSeek calls ----
     fun aiSettingsSnapshot(): AiSettingsSnapshot = container.aiSettings.snapshot()
