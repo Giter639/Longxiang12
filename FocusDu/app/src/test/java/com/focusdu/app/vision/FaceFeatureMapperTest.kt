@@ -80,12 +80,15 @@ class FaceFeatureMapperTest {
                 cat(FaceFeatureMapper.BS_EYE_BLINK_LEFT, 0.9f),
                 cat(FaceFeatureMapper.BS_EYE_BLINK_RIGHT, 0.1f),
                 cat(FaceFeatureMapper.BS_JAW_OPEN, 0.5f),
+                cat(FaceFeatureMapper.BS_MOUTH_SMILE_LEFT, 0.6f),
+                cat(FaceFeatureMapper.BS_MOUTH_SMILE_RIGHT, 0.8f),
             ),
         )
         assertEquals(0.5f, signals.eyeOpenRatio, 0.01f)
         assertEquals(0.5f, signals.mouthOpenRatio, 0.01f)
         assertTrue(signals.eyeAvailable)
         assertTrue(signals.mouthAvailable)
+        assertEquals(0.7f, signals.smileRatio, 0.01f)
     }
 
     @Test
@@ -134,6 +137,7 @@ class FaceFeatureMapperTest {
         assertEquals(0f, stats.overexposureRatio, 0.001f)
         // 左右完全对称 → 左右差 0
         assertEquals(0f, stats.leftRightDelta, 0.1f)
+        assertEquals(126.67f, stats.lumFrame, 0.1f)
     }
 
     @Test

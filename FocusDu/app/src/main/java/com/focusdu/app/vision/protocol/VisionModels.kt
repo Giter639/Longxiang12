@@ -93,4 +93,5 @@ data class VisionSample(
     val objects: List<VisionObject> = emptyList(),
     val objectDetectorAvailable: Boolean = false,
     val phoneRiskEvidence: Boolean = false,
+    val hybridFeatures: HybridRawFeatures? = null,
 )

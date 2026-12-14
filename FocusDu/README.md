@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48–X55 已完成状态、姿态、机位与提醒接线；X56 增加按原因区分的普通话语音提醒；X57 将本轮报告改为可交互数据可视化｜CI 全绿
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48–X57 已完成状态、提醒与报告升级；X58 接入规则 + 时序模型混合影子模式（默认关闭）｜CI 全绿
 
 ## 一句话架构
 
@@ -17,6 +17,7 @@
 CameraXStreamer(R3 已实装) → MediaPipeVisionEngine(FaceLandmarker + Pose Full/Lite + EfficientDet-Lite0，R4 已默认绑定) → StateStreamDebouncer(防抖+断流兜底)
         → P07 实时小窗 / StateSpanLogger(持续段埋点) / RiskEventWire(演示接线→R4事件源替换)
         → ReminderEngine(短时只记录/边缘触发/具体原因冷却90s/默认不限次数) → TTS / 通知 / P08 / P06 横幅
+MediaPipe 特征 → HybridFeatureWindow(过去3秒) → HybridTemporalModel → HybridShadowEngine(默认关闭/仅日志)
 PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 自动跳 P09 → 休息校验 RestValidator
         → FINISHED 自动跳 P12 → ReportDashboard(环形图/风险构成/时间线/历史对比) → MetricsCalculator(埋点重算)
         → HistoryComparator(近7次中位, 样本<3降级) → P13 趋势折线图 / P14 对比
@@ -64,6 +65,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X55 | 修复机位移动误报（点开始就判「手机被移动过」） | `DeviceMotionClassifier` + `CameraFrame.isCameraRelocated` + `CameraMoveTracker` 开始后 5 秒宽限 | ✅ 269 个单测通过，轻点/晃动不算，真转动或拿起才提醒 |
 | X56 | 按原因区分的普通话语音提醒 | `ReminderReason` + `ReminderReasonResolver` + `ReminderVoicePlayer` + 静默语音通知渠道 + P11 开关与试听 | ✅ 280 个单测、Debug 构建与 Release lintVital 通过；待 OPPO 真机验证 TTS、后台与勿扰 |
 | X57 | 本轮报告可交互数据可视化 | `ReportDashboardData` + 环形图/时间线/对比条 + P12 重构 + 低数据降级 | ✅ 282 个单测、Debug/Release 构建与 Release lintVital 通过；PixelTest 模拟器交互验收 |
+| X58 | 规则 + 时序模型混合影子模式 | `HybridFeatureWindow` + `HybridTemporalModel` + `HybridShadowEngine` + `HybridStatePolicy` + P11 开关/导出 | ✅ 289 个单测；默认仅影子日志，不接管界面；待补齐第4人并由 OPPO 真机采集影子样本 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
@@ -89,7 +91,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 
 ## CI
 
-每次 push / PR 自动：构建 APK + 跑全部 **282 个单测**（息屏恢复、提醒原因/冷却/优先级、报告风险分项/时间线、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度、机位移动、注意力状态、耳肩前倾、三维肩线、未知原因和语音文案等）。
+每次 push / PR 自动：构建 APK + 跑全部 **289 个单测**（息屏恢复、提醒原因/冷却/优先级、报告风险分项/时间线、混合特征窗口/树推理/路由保护、指标重算、样本降级、断流兜底、校准采集、Pose 几何、场景检测映射、相对角度、机位移动、注意力状态、耳肩前倾、三维肩线、未知原因和语音文案等）。
 `main` 分支保护：**CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（含 ADMIN）。
 
 ## 已知边界
@@ -102,5 +104,6 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 - MediaPipe 原生库没有 x86_64 JNI，当前 x86_64 模拟器需回退 Mock 或改用 arm64 真机；
 - P10 已接入权限、前台检测与软拦截，待 OPPO 真机验证；P11 人格与主题待文案及选择界面接入；
 - X56 使用手机本地中文 TTS；不同 OPPO 系统版本的实际声线由系统语音引擎决定，TTS 不可用时回退默认通知音；
+- X58 当前模型只覆盖 3 位可用参与者的 6 类数据，因果留一人平均 F1 为 `0.586`，仅允许影子模式；不可删除现有规则或直接用于提醒；
 - 视觉样本按 1 条/秒落盘（`MetricDefs.SAMPLE_PER_SEC`），与 X11 取流 8fps 是两个口径；
 - 口径整体 DRAFT_v0.1（`docs/指标口径表.md`），D5 前定稿；冻结前报告数字不得写进对外材料。

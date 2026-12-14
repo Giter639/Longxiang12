@@ -74,6 +74,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val visionMode: VisionEngineMode = container.visionMode
     val cameraCalibrationStatus = container.cameraCalibrationState.status
     val debugHudEnabled = container.debugPreferences.postureHudEnabled
+    val hybridShadowEnabled = container.debugPreferences.hybridShadowEnabled
     val focusAtmosphere = container.focusAtmospherePreferences.selected
     val calibration = container.calibrationSession.state
     val restrictedPackages = container.guardSettings.restrictedPackages
@@ -271,6 +272,10 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setPostureDebugHudEnabled(enabled: Boolean) =
         container.debugPreferences.setPostureHudEnabled(enabled)
+    fun setHybridShadowEnabled(enabled: Boolean) =
+        container.debugPreferences.setHybridShadowEnabled(enabled)
+    suspend fun exportHybridShadowLog(): java.io.File? =
+        container.hybridShadowEngine.exportedLog()
 
     fun setFocusAtmosphere(atmosphere: com.focusdu.app.focus.FocusAtmosphere) =
         container.focusAtmospherePreferences.setSelected(atmosphere)

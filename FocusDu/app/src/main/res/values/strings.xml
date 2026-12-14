@@ -786,4 +786,12 @@
     <string name="p12_dashboard_ai_collapse">收起 AI 解读与本地建议</string>
     <string name="p12_dashboard_local_suggestion_title">本地建议</string>
     <string name="p12_dashboard_local_suggestion_empty">完成一轮专注后显示可执行的本地建议。</string>
+
+    <!-- X58 混合模型影子模式 -->
+    <string name="p11_hybrid_shadow_hint">影子模式只在本机记录模型与现有规则的并行判断，不改变界面、提醒或报告。开启后请完成至少一轮专注，再导出日志。</string>
+    <string name="p11_hybrid_shadow_on">混合模型影子模式：已开启</string>
+    <string name="p11_hybrid_shadow_off">混合模型影子模式：已关闭</string>
+    <string name="p11_hybrid_shadow_export">导出混合模型影子日志（CSV）</string>
+    <string name="p11_hybrid_shadow_export_empty">暂无可导出的影子日志：请确认已开启影子模式并完成一轮专注</string>
+    <string name="p11_hybrid_shadow_export_done">影子日志已准备好，可在分享面板发送到电脑</string>
 </resources>
