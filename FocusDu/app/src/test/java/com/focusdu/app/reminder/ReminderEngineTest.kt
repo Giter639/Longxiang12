@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * T3-03 分级提醒引擎验收的自动化锚点：
- * 短时只记录 / 边缘触发 / 冷却 ≥3min 100% 生效 / 25min 内 ≤3 次 / 延后 / 静默。
+ * 短时只记录 / 边缘触发 / 具体原因冷却 1.5min / 默认不限次数 / 延后 / 静默。
  */
 class ReminderEngineTest {
 
@@ -38,7 +38,7 @@ class ReminderEngineTest {
         val d1 = e.onRiskEvent(event(start = 1_000L, dur = 20_000L))
         assertEquals(ReminderAction.REMIND, d1.action)
         // 同一持续事件的后续样本（间隔 ≤5s、等级不变）→ 边缘压制
-        val d2 = e.onRiskEvent(event(start = 21_000L, dur = 15_000L))
+        val d2 = e.onRiskEvent(event(start = 21_000L, dur = 20_000L))
         assertEquals(ReminderAction.EDGE_SUPPRESSED, d2.action)
     }
 
@@ -53,25 +53,66 @@ class ReminderEngineTest {
         val d2 = e.onRiskEvent(event(start = 27_000L, dur = 20_000L))
         assertEquals(ReminderAction.COOLDOWN_SUPPRESSED, d2.action)
 
-        // 3 分钟冷却过后 → 放行
-        clock.advance(180_000L)
+        // 1.5 分钟冷却过后 → 放行
+        clock.advance(90_000L)
         val d3 = e.onRiskEvent(event(start = 211_000L, dur = 20_000L))
         assertEquals(ReminderAction.REMIND, d3.action)
     }
 
     @Test
-    fun `25分钟窗口内最多提醒3次`() {
+    fun `默认不限制25分钟窗口提醒次数`() {
         val (e, clock) = engine()
         val actions = mutableListOf<ReminderAction>()
         repeat(4) { i ->
             val start = 1_000L + i * 200_000L
-            clock.advance(200_000L)   // 每次跨过 3 分钟冷却、远超事件间隔
+            clock.advance(200_000L)
             actions += e.onRiskEvent(event(type = RiskType.POSTURE, start = start)).action
         }
         assertEquals(
-            listOf(ReminderAction.REMIND, ReminderAction.REMIND, ReminderAction.REMIND, ReminderAction.CAP_SUPPRESSED),
+            List(4) { ReminderAction.REMIND },
             actions,
         )
+    }
+
+    @Test
+    fun `显式配置时仍可启用窗口上限`() {
+        val clock = FakeMonotonicClock(1_000L)
+        val e = ReminderEngine(
+            clock,
+            FakeTracker(),
+            ReminderPolicy(capPerWindow = 3),
+        )
+        val actions = mutableListOf<ReminderAction>()
+        repeat(4) { i ->
+            clock.advance(200_000L)
+            actions += e.onRiskEvent(
+                event(type = RiskType.POSTURE, start = 1_000L + i * 200_000L),
+            ).action
+        }
+        assertEquals(
+            listOf(
+                ReminderAction.REMIND,
+                ReminderAction.REMIND,
+                ReminderAction.REMIND,
+                ReminderAction.CAP_SUPPRESSED,
+            ),
+            actions,
+        )
+    }
+
+    @Test
+    fun `具体姿态原因分别计算冷却`() {
+        val (e, _) = engine()
+        val headDown = e.onRiskEvent(
+            event(type = RiskType.POSTURE, start = 1_000L, dur = 20_000L)
+                .copy(reason = ReminderReason.HEAD_DOWN),
+        )
+        val forward = e.onRiskEvent(
+            event(type = RiskType.POSTURE, start = 21_000L, dur = 20_000L)
+                .copy(reason = ReminderReason.LEANING_FORWARD),
+        )
+        assertEquals(ReminderAction.REMIND, headDown.action)
+        assertEquals(ReminderAction.REMIND, forward.action)
     }
 
     @Test
@@ -120,7 +161,7 @@ class ReminderEngineTest {
         val (e, _) = engine()
         e.onRiskEvent(event(start = 1_000L, dur = 20_000L, level = RiskLevel.LIGHT))
         // 同一事件但升到 SEVERE：冷却仍生效（同一时段），但应落在冷却判定而非边缘压制 —— 保证升级信息不被吞
-        val d = e.onRiskEvent(event(start = 21_000L, dur = 15_000L, level = RiskLevel.SEVERE))
+        val d = e.onRiskEvent(event(start = 21_000L, dur = 20_000L, level = RiskLevel.SEVERE))
         assertTrue(d.action == ReminderAction.COOLDOWN_SUPPRESSED || d.action == ReminderAction.REMIND)
     }
 }

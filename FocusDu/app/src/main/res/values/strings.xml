@@ -629,4 +629,93 @@
     <string name="p13_refresh">刷新数据</string>
     <string name="p13_growth_compare">查看前后对比</string>
     <string name="p13_subtitle">成长档案 · 根据本地已生成的专注报告汇总</string>
+
+    <!-- ============================================================
+         X56 按原因区分的普通话语音提醒
+         ============================================================ -->
+    <string name="notification_channel_voice_name">专注语音提醒</string>
+    <string name="notification_channel_voice_description">按具体风险原因播放普通话语音；遵循系统静音、勿扰和通知音量</string>
+    <string name="notification_channel_camera_move_voice_name">机位语音提醒</string>
+    <string name="notification_channel_camera_move_voice_description">机位变化时播放普通话语音并提示重新校准</string>
+
+    <string name="reminder_title_distance">距离</string>
+    <string name="reminder_title_posture">姿态</string>
+    <string name="reminder_title_attention">注意力</string>
+    <string name="reminder_title_drowsiness">困倦</string>
+    <string name="reminder_title_light">光线</string>
+    <string name="reminder_title_sedentary">久坐</string>
+    <string name="reminder_title_away">离屏</string>
+    <string name="reminder_title_camera">机位</string>
+
+    <string name="reminder_voice_distance_gentle">距离已经偏近一段时间，往后坐一点会更舒服。</string>
+    <string name="reminder_voice_distance_coach">距离持续偏近，请回到校准时的位置，再继续。</string>
+    <string name="reminder_voice_distance_strict">距离过近，请后移。</string>
+
+    <string name="reminder_voice_head_down_gentle">已经持续低头一段时间，轻轻抬头，让肩颈放松一下。</string>
+    <string name="reminder_voice_head_down_coach">持续低头较久，请抬头坐直，让耳朵回到肩膀上方。</string>
+    <string name="reminder_voice_head_down_strict">持续低头，请立即抬头坐正。</string>
+
+    <string name="reminder_voice_leaning_forward_gentle">身体已经前倾一阵了，靠回椅背会轻松一些。</string>
+    <string name="reminder_voice_leaning_forward_coach">身体持续前倾，请靠回椅背，放松双肩。</string>
+    <string name="reminder_voice_leaning_forward_strict">持续身体前倾，请立即坐正。</string>
+
+    <string name="reminder_voice_shoulder_tilt_gentle">肩膀有些倾斜，放松双肩，慢慢坐正。</string>
+    <string name="reminder_voice_shoulder_tilt_coach">双肩持续不平，请调整坐姿，让两侧肩膀保持水平。</string>
+    <string name="reminder_voice_shoulder_tilt_strict">肩线持续倾斜，请调整坐姿。</string>
+
+    <string name="reminder_voice_looking_device_gentle">已经持续看本机一段时间，如果不需要操作，先把注意力放回当前任务。</string>
+    <string name="reminder_voice_looking_device_coach">持续看本机已超过提醒阈值。如非必要操作，请放下手机，回到当前任务。</string>
+    <string name="reminder_voice_looking_device_strict">持续看本机，请回到当前任务。</string>
+
+    <string name="reminder_voice_distracted_left_gentle">头部已经偏向左侧一段时间，轻轻转回来继续吧。</string>
+    <string name="reminder_voice_distracted_left_coach">注意力持续偏向左侧，请把头转回当前任务。</string>
+    <string name="reminder_voice_distracted_left_strict">持续向左分心，请转回。</string>
+
+    <string name="reminder_voice_distracted_right_gentle">头部已经偏向右侧一段时间，轻轻转回来继续吧。</string>
+    <string name="reminder_voice_distracted_right_coach">注意力持续偏向右侧，请把头转回当前任务。</string>
+    <string name="reminder_voice_distracted_right_strict">持续向右分心，请转回。</string>
+
+    <string name="reminder_voice_drowsiness_light_gentle">检测到一些困倦迹象，远眺一会儿再继续吧。</string>
+    <string name="reminder_voice_drowsiness_light_coach">检测到困倦迹象，请远眺约二十秒，再回到任务。</string>
+    <string name="reminder_voice_drowsiness_light_strict">检测到困倦，远眺二十秒。</string>
+
+    <string name="reminder_voice_drowsiness_moderate_gentle">困倦迹象还在持续，起身活动一下会更好。</string>
+    <string name="reminder_voice_drowsiness_moderate_coach">困倦持续，请离屏休息约一分钟。</string>
+    <string name="reminder_voice_drowsiness_moderate_strict">持续困倦，起身休息一分钟。</string>
+
+    <string name="reminder_voice_drowsiness_severe_gentle">现在困倦比较明显，建议先停下来休息一到两分钟。</string>
+    <string name="reminder_voice_drowsiness_severe_coach">困倦明显，请暂停当前任务，离屏休息一到两分钟。</string>
+    <string name="reminder_voice_drowsiness_severe_strict">困倦明显，立即暂停并休息。</string>
+
+    <string name="reminder_voice_light_dark_gentle">画面有些暗，打开台灯会更容易看清。</string>
+    <string name="reminder_voice_light_dark_coach">光线持续偏暗，请打开台灯，并照亮书桌和脸部前方。</string>
+    <string name="reminder_voice_light_dark_strict">光线偏暗，请开灯。</string>
+
+    <string name="reminder_voice_light_backlight_gentle">背后光线有些强，调整座位或光源会更舒服。</string>
+    <string name="reminder_voice_light_backlight_coach">检测到持续逆光，请避开背后的强光，把光源放到前方。</string>
+    <string name="reminder_voice_light_backlight_strict">持续逆光，请调整座位。</string>
+
+    <string name="reminder_voice_light_uneven_gentle">画面里有强反光，调整灯光角度会好一些。</string>
+    <string name="reminder_voice_light_uneven_coach">光照持续不均，请移动光源或避开直射反光。</string>
+    <string name="reminder_voice_light_uneven_strict">光照不均，请调整灯光。</string>
+
+    <string name="reminder_voice_sedentary_gentle">已经坐了较长时间，起身活动一到两分钟会更舒服。</string>
+    <string name="reminder_voice_sedentary_coach">连续久坐已达到提醒时间，请离座活动一到两分钟。</string>
+    <string name="reminder_voice_sedentary_strict">久坐时间过长，请起身活动。</string>
+
+    <string name="reminder_voice_away_gentle">暂时没有看到你，计时仍在继续；回来后我们接着记录。</string>
+    <string name="reminder_voice_away_coach">暂时离开画面，计时继续。回到座位后看向镜头。</string>
+    <string name="reminder_voice_away_strict">已离开画面，计时仍在继续。</string>
+
+    <string name="reminder_voice_camera_moved_gentle">检测到手机位置发生变化，当前校准可能失效，请重新校准。</string>
+    <string name="reminder_voice_camera_moved_coach">手机位置已经改变，请重新校准后再继续专注。</string>
+    <string name="reminder_voice_camera_moved_strict">机位已变化，请立即重新校准。</string>
+
+    <string name="p11_section_voice">语音提醒</string>
+    <string name="p11_voice_hint">按具体原因播放普通话语音。语音遵循系统静音、勿扰和通知音量；语音不可用时退回默认通知音。</string>
+    <string name="p11_voice_enabled">语音提醒：已开启</string>
+    <string name="p11_voice_disabled">语音提醒：已关闭</string>
+    <string name="p11_voice_preview">试听当前语音</string>
+    <string name="p11_voice_preview_started">正在播放语音示例</string>
+    <string name="p11_voice_unavailable">当前无法播放语音，请检查静音、勿扰或系统中文语音引擎</string>
 </resources>

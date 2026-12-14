@@ -74,6 +74,7 @@ wb.save("任务卡.xlsx")
 - ✅ 注意力重分类（X51）：删除实时 `OFF_SCREEN`，新增正常、看本机、左右走神和未知；上身前倾使用 P03 耳肩三维向量与身体前向轴，不依赖髋部；
 - ✅ 近距与肩线校准（X52）：偏近进入/退出改为 1.15/1.10；前倾角改为前向正、后仰负；肩线使用三维肩轴相对个人正常肩线角，Room v5；
 - ✅ 未知原因（X53）：`UNKNOWN` 保持唯一主状态，实时窗口按“未知（原因）”显示未校准、机位移动、脸部遮挡、在场确认、状态未定义、信号弱、相机不可用和检测中断；
+- ✅ 按原因语音提醒（X56）：具体原因单独持续计时与 90s 冷却，默认不限全局次数；接入注意力、光照、久坐、离开和机位移动，本地普通话 TTS + 通知/振动，TTS 不可用回退默认通知音；
 - ✅ 已完成（X24/X26）：`imu/ImuStateClassifier`（IMU 规则状态机，五态判定）+ `imu/VisionImuArbiter`（视觉×IMU 主备切换仲裁）——
   双源经仲裁输出单一状态流喂 StateStreamDebouncer，埋点/提醒无双计；视觉断流/遮挡时 IMU 兜底（规则与参数见 docs/接口协议IMU-v0.md 第 6/8 节）；
 - 算法事件源（PostureDetector.activeEvent / SittingMonitor.sedentaryEvent）就绪后，用事件流替换 `reminder/RiskEventWire.kt`（当前是骨架演示接线）。
@@ -85,7 +86,7 @@ wb.save("任务卡.xlsx")
 
 ### 测试要求（CI 是硬闸门）
 
-- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **269 个测试全绿**才算完成；
+- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **280 个测试全绿**才算完成；
 - 测试是验收锚点：`PomodoroEngineTest`（息屏恢复<2s）、`ReminderEngineTest`（冷却/上限）、`MetricsCalculatorTest`（口径重算）、`RestValidatorTest`、`ReportAdvisorTest`、`CalibrationSessionTest` 等——改引擎行为必须同步更新/新增测试；
 - CI（`.github/workflows/ci.yml`）在每个 PR 上跑同一套；分支保护要求 **CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（对 ADMIN 同样生效）。
 

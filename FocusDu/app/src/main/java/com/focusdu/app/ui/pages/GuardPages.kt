@@ -143,6 +143,7 @@ class P11PersonaThemePage : BasePageFragment() {
     private lateinit var aiStatusText: android.widget.TextView
     private lateinit var debugHudButton: MaterialButton
     private lateinit var calibrationStatusText: android.widget.TextView
+    private lateinit var voiceReminderButton: MaterialButton
 
     override fun onPageReady(view: android.view.View) {
         addSectionLabel(getString(R.string.p11_section_focus_duration))
@@ -165,6 +166,25 @@ class P11PersonaThemePage : BasePageFragment() {
                 vm.setReminderPersona(persona)
             }
             personaButtons[persona] = button
+        }
+
+        addSectionLabel(getString(R.string.p11_section_voice))
+        binding.pageBody.addView(android.widget.TextView(requireContext()).apply {
+            setText(R.string.p11_voice_hint)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+        voiceReminderButton = addButton(getString(R.string.p11_voice_enabled)) {
+            vm.setVoiceReminderEnabled(!vm.voiceReminderEnabled.value)
+        }
+        addButton(getString(R.string.p11_voice_preview)) {
+            val ok = vm.previewReminderVoice()
+            android.widget.Toast.makeText(
+                requireContext(),
+                if (ok) R.string.p11_voice_preview_started else R.string.p11_voice_unavailable,
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
         }
 
         addSectionLabel(getString(R.string.p11_section_guard_device))
@@ -240,6 +260,14 @@ class P11PersonaThemePage : BasePageFragment() {
                     R.string.persona_selected_summary,
                     personaLabel(selected),
                     personaDescription(selected),
+                )
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.voiceReminderEnabled.collect { enabled ->
+                voiceReminderButton.text = getString(
+                    if (enabled) R.string.p11_voice_enabled else R.string.p11_voice_disabled,
                 )
             }
         }

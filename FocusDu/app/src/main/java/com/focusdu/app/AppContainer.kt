@@ -29,6 +29,7 @@ import com.focusdu.app.pomodoro.PomodoroStore
 import com.focusdu.app.pomodoro.RoomPomodoroStore
 import com.focusdu.app.reminder.ReminderEngine
 import com.focusdu.app.reminder.ReminderPreferences
+import com.focusdu.app.reminder.ReminderVoicePlayer
 import com.focusdu.app.reminder.RiskEventWire
 import com.focusdu.app.report.ReportGenerator
 import com.focusdu.app.report.RestValidator
@@ -89,6 +90,7 @@ class AppContainer(context: Context) {
 
     val reminderEngine = ReminderEngine(clock, tracker)
     val reminderPreferences = ReminderPreferences(appContext)
+    val reminderVoicePlayer = ReminderVoicePlayer(appContext, reminderPreferences)
     val pomodoroEngine = PomodoroEngine(clock, appScope, tracker, pomodoroStore,
         bootCountProvider = {
             android.provider.Settings.Global.getInt(
@@ -154,13 +156,23 @@ class AppContainer(context: Context) {
     val baselineStore = BaselineStore(db)
     val cameraCalibrationState = CameraCalibrationStateStore(appContext)
     private val cameraMoveTracker = CameraMoveTracker()
-    private val cameraMoveNotifier = CameraMoveNotifier(appContext)
+    private val cameraMoveNotifier = CameraMoveNotifier(
+        appContext,
+        reminderPreferences,
+        reminderVoicePlayer,
+    )
     val reportGenerator = ReportGenerator(db, tracker, clock, cleaner)
     val aiSettings = AiSettings(appContext)
     val deepSeekFocusCoach = DeepSeekFocusCoach(appContext, aiSettings, DeepSeekClient())
 
     private val spanLogger = StateSpanLogger(clock, tracker, pomodoroEngine.state, debouncer.ui)
-    private val riskWire = RiskEventWire(clock, reminderEngine, pomodoroEngine, debouncer.ui, pomodoroEngine.state)
+    private val riskWire = RiskEventWire(
+        clock = clock,
+        reminderEngine = reminderEngine,
+        ui = debouncer.ui,
+        focusActive = { pomodoroEngine.state.value.phase == Phase.FOCUS },
+        onSevereRisk = { pomodoroEngine.onSevereRisk() },
+    )
     private val sampleRecorder = VisionSampleRecorder(db, pomodoroEngine.state)
     val restValidator = RestValidator(clock, tracker)
 

@@ -549,6 +549,7 @@ class MediaPipeVisionEngine(
                     lum.overexposureRatio, lum.leftRightDelta,
                 ),
                 atDesk = present,
+                continuousSittingMs = sitting.sedentaryMs,
                 offScreenRatio = offStats.avgOffScreenRatio,
                 headStability = headStabilityEma,
                 distanceBand = band,

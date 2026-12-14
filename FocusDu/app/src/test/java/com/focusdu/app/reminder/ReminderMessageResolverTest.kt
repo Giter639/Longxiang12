@@ -7,20 +7,24 @@ import org.junit.Test
 class ReminderMessageResolverTest {
 
     @Test
-    fun mapsTwelveScenariosToThirtySixDistinctResources() {
+    fun `sixteen scenarios have forty eight distinct persona resources`() {
         val events = listOf(
-            event(RiskType.DISTANCE, RiskLevel.LIGHT),
-            event(RiskType.DISTANCE, RiskLevel.MODERATE),
-            event(RiskType.POSTURE, RiskLevel.LIGHT),
-            event(RiskType.POSTURE, RiskLevel.MODERATE),
-            event(RiskType.DROWSINESS, RiskLevel.LIGHT),
-            event(RiskType.DROWSINESS, RiskLevel.MODERATE),
-            event(RiskType.DROWSINESS, RiskLevel.SEVERE),
-            event(RiskType.LIGHT, RiskLevel.LIGHT),
-            event(RiskType.LIGHT, RiskLevel.MODERATE),
-            event(RiskType.LIGHT, RiskLevel.SEVERE),
-            event(RiskType.SEDENTARY, RiskLevel.MODERATE),
-            event(RiskType.OFF_SCREEN, RiskLevel.MODERATE),
+            event(ReminderReason.DISTANCE_NEAR, RiskLevel.LIGHT),
+            event(ReminderReason.HEAD_DOWN, RiskLevel.LIGHT),
+            event(ReminderReason.LEANING_FORWARD, RiskLevel.LIGHT),
+            event(ReminderReason.SHOULDER_TILT, RiskLevel.LIGHT),
+            event(ReminderReason.LOOKING_AT_DEVICE, RiskLevel.LIGHT),
+            event(ReminderReason.DISTRACTED_LEFT, RiskLevel.LIGHT),
+            event(ReminderReason.DISTRACTED_RIGHT, RiskLevel.LIGHT),
+            event(ReminderReason.DROWSINESS, RiskLevel.LIGHT),
+            event(ReminderReason.DROWSINESS, RiskLevel.MODERATE),
+            event(ReminderReason.DROWSINESS, RiskLevel.SEVERE),
+            event(ReminderReason.LIGHT_DARK, RiskLevel.LIGHT),
+            event(ReminderReason.LIGHT_BACKLIGHT, RiskLevel.LIGHT),
+            event(ReminderReason.LIGHT_UNEVEN, RiskLevel.LIGHT),
+            event(ReminderReason.SEDENTARY, RiskLevel.LIGHT),
+            event(ReminderReason.AWAY, RiskLevel.LIGHT),
+            event(ReminderReason.CAMERA_MOVED, RiskLevel.LIGHT),
         )
         val resources = events.flatMap { risk ->
             ReminderPersona.entries.map { persona ->
@@ -28,30 +32,50 @@ class ReminderMessageResolverTest {
             }
         }
 
-        assertEquals(36, resources.size)
-        assertEquals(36, resources.toSet().size)
+        assertEquals(48, resources.size)
+        assertEquals(48, resources.toSet().size)
         assertTrue(resources.all { it != 0 })
     }
 
     @Test
-    fun distanceAndPostureUseDifferentSeverityScenarios() {
-        val light = event(RiskType.DISTANCE, RiskLevel.LIGHT)
-        val severe = event(RiskType.DISTANCE, RiskLevel.SEVERE)
-        assertEquals(ReminderScenario.DISTANCE_LIGHT, ReminderMessageResolver.scenario(light))
-        assertEquals(ReminderScenario.DISTANCE_SUSTAINED, ReminderMessageResolver.scenario(severe))
+    fun `posture subtypes map to distinct scenarios`() {
+        assertEquals(
+            ReminderScenario.HEAD_DOWN,
+            ReminderMessageResolver.scenario(event(ReminderReason.HEAD_DOWN, RiskLevel.LIGHT)),
+        )
+        assertEquals(
+            ReminderScenario.LEANING_FORWARD,
+            ReminderMessageResolver.scenario(event(ReminderReason.LEANING_FORWARD, RiskLevel.LIGHT)),
+        )
+        assertEquals(
+            ReminderScenario.SHOULDER_TILT,
+            ReminderMessageResolver.scenario(event(ReminderReason.SHOULDER_TILT, RiskLevel.LIGHT)),
+        )
     }
 
     @Test
-    fun personaStorageFallsBackToGentle() {
+    fun `legacy event falls back to broad type scenario`() {
+        val event = RiskEvent(
+            type = RiskType.DISTANCE,
+            level = RiskLevel.LIGHT,
+            startMs = 1_000L,
+            durationMs = 20_000L,
+        )
+        assertEquals(ReminderScenario.DISTANCE, ReminderMessageResolver.scenario(event))
+    }
+
+    @Test
+    fun `persona storage falls back to gentle`() {
         assertEquals(ReminderPersona.GENTLE, ReminderPersona.fromStorage(null))
         assertEquals(ReminderPersona.COACH, ReminderPersona.fromStorage("coach"))
         assertEquals(ReminderPersona.GENTLE, ReminderPersona.fromStorage("unknown"))
     }
 
-    private fun event(type: RiskType, level: RiskLevel) = RiskEvent(
-        type = type,
+    private fun event(reason: ReminderReason, level: RiskLevel) = RiskEvent(
+        type = reason.riskType,
         level = level,
         startMs = 1_000L,
-        durationMs = 20_000L,
+        durationMs = reason.persistMs,
+        reason = reason,
     )
 }

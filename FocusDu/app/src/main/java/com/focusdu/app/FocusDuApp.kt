@@ -60,6 +60,19 @@ class FocusDuApp : Application() {
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(reminder)
 
+        val reminderVoice = NotificationChannel(
+            CHANNEL_REMINDER_VOICE,
+            getString(R.string.notification_channel_voice_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = getString(R.string.notification_channel_voice_description)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 180, 120, 180)
+            setSound(null, null)
+            if (Build.VERSION.SDK_INT >= 29) setAllowBubbles(false)
+        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(reminderVoice)
+
         val taskReminder = NotificationChannel(
             CHANNEL_TASK_REMINDER,
             "计划任务提醒",
@@ -89,13 +102,28 @@ class FocusDuApp : Application() {
             if (Build.VERSION.SDK_INT >= 29) setAllowBubbles(false)
         }
         getSystemService(NotificationManager::class.java).createNotificationChannel(cameraMove)
+
+        val cameraMoveVoice = NotificationChannel(
+            CHANNEL_CAMERA_MOVE_VOICE,
+            getString(R.string.notification_channel_camera_move_voice_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = getString(R.string.notification_channel_camera_move_voice_description)
+            enableVibration(false)
+            setSound(null, null)
+            if (Build.VERSION.SDK_INT >= 29) setAllowBubbles(false)
+        }
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(cameraMoveVoice)
     }
 
     companion object {
         const val CHANNEL_POMODORO = "pomodoro"
         const val CHANNEL_REMINDER = "reminder"
+        const val CHANNEL_REMINDER_VOICE = "reminder_voice_v2"
         const val CHANNEL_TASK_REMINDER = "task_reminder"
         const val CHANNEL_CAMERA_MOVE = "camera_move"
+        const val CHANNEL_CAMERA_MOVE_VOICE = "camera_move_voice_v2"
     }
 }
 
