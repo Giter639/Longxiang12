@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.HybridRawFeatures
 import com.focusdu.app.vision.protocol.VisionSample
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -175,6 +176,36 @@ class MockVisionEngine(
             },
             poseBackend = "mock",
             poseQuality = "invalid",
+            hybridFeatures = HybridRawFeatures(
+                relativePitchDeg = when (state) {
+                    FusionState.HEAD_DOWN -> 20f
+                    FusionState.LOOKING_AT_DEVICE -> -2f
+                    else -> 0f
+                },
+                relativeYawDeg = when (state) {
+                    FusionState.DISTRACTED_LEFT -> -30f
+                    FusionState.DISTRACTED_RIGHT -> 30f
+                    FusionState.LOOKING_AT_DEVICE -> -27f
+                    else -> jitter * 10
+                },
+                scaleRatio = if (state == FusionState.NEAR) 1.4f else 1f,
+                faceCenterX = if (state == FusionState.AWAY) 0f else 0.5f,
+                faceCenterY = if (state == FusionState.AWAY) 0f else 0.45f,
+                eyeOpenRatio = if (state == FusionState.DROWSY) 0.25f else 0.9f,
+                mouthOpenRatio = 0.05f,
+                smileRatio = 0.1f,
+                earX = 0f,
+                earY = 0f,
+                earZ = 0f,
+                shoulderX = 0f,
+                shoulderY = 0f,
+                shoulderZ = 0f,
+                shoulderAxisX = 0f,
+                shoulderAxisY = 0f,
+                shoulderAxisZ = 0f,
+                lumFace = if (state == FusionState.AWAY) 0f else 128f,
+                lumFrame = 110f,
+            ),
         )
     }
 }

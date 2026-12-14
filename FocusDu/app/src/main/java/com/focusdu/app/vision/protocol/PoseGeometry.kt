@@ -16,4 +16,6 @@ data class UpperBodyGeometry(
     val earShoulder: PoseVector3,
     val shoulderAxis: PoseVector3,
     val shoulderWidthMeters: Float,
+    val earMid: PoseVector3? = null,
+    val shoulderMid: PoseVector3? = null,
 )

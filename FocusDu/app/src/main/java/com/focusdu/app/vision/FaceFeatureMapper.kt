@@ -32,6 +32,8 @@ object FaceFeatureMapper {
     const val BS_EYE_BLINK_LEFT = "eyeBlinkLeft"
     const val BS_EYE_BLINK_RIGHT = "eyeBlinkRight"
     const val BS_JAW_OPEN = "jawOpen"
+    const val BS_MOUTH_SMILE_LEFT = "mouthSmileLeft"
+    const val BS_MOUTH_SMILE_RIGHT = "mouthSmileRight"
 
     // 头位符号校准常量（真机联调时按实测翻转，不动其余代码）
     const val PITCH_SIGN = 1f
@@ -45,6 +47,7 @@ object FaceFeatureMapper {
         val lumBackground: Float,
         val overexposureRatio: Float,
         val leftRightDelta: Float,
+        val lumFrame: Float = 0f,
     )
 
     data class AngleTriple(val pitchDeg: Float, val yawDeg: Float, val forwardDeg: Float)
@@ -98,17 +101,21 @@ object FaceFeatureMapper {
         val mouthOpenRatio: Float = 0f,
         val eyeAvailable: Boolean = false,
         val mouthAvailable: Boolean = false,
+        val smileRatio: Float = 0f,
     )
 
     /** Blendshape -> eye/mouth metrics with explicit availability for graceful degradation. */
     fun eyeAndMouthFromBlendshapes(blendshapes: List<Category>): EyeMouthSignals {
         var blinkSum = 0f; var blinkCount = 0; var jaw = 0f
+        var smileSum = 0f; var smileCount = 0
         var mouthAvailable = false
         for (c in blendshapes) {
             when (c.categoryName()) {
                 BS_EYE_BLINK_LEFT -> { blinkSum += c.score(); blinkCount++ }
                 BS_EYE_BLINK_RIGHT -> { blinkSum += c.score(); blinkCount++ }
                 BS_JAW_OPEN -> { jaw = c.score(); mouthAvailable = true }
+                BS_MOUTH_SMILE_LEFT -> { smileSum += c.score(); smileCount++ }
+                BS_MOUTH_SMILE_RIGHT -> { smileSum += c.score(); smileCount++ }
             }
         }
         val eyeAvailable = blinkCount == 2
@@ -118,6 +125,7 @@ object FaceFeatureMapper {
             mouthOpenRatio = jaw.coerceIn(0f, 1f),
             eyeAvailable = eyeAvailable,
             mouthAvailable = mouthAvailable,
+            smileRatio = if (smileCount == 0) 0f else (smileSum / smileCount).coerceIn(0f, 1f),
         )
     }
 
@@ -188,12 +196,14 @@ object FaceFeatureMapper {
         var leftSum = 0L; var leftN = 0
         var rightSum = 0L; var rightN = 0
         var over = 0
+        var frameSum = 0L
         val inFace: (Int, Int) -> Boolean = { x, y ->
             box != null && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
         }
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val v = gray[y * w + x]
+                frameSum += v
                 if (v > 250) over++
                 if (x < w / 2) { leftSum += v; leftN++ } else { rightSum += v; rightN++ }
                 when {
@@ -210,6 +220,7 @@ object FaceFeatureMapper {
             lumBackground = avg(bgSum, bgN),
             overexposureRatio = over.toFloat() / gray.size,
             leftRightDelta = kotlin.math.abs(avg(leftSum, leftN) - avg(rightSum, rightN)),
+            lumFrame = avg(frameSum, gray.size),
         )
     }
 }

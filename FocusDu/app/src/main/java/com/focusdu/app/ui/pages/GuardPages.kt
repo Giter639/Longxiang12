@@ -142,6 +142,7 @@ class P11PersonaThemePage : BasePageFragment() {
     private lateinit var customDurationSummary: android.widget.TextView
     private lateinit var aiStatusText: android.widget.TextView
     private lateinit var debugHudButton: MaterialButton
+    private lateinit var hybridShadowButton: MaterialButton
     private lateinit var calibrationStatusText: android.widget.TextView
     private lateinit var voiceReminderButton: MaterialButton
 
@@ -237,6 +238,29 @@ class P11PersonaThemePage : BasePageFragment() {
         debugHudButton = addButton(getString(R.string.p11_debug_hud_off)) {
             vm.setPostureDebugHudEnabled(!vm.debugHudEnabled.value)
         }
+        binding.pageBody.addView(android.widget.TextView(requireContext()).apply {
+            setText(R.string.p11_hybrid_shadow_hint)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            setLineSpacing(dp(3).toFloat(), 1f)
+        })
+        hybridShadowButton = addButton(getString(R.string.p11_hybrid_shadow_off)) {
+            vm.setHybridShadowEnabled(!vm.hybridShadowEnabled.value)
+        }
+        addButton(getString(R.string.p11_hybrid_shadow_export)) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val file = vm.exportHybridShadowLog()
+                android.widget.Toast.makeText(
+                    requireContext(),
+                    getString(
+                        if (file == null) R.string.p11_hybrid_shadow_export_empty
+                        else R.string.p11_hybrid_shadow_export_done,
+                    ),
+                    android.widget.Toast.LENGTH_LONG,
+                ).show()
+                if (file != null) shareCsv(file)
+            }
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.customFocusMinutes.collect { minutes ->
@@ -276,6 +300,14 @@ class P11PersonaThemePage : BasePageFragment() {
             vm.debugHudEnabled.collect { enabled ->
                 debugHudButton.text = getString(
                     if (enabled) R.string.p11_debug_hud_on else R.string.p11_debug_hud_off,
+                )
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.hybridShadowEnabled.collect { enabled ->
+                hybridShadowButton.text = getString(
+                    if (enabled) R.string.p11_hybrid_shadow_on else R.string.p11_hybrid_shadow_off,
                 )
             }
         }

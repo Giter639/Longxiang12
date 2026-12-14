@@ -116,6 +116,16 @@ object PosePostureMapper {
                         z = (rightShoulder.z() - leftShoulder.z()).toFloat(),
                     ),
                     shoulderWidthMeters = shoulderWidth,
+                    earMid = PoseVector3(
+                        x = (leftEar.x() + rightEar.x()) / 2f,
+                        y = (leftEar.y() + rightEar.y()) / 2f,
+                        z = (leftEar.z() + rightEar.z()) / 2f,
+                    ),
+                    shoulderMid = PoseVector3(
+                        x = (leftShoulder.x() + rightShoulder.x()) / 2f,
+                        y = shoulderMidY,
+                        z = shoulderMidZ,
+                    ),
                 )
             } else {
                 null

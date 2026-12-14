@@ -14,6 +14,7 @@ import com.focusdu.app.guard.GuardPermissions
 import com.focusdu.app.guard.GuardSettings
 import com.focusdu.app.guard.LaunchableAppRepository
 import com.focusdu.app.guard.NotificationMemoryStore
+import com.focusdu.app.hybrid.HybridShadowEngine
 import com.focusdu.app.imu.ImuEngine
 import com.focusdu.app.imu.ImuEngineFactory
 import com.focusdu.app.imu.ImuEngineMode
@@ -91,6 +92,7 @@ class AppContainer(context: Context) {
     val reminderEngine = ReminderEngine(clock, tracker)
     val reminderPreferences = ReminderPreferences(appContext)
     val reminderVoicePlayer = ReminderVoicePlayer(appContext, reminderPreferences)
+    val hybridShadowEngine = HybridShadowEngine(appContext, appScope, debugPreferences)
     val pomodoroEngine = PomodoroEngine(clock, appScope, tracker, pomodoroStore,
         bootCountProvider = {
             android.provider.Settings.Global.getInt(
@@ -201,7 +203,18 @@ class AppContainer(context: Context) {
         appScope.launch { visionEngine.samples().collect { stateArbiter.onVisionSample(it) } }
         appScope.launch { visionEngine.samples().collect { sampleRecorder.onSample(it) } }   // 采样落盘（只记真实视觉样本）
         appScope.launch { imuEngine.samples().collect { stateArbiter.onImuSample(it) } }
-        appScope.launch { stateArbiter.arbitrated.collect { debouncer.onSample(it) } }
+        appScope.launch {
+            stateArbiter.arbitrated.collect { sample ->
+                debouncer.onSample(sample)
+                val focusState = pomodoroEngine.state.value
+                hybridShadowEngine.onSample(
+                    sample = sample,
+                    ruleState = sample.state,
+                    sessionId = focusState.sessionId,
+                    inFocus = focusState.phase == Phase.FOCUS,
+                )
+            }
+        }
         // X22：IMU 样本 → 六态映射桥 → 独立观测通道（imuUi 调试/后续 P07 IMU 小窗，不进埋点）
         appScope.launch {
             imuEngine.samples().map { ImuVisionBridge.toVisionSample(it) }
