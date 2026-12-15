@@ -827,6 +827,7 @@
     <string name="p17_manage_csv_title">选择要删除的训练数据</string>
     <string name="p17_manage_csv_hint">每次采集对应一份 CSV。点击某一项后确认删除；只会删除选中的这一份训练数据，其他场景不受影响。</string>
     <string name="p17_csv_item_fmt">%1$s · %2$s\n%3$s\n%4$s</string>
+    <string name="p17_csv_title_rounds_fmt">%1$s · %2$s</string>
     <string name="p17_csv_rounds_fmt">%1$d 轮</string>
     <string name="p17_csv_rounds_unknown">轮数未知</string>
     <string name="p17_csv_time_unknown">时间未知</string>
