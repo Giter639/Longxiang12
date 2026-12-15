@@ -1,5 +1,6 @@
 package com.focusdu.app.vision.identity
 
+import com.focusdu.app.vision.protocol.VisionObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -150,5 +151,74 @@ class PrimaryIdentityTest {
                 BodyAnchor(0.9f, 0.9f, 0.1f, 0.3f),
             ),
         )
+    }
+
+    @Test
+    fun `person box support matches the calibrated primary region only`() {
+        val profile = PrimaryIdentityProfile(
+            faceCenterX = 0.5f,
+            faceCenterY = 0.4f,
+            faceScale = 0.2f,
+            faceEmbedding = FloatArray(PrimaryIdentityMath.FACE_DIM),
+            bodyAnchor = BodyAnchor(0.5f, 0.6f, 0.3f, 0.8f),
+        )
+        val primaryBox = VisionObject("person", 0.9f, 0.35f, 0.2f, 0.65f, 0.95f, 1L)
+        val backgroundBox = VisionObject("person", 0.8f, 0.0f, 0.0f, 0.2f, 0.5f, 1L)
+
+        assertTrue(PrimaryIdentityGate.personBoxMatches(profile, primaryBox))
+        assertFalse(PrimaryIdentityGate.personBoxMatches(profile, backgroundBox))
+    }
+
+    @Test
+    fun `presence policy applies strong weak and short absence tiers`() {
+        val strong = PrimaryIdentityGracePolicy.update(
+            tsMs = 1_000L,
+            strongEvidence = true,
+            weakPersonEvidence = false,
+            previous = PrimaryIdentityGracePolicy.State(),
+        )
+        assertTrue(strong.present)
+        assertEquals("strong", strong.tier)
+
+        val shortGrace = PrimaryIdentityGracePolicy.update(
+            tsMs = 2_500L,
+            strongEvidence = false,
+            weakPersonEvidence = false,
+            previous = strong.state,
+        )
+        assertTrue(shortGrace.present)
+        assertEquals("no_evidence_grace", shortGrace.tier)
+
+        val expiredShort = PrimaryIdentityGracePolicy.update(
+            tsMs = 3_100L,
+            strongEvidence = false,
+            weakPersonEvidence = false,
+            previous = strong.state,
+        )
+        assertFalse(expiredShort.present)
+
+        val weak = PrimaryIdentityGracePolicy.update(
+            tsMs = 9_000L,
+            strongEvidence = false,
+            weakPersonEvidence = true,
+            previous = strong.state,
+        )
+        assertTrue(weak.present)
+        assertEquals("weak_person", weak.tier)
+
+        val weakExpired = PrimaryIdentityGracePolicy.update(
+            tsMs = 11_100L,
+            strongEvidence = false,
+            weakPersonEvidence = true,
+            previous = strong.state,
+        )
+        assertFalse(weakExpired.present)
+        val afterWeakCleared = PrimaryIdentityGracePolicy.update(
+            tsMs = 11_200L,
+            strongEvidence = false,
+            weakPersonEvidence = false,
+            previous = weakExpired.state,
+        )
+        assertFalse(afterWeakCleared.present)
     }
 }

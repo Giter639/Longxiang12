@@ -31,6 +31,7 @@ import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import com.focusdu.app.vision.identity.KeyPoint
 import com.focusdu.app.vision.identity.Point2
 import com.focusdu.app.vision.identity.PrimaryIdentityGate
+import com.focusdu.app.vision.identity.PrimaryIdentityGracePolicy
 import com.focusdu.app.vision.identity.PrimaryIdentityObservation
 import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 import com.focusdu.app.vision.protocol.VisionSample
@@ -107,6 +108,8 @@ class MediaPipeVisionEngine(
         val identityFaceMaxAbsYawDeg: Float = 70f,
         val identityFaceMinPitchDeg: Float = -55f,
         val identityFaceMaxPitchDeg: Float = 65f,
+        val identityWeakPersonGraceMs: Long = 10_000L,
+        val identityNoEvidenceGraceMs: Long = 2_000L,
     )
 
     private val cfg = config
@@ -167,7 +170,7 @@ class MediaPipeVisionEngine(
     private var lastBodyIdentityMatch = PrimaryIdentityGate.Match.UNCERTAIN
     private var lastFaceIdentitySimilarity: Float? = null
     private var lastBodyIdentitySimilarity: Float? = null
-    private var lastPrimaryConfirmedAtMs = 0L
+    private var identityGraceState = PrimaryIdentityGracePolicy.State()
 
     private data class TimedBodyPosture(
         val tsMs: Long,
@@ -525,8 +528,24 @@ class MediaPipeVisionEngine(
             faceScale = rawScale,
             rawBodyPresent = rawBody != null,
             rawBodyAnchor = rawBodyAnchor,
-            personCount = personCount,
+            personObjects = personObjects,
         )
+        val strongPrimaryEvidence = identityAcceptance.faceAccepted ||
+            identityAcceptance.bodyAccepted
+        val identityGrace = if (activeProfile == null) {
+            null
+        } else {
+            PrimaryIdentityGracePolicy.update(
+                tsMs = tsMs,
+                strongEvidence = strongPrimaryEvidence,
+                weakPersonEvidence = identityAcceptance.weakPersonMatched,
+                previous = identityGraceState,
+                config = PrimaryIdentityGracePolicy.Config(
+                    weakPersonGraceMs = cfg.identityWeakPersonGraceMs,
+                    noEvidenceGraceMs = cfg.identityNoEvidenceGraceMs,
+                ),
+            ).also { identityGraceState = it.state }
+        }
 
         val facePresent = if (activeProfile == null) rawFacePresent else identityAcceptance.faceAccepted
         val body = if (activeProfile == null) rawBody else rawBody.takeIf { identityAcceptance.bodyAccepted }
@@ -542,11 +561,6 @@ class MediaPipeVisionEngine(
         val mouthSignalValid = facePresent && expression.mouthAvailable
         val lum = if (facePresent) rawLum else rawLum.copy(lumFace = 0f)
         if (facePresent) lastFaceAtMs = tsMs
-        if (activeProfile != null &&
-            (identityAcceptance.faceAccepted || identityAcceptance.bodyAccepted)
-        ) {
-            lastPrimaryConfirmedAtMs = tsMs
-        }
 
         val angles = AngleNormalizer.normalize(
             rawPitchDeg = rawPitch,
@@ -627,14 +641,13 @@ class MediaPipeVisionEngine(
         val primaryPersonVisible = if (activeProfile == null) {
             rawPersonVisible
         } else {
-            identityAcceptance.faceAccepted || identityAcceptance.bodyAccepted
+            strongPrimaryEvidence || identityAcceptance.weakPersonMatched
         }
         val atDesk = if (activeProfile == null) {
             facePresent || body != null || rawPersonVisible ||
                 tsMs - lastFaceAtMs <= FACE_GRACE_MS
         } else {
-            identityAcceptance.faceAccepted || identityAcceptance.bodyAccepted ||
-                tsMs - lastPrimaryConfirmedAtMs <= FACE_GRACE_MS
+            identityGrace?.present == true
         }
         val sitting = sittingMonitor.update(tsMs, atDesk)
         val present = Presence.resolve(atDesk, sitting.away)
@@ -777,6 +790,7 @@ class MediaPipeVisionEngine(
     private data class IdentityAcceptance(
         val faceAccepted: Boolean,
         val bodyAccepted: Boolean,
+        val weakPersonMatched: Boolean,
         val telemetry: IdentityFilterTelemetry,
     )
 
@@ -886,12 +900,14 @@ class MediaPipeVisionEngine(
         faceScale: Float,
         rawBodyPresent: Boolean,
         rawBodyAnchor: BodyAnchor?,
-        personCount: Int,
+        personObjects: List<VisionObject>,
     ): IdentityAcceptance {
+        val personCount = personObjects.size
         if (profile == null) {
             return IdentityAcceptance(
                 faceAccepted = rawFacePresent,
                 bodyAccepted = rawBodyPresent,
+                weakPersonMatched = false,
                 telemetry = IdentityFilterTelemetry(),
             )
         }
@@ -936,8 +952,11 @@ class MediaPipeVisionEngine(
             lastFaceIdentityMatch == PrimaryIdentityGate.Match.UNCERTAIN && bodyAccepted -> true
             else -> false
         }
+        val weakPersonMatched = personObjects.any { person ->
+            PrimaryIdentityGate.personBoxMatches(profile, person, identityGateConfig)
+        }
 
-        val primaryAccepted = faceAccepted || bodyAccepted
+        val primaryAccepted = faceAccepted || bodyAccepted || weakPersonMatched
         val ignoredPeople = (personCount - if (primaryAccepted) 1 else 0).coerceAtLeast(0)
         val reason = when {
             faceAccepted && bodyAccepted -> "face_body_match"
@@ -947,6 +966,7 @@ class MediaPipeVisionEngine(
             } else {
                 "body_match"
             }
+            weakPersonMatched -> "weak_person"
             rawFacePresent -> "background_face"
             rawBodyPresent -> "background_body"
             else -> "no_primary"
@@ -954,6 +974,7 @@ class MediaPipeVisionEngine(
         return IdentityAcceptance(
             faceAccepted = faceAccepted,
             bodyAccepted = bodyAccepted,
+            weakPersonMatched = weakPersonMatched,
             telemetry = IdentityFilterTelemetry(
                 enabled = true,
                 faceAccepted = faceAccepted,
@@ -975,7 +996,7 @@ class MediaPipeVisionEngine(
         lastBodyIdentityMatch = PrimaryIdentityGate.Match.UNCERTAIN
         lastFaceIdentitySimilarity = null
         lastBodyIdentitySimilarity = null
-        lastPrimaryConfirmedAtMs = 0L
+        identityGraceState = PrimaryIdentityGracePolicy.State()
     }
 
     private fun buildTrainingFeatures(
