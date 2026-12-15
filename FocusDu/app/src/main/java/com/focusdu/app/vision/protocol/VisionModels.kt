@@ -1,5 +1,8 @@
 package com.focusdu.app.vision.protocol
 
+import com.focusdu.app.vision.identity.IdentityFilterTelemetry
+import com.focusdu.app.vision.identity.PrimaryIdentityObservation
+
 /**
  * R4 融合状态输出。客户端 UI、提醒和报告只消费这里的统一状态，
  * 阈值与滞回在算法端，客户端（X18）只做防抖显示与断流兜底。
@@ -95,4 +98,6 @@ data class VisionSample(
     val phoneRiskEvidence: Boolean = false,
     val hybridFeatures: HybridRawFeatures? = null,
     val trainingFeatures: TrainingRawFeatures? = null,
+    val primaryIdentityObservation: PrimaryIdentityObservation? = null,
+    val identityFilter: IdentityFilterTelemetry = IdentityFilterTelemetry(),
 )

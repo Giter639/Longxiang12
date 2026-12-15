@@ -318,6 +318,13 @@ class P11PersonaThemePage : BasePageFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             vm.cameraCalibrationStatus.collect { status ->
                 when {
+                    status.needsIdentityEnrollment -> {
+                        calibrationStatusText.setText(R.string.camera_calibration_status_identity_required)
+                        calibrationStatusText.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.focusdu_warning),
+                        )
+                    }
+
                     status.needsRecalibration -> {
                         calibrationStatusText.setText(R.string.camera_calibration_status_moved)
                         calibrationStatusText.setTextColor(

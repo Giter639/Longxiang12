@@ -1,6 +1,7 @@
 package com.focusdu.app.vision.algo
 
 import com.focusdu.app.vision.PersonalBaseline
+import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 import com.focusdu.app.vision.protocol.UpperBodyGeometry
 
 /**
@@ -44,6 +45,7 @@ object BaselineCalculator {
         frames: List<CalibrationFrameFeatures>,
         sceneTag: String,
         createdAtWall: Long,
+        primaryIdentity: PrimaryIdentityProfile? = null,
     ): PersonalBaseline? {
         val valid = frames.filter { it.conf >= MIN_VALID_CONF && it.faceScale > 0f }
         if (valid.size < MIN_VALID_FRAMES) return null
@@ -66,6 +68,7 @@ object BaselineCalculator {
             createdAtWall = createdAtWall,
             sceneTag = sceneTag,
             upperBodyLean = upperBodyBaseline,
+            primaryIdentity = primaryIdentity,
         )
     }
 

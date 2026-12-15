@@ -1,6 +1,7 @@
 package com.focusdu.app.vision
 
 import com.focusdu.app.core.MonotonicClock
+import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 import com.focusdu.app.vision.protocol.FusionState
 import com.focusdu.app.vision.protocol.HybridRawFeatures
 import com.focusdu.app.vision.protocol.TrainingRawFeatures
@@ -29,6 +30,12 @@ interface VisionEngine {
      * 不依赖基线的实现（如 Mock）保持默认空实现。
      */
     fun setBaseline(baseline: PersonalBaseline?) {}
+
+    /** X63：校准/训练场景采集期间输出主用户特征观察，不启用过滤。 */
+    fun setIdentityEnrollmentEnabled(enabled: Boolean) {}
+
+    /** X63：训练场景完成后注入临时主用户模板；null 清除并恢复个人基线模板。 */
+    fun setTemporaryPrimaryIdentity(profile: PrimaryIdentityProfile?) {}
 }
 
 /**

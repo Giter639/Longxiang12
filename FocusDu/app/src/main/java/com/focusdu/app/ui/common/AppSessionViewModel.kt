@@ -43,6 +43,8 @@ import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.algo.BaselineCalculator
 import com.focusdu.app.vision.algo.CalibrationFrameFeatures
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
+import com.focusdu.app.vision.identity.PrimaryIdentityAccumulator
+import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 import com.focusdu.app.vision.toCalibrationFeatures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -282,6 +284,21 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     }
     fun trainingCameraError(): Throwable? = container.sessionCamera.lastError
 
+    fun beginTrainingIdentityEnrollment() {
+        container.visionEngine.setTemporaryPrimaryIdentity(null)
+        container.visionEngine.setIdentityEnrollmentEnabled(true)
+    }
+
+    fun finishTrainingIdentityEnrollment(profile: PrimaryIdentityProfile) {
+        container.visionEngine.setIdentityEnrollmentEnabled(false)
+        container.visionEngine.setTemporaryPrimaryIdentity(profile)
+    }
+
+    fun cancelTrainingIdentityEnrollment() {
+        container.visionEngine.setIdentityEnrollmentEnabled(false)
+        container.visionEngine.setTemporaryPrimaryIdentity(null)
+    }
+
     fun setPostureDebugHudEnabled(enabled: Boolean) =
         container.debugPreferences.setPostureHudEnabled(enabled)
     fun setHybridShadowEnabled(enabled: Boolean) =
@@ -327,6 +344,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     // ---- 相机校准（X11 / T1-02 / T1-03）与个人基线（T1-04） ----
     private var calibrationJob: Job? = null
     private var calibrationFrames = mutableListOf<CalibrationFrameFeatures>()
+    private var calibrationIdentityAccumulator = PrimaryIdentityAccumulator()
 
     private val _baselineOutcome = MutableStateFlow<BaselineOutcome>(BaselineOutcome.None)
     val baselineOutcome: StateFlow<BaselineOutcome> = _baselineOutcome.asStateFlow()
@@ -336,6 +354,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         // 校准一旦完成，基线所需的 150 帧就一定齐（相机帧率通常高于算法吞吐，只按分析样本数会不够）。
         container.calibrationSession.onValidFrame = { sample ->
             sample.toCalibrationFeatures()?.let { calibrationFrames.add(it) }
+            sample.primaryIdentityObservation?.let { calibrationIdentityAccumulator.add(it) }
         }
         viewModelScope.launch {
             pomodoro.collect { state ->
@@ -351,6 +370,8 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     fun startCalibration(owner: LifecycleOwner, previewView: PreviewView) {
         calibrationJob?.cancel()
         calibrationFrames = mutableListOf()
+        calibrationIdentityAccumulator = PrimaryIdentityAccumulator()
+        container.visionEngine.setIdentityEnrollmentEnabled(true)
         container.calibrationSession.start()
         calibrationJob = viewModelScope.launch {
             try {
@@ -371,25 +392,36 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     fun stopCalibration() {
         calibrationJob?.cancel()
         calibrationJob = null
+        container.visionEngine.setIdentityEnrollmentEnabled(false)
         container.calibrationSession.cancel()
         container.sessionCamera.endCalibration()   // 番茄仍在进行则自动恢复无预览取流
     }
 
     /** 校准循环自然结束后调用。保存放在独立协程里：校准一完成就离开页面也不会丢基线 */
     private fun finalizeBaseline() {
-        if (container.calibrationSession.state.value !is CalibrationState.Completed) return
+        if (container.calibrationSession.state.value !is CalibrationState.Completed) {
+            container.visionEngine.setIdentityEnrollmentEnabled(false)
+            return
+        }
         val frames = calibrationFrames.toList()
+        val identityProfile = calibrationIdentityAccumulator.buildProfile()
+        container.visionEngine.setIdentityEnrollmentEnabled(false)
         viewModelScope.launch {
             val baseline = BaselineCalculator.compute(
                 frames,
                 trainingScene.value.storageValue,
                 System.currentTimeMillis(),
+                identityProfile,
             )
             if (baseline == null) {
                 // 正常不会发生（有效帧已满 150）；万一发生要能解释，且不写残缺基线
                 _baselineOutcome.value = BaselineOutcome.InsufficientFrames(
                     frames.size, BaselineCalculator.MIN_VALID_FRAMES,
                 )
+                return@launch
+            }
+            if (identityProfile == null) {
+                _baselineOutcome.value = BaselineOutcome.MissingIdentity
                 return@launch
             }
             container.baselineStore.save(baseline)
@@ -628,6 +660,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 /** 校准对个人基线的结果，P04 据此展示 */
 sealed interface BaselineOutcome {
     data object None : BaselineOutcome
+    data object MissingIdentity : BaselineOutcome
     data class Ready(val baseline: PersonalBaseline) : BaselineOutcome
     data class InsufficientFrames(val validFrames: Int, val required: Int) : BaselineOutcome
 }

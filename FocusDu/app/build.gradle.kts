@@ -92,6 +92,8 @@ dependencies {
 
     // R4 真引擎（X00 选型定稿：MediaPipe Tasks Vision，模型资产 assets/face_landmarker.task）
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    // X63 主用户身份过滤：MobileFaceNet + OSNet 端侧 TFLite 推理
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
     implementation("androidx.camera:camera-view:1.4.1")
 
     // 单元测试（验收标准的自动化锚点）

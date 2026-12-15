@@ -72,5 +72,13 @@ class CalibrationPromptGateTest {
             CalibrationPromptReason.CALIBRATED,
             CameraCalibrationStatus(hasBaseline = true, needsRecalibration = false).calibrationPromptReason(),
         )
+        assertEquals(
+            CalibrationPromptReason.IDENTITY_REQUIRED,
+            CameraCalibrationStatus(
+                hasBaseline = true,
+                needsIdentityEnrollment = true,
+                needsRecalibration = true,
+            ).calibrationPromptReason(),
+        )
     }
 }
