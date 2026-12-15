@@ -854,38 +854,16 @@ class MediaPipeVisionEngine(
             if (result.faceMatch != PrimaryIdentityGate.Match.UNCERTAIN ||
                 observation.faceEmbedding != null
             ) {
-                val geometryOk = observation.faceCenterX != null &&
-                    observation.faceCenterY != null &&
-                    observation.faceScale != null &&
-                    PrimaryIdentityGate.faceGeometryMatches(
-                        profile,
-                        observation.faceCenterX,
-                        observation.faceCenterY,
-                        observation.faceScale,
-                        identityGateConfig,
-                    )
-                if (geometryOk) {
-                    lastFaceIdentityMatch = result.faceMatch
-                    lastFaceIdentityAtMs = tsMs
-                    lastFaceIdentitySimilarity = result.faceSimilarity
-                }
+                lastFaceIdentityMatch = result.faceMatch
+                lastFaceIdentityAtMs = tsMs
+                lastFaceIdentitySimilarity = result.faceSimilarity
             }
             if (result.bodyMatch != PrimaryIdentityGate.Match.UNCERTAIN ||
                 observation.bodyEmbedding != null
             ) {
-                val profileAnchor = profile.bodyAnchor
-                val geometryOk = profileAnchor != null &&
-                    observation.bodyAnchor != null &&
-                    PrimaryIdentityGate.bodyGeometryMatches(
-                        profileAnchor,
-                        observation.bodyAnchor,
-                        identityGateConfig,
-                    )
-                if (geometryOk) {
-                    lastBodyIdentityMatch = result.bodyMatch
-                    lastBodyIdentityAtMs = tsMs
-                    lastBodyIdentitySimilarity = result.bodySimilarity
-                }
+                lastBodyIdentityMatch = result.bodyMatch
+                lastBodyIdentityAtMs = tsMs
+                lastBodyIdentitySimilarity = result.bodySimilarity
             }
         }
         return observation
@@ -935,14 +913,13 @@ class MediaPipeVisionEngine(
         val bodyCacheFresh = lastBodyIdentityAtMs >= 0L &&
             tsMs - lastBodyIdentityAtMs <= cfg.identityDecisionFreshMs
         val bodyAccepted = when {
-            !bodyGeometryOk -> false
-            !bodyModelAvailable || profile.bodyEmbedding == null -> true
-            bodyCacheFresh -> lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH
-            else -> false
+            bodyModelAvailable && profile.bodyEmbedding != null ->
+                bodyCacheFresh && lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH
+            else -> bodyGeometryOk
         }
         val faceAccepted = when {
-            !faceGeometryOk -> false
-            !faceModelAvailable -> true
+            !rawFacePresent -> false
+            !faceModelAvailable -> faceGeometryOk
             !faceCacheFresh -> bodyAccepted
             lastFaceIdentityMatch == PrimaryIdentityGate.Match.MATCH -> true
             lastFaceIdentityMatch == PrimaryIdentityGate.Match.UNCERTAIN && bodyAccepted -> true
@@ -951,6 +928,12 @@ class MediaPipeVisionEngine(
         val weakPersonMatched = personObjects.any { person ->
             PrimaryIdentityGate.personBoxMatches(profile, person, identityGateConfig)
         }
+        val anchorStatus = PrimaryIdentityGate.anchorStatus(
+            profile = profile,
+            faceGeometryOk = faceGeometryOk,
+            bodyGeometryOk = bodyGeometryOk,
+            identityMatched = faceAccepted || bodyAccepted,
+        )
 
         val primaryAccepted = faceAccepted || bodyAccepted || weakPersonMatched
         val ignoredPeople = (personCount - if (primaryAccepted) 1 else 0).coerceAtLeast(0)
@@ -978,6 +961,7 @@ class MediaPipeVisionEngine(
                 ignoredPeople = ignoredPeople,
                 faceSimilarity = lastFaceIdentitySimilarity.takeIf { faceCacheFresh },
                 bodySimilarity = lastBodyIdentitySimilarity.takeIf { bodyCacheFresh },
+                anchorStatus = anchorStatus,
                 reason = reason,
             ),
         )

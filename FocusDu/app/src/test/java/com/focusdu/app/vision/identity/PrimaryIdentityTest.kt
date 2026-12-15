@@ -117,7 +117,7 @@ class PrimaryIdentityTest {
     }
 
     @Test
-    fun `gate accepts matching primary and rejects background geometry or identity`() {
+    fun `identity matching is separate from position and background geometry is rejected`() {
         val face = FloatArray(PrimaryIdentityMath.FACE_DIM) { index -> if (index == 0) 1f else 0f }
         val otherFace = FloatArray(PrimaryIdentityMath.FACE_DIM) { index -> if (index == 1) 1f else 0f }
         val body = FloatArray(PrimaryIdentityMath.BODY_DIM) { index -> if (index == 0) 1f else 0f }
@@ -143,13 +143,60 @@ class PrimaryIdentityTest {
 
         assertEquals(PrimaryIdentityGate.Match.MATCH, PrimaryIdentityGate.matchFace(profile, primary).first)
         assertEquals(PrimaryIdentityGate.Match.MISMATCH, PrimaryIdentityGate.matchFace(profile, differentPerson).first)
-        assertEquals(PrimaryIdentityGate.Match.MISMATCH, PrimaryIdentityGate.matchFace(profile, farAway).first)
+        assertEquals(PrimaryIdentityGate.Match.MATCH, PrimaryIdentityGate.matchFace(profile, farAway).first)
+        assertFalse(
+            PrimaryIdentityGate.faceGeometryMatches(
+                profile,
+                farAway.faceCenterX!!,
+                farAway.faceCenterY!!,
+                farAway.faceScale!!,
+            ),
+        )
         assertEquals(PrimaryIdentityGate.Match.MATCH, PrimaryIdentityGate.matchBody(profile, primary).first)
         assertEquals(PrimaryIdentityGate.Match.MATCH, PrimaryIdentityGate.matchBody(profile, differentPerson).first)
         assertFalse(
             PrimaryIdentityGate.bodyGeometryMatches(
                 profile.bodyAnchor!!,
                 BodyAnchor(0.9f, 0.9f, 0.1f, 0.3f),
+            ),
+        )
+    }
+
+    @Test
+    fun `position anchor is auxiliary when identity is confirmed`() {
+        val profile = PrimaryIdentityProfile(
+            faceCenterX = 0.5f,
+            faceCenterY = 0.4f,
+            faceScale = 0.2f,
+            faceEmbedding = FloatArray(PrimaryIdentityMath.FACE_DIM),
+            bodyAnchor = BodyAnchor(0.5f, 0.6f, 0.3f, 0.8f),
+        )
+
+        assertEquals(
+            AnchorStatus.SHIFTED,
+            PrimaryIdentityGate.anchorStatus(
+                profile,
+                faceGeometryOk = false,
+                bodyGeometryOk = false,
+                identityMatched = true,
+            ),
+        )
+        assertEquals(
+            AnchorStatus.NORMAL,
+            PrimaryIdentityGate.anchorStatus(
+                profile,
+                faceGeometryOk = true,
+                bodyGeometryOk = false,
+                identityMatched = true,
+            ),
+        )
+        assertEquals(
+            AnchorStatus.UNAVAILABLE,
+            PrimaryIdentityGate.anchorStatus(
+                profile,
+                faceGeometryOk = false,
+                bodyGeometryOk = false,
+                identityMatched = false,
             ),
         )
     }
