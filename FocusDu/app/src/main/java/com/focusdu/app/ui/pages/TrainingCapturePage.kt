@@ -7,12 +7,14 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -655,15 +657,98 @@ class P17TrainingCapturePage : BasePageFragment() {
             renderChecklist()
             return
         }
-        val labels = files.map { formatCsvListItem(it) }.toTypedArray()
-        AlertDialog.Builder(requireContext())
+        val ctx = requireContext()
+        val panel = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(4))
+        }
+        panel.addView(TextView(ctx).apply {
+            text = getString(R.string.p17_manage_csv_hint)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
+            setLineSpacing(dp(2).toFloat(), 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) }
+        })
+        val rows = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val listHeight = minOf(files.size, 5) * dp(94)
+        val scroll = ScrollView(ctx).apply {
+            isFillViewport = false
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                listHeight,
+            )
+            addView(rows)
+        }
+        panel.addView(scroll)
+        val dialog = AlertDialog.Builder(ctx)
             .setTitle(R.string.p17_manage_csv_title)
-            .setMessage(R.string.p17_manage_csv_hint)
-            .setItems(labels) { _, index ->
-                confirmDeleteCsv(files[index]) { renderChecklist() }
-            }
+            .setView(panel)
             .setNegativeButton(R.string.p17_back, null)
-            .show()
+            .create()
+        val ripple = TypedValue().also {
+            ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
+        }.resourceId
+        files.forEachIndexed { index, file ->
+            if (index > 0) {
+                rows.addView(View(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(1),
+                    )
+                    setBackgroundColor(ContextCompat.getColor(ctx, R.color.focusdu_card_stroke))
+                })
+            }
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(ripple)
+                setPadding(dp(4), dp(10), dp(4), dp(10))
+                contentDescription = formatCsvListItem(file)
+                setOnClickListener {
+                    dialog.dismiss()
+                    confirmDeleteCsv(file) { renderChecklist() }
+                }
+            }
+            val scenario = TrainingCsvArchive.scenarioOf(file)
+            val title = scenario?.let { scenarioTitle(it) }
+                ?: getString(R.string.p17_csv_unknown_scenario)
+            val rounds = TrainingCsvArchive.roundsOf(file)
+                ?.let { getString(R.string.p17_csv_rounds_fmt, it) }
+                ?: getString(R.string.p17_csv_rounds_unknown)
+            row.addView(TextView(ctx).apply {
+                text = getString(R.string.p17_csv_title_rounds_fmt, title, rounds)
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink))
+            })
+            row.addView(TextView(ctx).apply {
+                text = TrainingCsvArchive.timestampLabelOf(file)
+                    ?: getString(R.string.p17_csv_time_unknown)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(3) }
+            })
+            row.addView(TextView(ctx).apply {
+                text = file.name
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_text_hint))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(3) }
+            })
+            rows.addView(row)
+        }
+        dialog.show()
     }
 
     private fun formatCsvListItem(file: File): String {
