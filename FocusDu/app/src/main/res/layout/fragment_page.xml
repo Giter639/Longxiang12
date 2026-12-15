@@ -3,6 +3,7 @@
      标题 + 实时状态卡 + 动态容器；开发期 owner/hint 标签保留但默认隐藏（BasePageFragment 控制）
      各页面只改自己的 Fragment（ui/pages/），布局不够用就复制本文件改名 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_scroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
