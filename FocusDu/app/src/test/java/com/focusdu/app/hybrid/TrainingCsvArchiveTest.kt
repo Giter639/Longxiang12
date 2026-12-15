@@ -1,6 +1,7 @@
 package com.focusdu.app.hybrid
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -59,6 +60,56 @@ class TrainingCsvArchiveTest {
             assertEquals(first.readText(), entries[first.name])
             assertEquals(second.readText(), entries[second.name])
             assertTrue(output.length() > 0L)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `parses scenario rounds and timestamp from saved csv name`() {
+        val file = File("training_left_30_r3_OPPO_PHONE_20261215-153012.csv")
+
+        assertEquals(TrainingScenario.LEFT_30, TrainingCsvArchive.scenarioOf(file))
+        assertEquals(3, TrainingCsvArchive.roundsOf(file))
+        assertEquals("2026-12-15 15:30:12", TrainingCsvArchive.timestampLabelOf(file))
+    }
+
+    @Test
+    fun `deletes only recognized training csv inside export directory`() {
+        val dir = Files.createTempDirectory("focusdu-training-delete").toFile()
+        try {
+            val training = File(dir, "training_front_standard_r2_OPPO_PHONE_20261215-153012.csv")
+                .apply { writeText("training") }
+            val other = File(dir, "other.csv").apply { writeText("other") }
+            val outside = File(dir.parentFile, "training_outside_r1.csv").apply { writeText("outside") }
+
+            assertFalse(TrainingCsvArchive.deleteCsvFile(dir, other))
+            assertFalse(TrainingCsvArchive.deleteCsvFile(dir, outside))
+            assertTrue(TrainingCsvArchive.deleteCsvFile(dir, training))
+            assertFalse(training.exists())
+            assertTrue(other.exists())
+            assertTrue(outside.exists())
+            assertFalse(
+                TrainingCsvArchive.latestByScenario(TrainingCsvArchive.findCsvFiles(dir))
+                    .containsKey(TrainingScenario.FRONT),
+            )
+            outside.delete()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `clears cached csv zip bundles but keeps unrelated cache files`() {
+        val dir = Files.createTempDirectory("focusdu-training-bundles").toFile()
+        try {
+            val bundle = File(dir, "FocusDu_training_csv_20261215-153012.zip").apply { writeText("zip") }
+            val unrelated = File(dir, "other.txt").apply { writeText("keep") }
+
+            TrainingCsvArchive.clearBundles(dir)
+
+            assertFalse(bundle.exists())
+            assertTrue(unrelated.exists())
         } finally {
             dir.deleteRecursively()
         }

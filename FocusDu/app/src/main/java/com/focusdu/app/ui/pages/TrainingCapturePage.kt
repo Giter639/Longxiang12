@@ -60,6 +60,7 @@ class P17TrainingCapturePage : BasePageFragment() {
     private lateinit var checklistSummary: TextView
     private lateinit var savedCsvSummary: TextView
     private lateinit var sendAllCsvButton: MaterialButton
+    private lateinit var manageCsvButton: MaterialButton
     private val statusViews = mutableMapOf<TrainingScenario, TextView>()
     private val actionButtons = mutableMapOf<TrainingScenario, MaterialButton>()
 
@@ -161,6 +162,9 @@ class P17TrainingCapturePage : BasePageFragment() {
         savedCard.addView(savedCsvSummary)
         sendAllCsvButton = addButtonInto(savedCard, getString(R.string.p17_send_all_csv_disabled)) {
             sendAllSavedCsv()
+        }
+        manageCsvButton = addButtonInto(savedCard, getString(R.string.p17_send_all_csv_disabled)) {
+            showSavedCsvManager()
         }
 
         TrainingScenario.entries.forEachIndexed { index, scenario ->
@@ -287,6 +291,12 @@ class P17TrainingCapturePage : BasePageFragment() {
             getString(R.string.p17_send_all_csv_disabled)
         } else {
             getString(R.string.p17_send_all_csv_fmt, csvFiles.size)
+        }
+        manageCsvButton.isEnabled = csvFiles.isNotEmpty() && !exportingAllCsv
+        manageCsvButton.text = if (csvFiles.isEmpty()) {
+            getString(R.string.p17_send_all_csv_disabled)
+        } else {
+            getString(R.string.p17_manage_csv_fmt, csvFiles.size)
         }
         TrainingScenario.entries.forEach { scenario ->
             val done = isScenarioDone(scenario)
@@ -549,6 +559,9 @@ class P17TrainingCapturePage : BasePageFragment() {
                 shareCsv(file)
                 showChecklist()
             }
+            .setNeutralButton(R.string.p17_delete_capture_data) { _, _ ->
+                confirmDeleteCsv(file) { showChecklist() }
+            }
             .setNegativeButton(R.string.p17_back_to_checklist) { _, _ -> showChecklist() }
             .show()
     }
@@ -629,8 +642,85 @@ class P17TrainingCapturePage : BasePageFragment() {
         }
     }
 
+    private fun savedCsvExportDir(): File = File(requireContext().filesDir, "exports")
+
     private fun savedCsvFiles(): List<File> =
-        TrainingCsvArchive.findCsvFiles(File(requireContext().filesDir, "exports"))
+        TrainingCsvArchive.findCsvFiles(savedCsvExportDir())
+
+    private fun showSavedCsvManager() {
+        if (exportingAllCsv) return
+        val files = savedCsvFiles()
+        if (files.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.p17_saved_csv_none, Toast.LENGTH_LONG).show()
+            renderChecklist()
+            return
+        }
+        val labels = files.map { formatCsvListItem(it) }.toTypedArray()
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.p17_manage_csv_title)
+            .setMessage(R.string.p17_manage_csv_hint)
+            .setItems(labels) { _, index ->
+                confirmDeleteCsv(files[index]) { renderChecklist() }
+            }
+            .setNegativeButton(R.string.p17_back, null)
+            .show()
+    }
+
+    private fun formatCsvListItem(file: File): String {
+        val scenario = TrainingCsvArchive.scenarioOf(file)
+        val title = scenario?.let { scenarioTitle(it) }
+            ?: getString(R.string.p17_csv_unknown_scenario)
+        val rounds = TrainingCsvArchive.roundsOf(file)
+            ?.let { getString(R.string.p17_csv_rounds_fmt, it) }
+            ?: getString(R.string.p17_csv_rounds_unknown)
+        val timestamp = TrainingCsvArchive.timestampLabelOf(file)
+            ?: getString(R.string.p17_csv_time_unknown)
+        return getString(R.string.p17_csv_item_fmt, title, rounds, timestamp, file.name)
+    }
+
+    private fun confirmDeleteCsv(file: File, after: () -> Unit) {
+        val ctx = requireContext()
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.p17_delete_csv_title)
+            .setMessage(getString(R.string.p17_delete_csv_body, file.name))
+            .setCancelable(false)
+            .setNegativeButton(R.string.p17_cancel_action) { _, _ -> after() }
+            .setPositiveButton(R.string.p17_delete_csv_confirm) { _, _ ->
+                val deleted = TrainingCsvArchive.deleteCsvFile(savedCsvExportDir(), file)
+                if (deleted) {
+                    TrainingCsvArchive.clearBundles(File(ctx.cacheDir, "training_exports"))
+                    syncScenarioProgressFromFiles(savedCsvFiles())
+                    Toast.makeText(ctx, R.string.p17_delete_csv_done, Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(ctx, R.string.p17_delete_csv_failed, Toast.LENGTH_LONG).show()
+                }
+                after()
+            }
+            .show()
+    }
+
+    private fun syncScenarioProgressFromFiles(files: List<File>) {
+        val editor = progressPreferences.edit()
+        val latestByScenario = TrainingCsvArchive.latestByScenario(files)
+        TrainingScenario.entries.forEach { scenario ->
+            val latest = latestByScenario[scenario]
+            if (latest == null) {
+                editor.remove(prefDoneKey(scenario))
+                    .remove(prefFileKey(scenario))
+                    .remove(prefRoundsKey(scenario))
+            } else {
+                val rounds = TrainingCsvArchive.roundsOf(latest)
+                    ?: progressPreferences.getInt(
+                        prefRoundsKey(scenario),
+                        TrainingCapturePlan.DEFAULT_ROUNDS,
+                    )
+                editor.putBoolean(prefDoneKey(scenario), true)
+                    .putString(prefFileKey(scenario), latest.name)
+                    .putInt(prefRoundsKey(scenario), rounds)
+            }
+        }
+        editor.apply()
+    }
 
     private fun sendAllSavedCsv() {
         if (exportingAllCsv) return
