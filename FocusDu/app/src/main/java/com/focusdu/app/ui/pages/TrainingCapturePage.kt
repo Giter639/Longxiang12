@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.camera.view.PreviewView
@@ -25,6 +26,7 @@ import com.focusdu.app.hybrid.TrainingCapturePlan
 import com.focusdu.app.hybrid.TrainingCaptureProgress
 import com.focusdu.app.hybrid.TrainingCaptureRow
 import com.focusdu.app.hybrid.TrainingCaptureStep
+import com.focusdu.app.hybrid.TrainingCsvArchive
 import com.focusdu.app.hybrid.TrainingCsvEncoder
 import com.focusdu.app.hybrid.TrainingScenario
 import com.focusdu.app.hybrid.TrainingVoiceGuide
@@ -56,6 +58,8 @@ class P17TrainingCapturePage : BasePageFragment() {
     private lateinit var checklistRoot: LinearLayout
     private lateinit var captureRoot: LinearLayout
     private lateinit var checklistSummary: TextView
+    private lateinit var savedCsvSummary: TextView
+    private lateinit var sendAllCsvButton: MaterialButton
     private val statusViews = mutableMapOf<TrainingScenario, TextView>()
     private val actionButtons = mutableMapOf<TrainingScenario, MaterialButton>()
 
@@ -77,6 +81,7 @@ class P17TrainingCapturePage : BasePageFragment() {
     private var capturing = false
     private var captureStartMs = 0L
     private var lastStepKey = ""
+    private var exportingAllCsv = false
     private var tone: ToneGenerator? = null
     private lateinit var voiceGuide: TrainingVoiceGuide
     private val rows = mutableListOf<TrainingCaptureRow>()
@@ -104,6 +109,7 @@ class P17TrainingCapturePage : BasePageFragment() {
     }
 
     override fun onPageReady(view: View) {
+        exportingAllCsv = false
         voiceGuide = TrainingVoiceGuide(requireContext())
         buildChecklist()
         buildCaptureUi()
@@ -145,6 +151,17 @@ class P17TrainingCapturePage : BasePageFragment() {
             setLineSpacing(dp(3).toFloat(), 1f)
         }
         summaryCard.addView(checklistSummary)
+
+        val savedCard = addCard(getString(R.string.p17_saved_csv_title), checklistRoot)
+        savedCsvSummary = TextView(ctx).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(ctx, R.color.focusdu_ink_secondary))
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }
+        savedCard.addView(savedCsvSummary)
+        sendAllCsvButton = addButtonInto(savedCard, getString(R.string.p17_send_all_csv_disabled)) {
+            sendAllSavedCsv()
+        }
 
         TrainingScenario.entries.forEachIndexed { index, scenario ->
             val card = addCard(null, checklistRoot)
@@ -257,6 +274,20 @@ class P17TrainingCapturePage : BasePageFragment() {
             completed,
             TrainingScenario.entries.size,
         )
+        val csvFiles = savedCsvFiles()
+        savedCsvSummary.text = if (csvFiles.isEmpty()) {
+            getString(R.string.p17_saved_csv_empty)
+        } else {
+            getString(R.string.p17_saved_csv_summary_fmt, csvFiles.size)
+        }
+        sendAllCsvButton.isEnabled = csvFiles.isNotEmpty() && !exportingAllCsv
+        sendAllCsvButton.text = if (exportingAllCsv) {
+            getString(R.string.p17_saved_csv_packing)
+        } else if (csvFiles.isEmpty()) {
+            getString(R.string.p17_send_all_csv_disabled)
+        } else {
+            getString(R.string.p17_send_all_csv_fmt, csvFiles.size)
+        }
         TrainingScenario.entries.forEach { scenario ->
             val done = isScenarioDone(scenario)
             statusViews[scenario]?.text = if (done) {
@@ -594,6 +625,83 @@ class P17TrainingCapturePage : BasePageFragment() {
                 requireContext(),
                 R.string.p17_share_failed,
                 android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun savedCsvFiles(): List<File> =
+        TrainingCsvArchive.findCsvFiles(File(requireContext().filesDir, "exports"))
+
+    private fun sendAllSavedCsv() {
+        if (exportingAllCsv) return
+        val files = savedCsvFiles()
+        if (files.isEmpty()) {
+            Toast.makeText(
+                requireContext(),
+                R.string.p17_saved_csv_none,
+                Toast.LENGTH_LONG,
+            ).show()
+            renderChecklist()
+            return
+        }
+        if (files.size == 1) {
+            shareCsv(files.first())
+            return
+        }
+
+        exportingAllCsv = true
+        renderChecklist()
+        val cacheDir = File(requireContext().cacheDir, "training_exports")
+        viewLifecycleOwner.lifecycleScope.launch {
+            val archive = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                        val output = File(cacheDir, "FocusDu_training_csv_${stamp}.zip")
+                        TrainingCsvArchive.zipCsvFiles(files, output)
+                    }.getOrNull()
+                }
+            } finally {
+                exportingAllCsv = false
+            }
+            if (!isAdded) return@launch
+            renderChecklist()
+            if (archive == null) {
+                Toast.makeText(
+                    requireContext(),
+                    R.string.p17_saved_csv_pack_failed,
+                    Toast.LENGTH_LONG,
+                ).show()
+                return@launch
+            }
+            shareCsvArchive(archive, files.size)
+        }
+    }
+
+    private fun shareCsvArchive(file: File, count: Int) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                requireContext(),
+                "${requireContext().packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/zip"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.p17_saved_csv_subject_fmt, count))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(
+                Intent.createChooser(
+                    intent,
+                    getString(R.string.p17_saved_csv_share_title_fmt, count),
+                ),
+            )
+        }.onFailure {
+            Toast.makeText(
+                requireContext(),
+                R.string.p17_share_failed,
+                Toast.LENGTH_LONG,
             ).show()
         }
     }

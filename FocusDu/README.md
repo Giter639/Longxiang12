@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48–X57 已完成状态、提醒与报告升级；X58 接入混合影子基础设施；X59 新增 OPPO 七场景训练数据采集引导｜CI 全绿
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48–X57 已完成状态、提醒与报告升级；X58 接入混合影子基础设施；X59 新增 OPPO 七场景训练数据采集引导；X60 增加历史训练 CSV 一键补发｜CI 全绿
 
 ## 一句话架构
 
@@ -67,6 +67,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X57 | 本轮报告可交互数据可视化 | `ReportDashboardData` + 环形图/时间线/对比条 + P12 重构 + 低数据降级 | ✅ 282 个单测、Debug/Release 构建与 Release lintVital 通过；PixelTest 模拟器交互验收 |
 | X58 | 规则 + 时序模型混合影子模式 | `HybridFeatureWindow` + `HybridTemporalModel` + `HybridShadowEngine` + `HybridStatePolicy` + P11 开关/导出 | ✅ 289 个单测；默认仅影子日志，不接管界面；待补齐第4人并由 OPPO 真机采集影子样本 |
 | X59 | OPPO 七场景训练数据采集模式 | `P17TrainingCapturePage` + 场景清单 + 过程指南 + 自选轮数 + 自动倒计时 + 普通话语音引导 + CSV 分享 | ✅ 292 个单测；Debug/Release 待真机采集验收 |
+| X60 | 训练 CSV 补发与 ZIP 打包 | `TrainingCsvArchive` + P17 顶部“已保存的 CSV” + 全部发送 | ✅ 294 个单测；Debug/Release、Release lintVital 通过，待 OPPO 覆盖安装验收旧数据 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
