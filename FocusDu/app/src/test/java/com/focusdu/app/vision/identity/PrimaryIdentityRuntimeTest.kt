@@ -1,0 +1,140 @@
+package com.focusdu.app.vision.identity
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class PrimaryIdentityRuntimeTest {
+    @Test
+    fun `temporal window needs two consistent results before confirming`() {
+        val window = IdentityTemporalWindow()
+
+        assertEquals(
+            PrimaryIdentityGate.Match.UNCERTAIN,
+            window.add(PrimaryIdentityGate.Match.MATCH),
+        )
+        assertEquals(
+            PrimaryIdentityGate.Match.MATCH,
+            window.add(PrimaryIdentityGate.Match.MATCH),
+        )
+        assertEquals(
+            PrimaryIdentityGate.Match.MATCH,
+            window.add(PrimaryIdentityGate.Match.MISMATCH),
+        )
+        assertEquals(
+            PrimaryIdentityGate.Match.MISMATCH,
+            window.add(PrimaryIdentityGate.Match.MISMATCH),
+        )
+        window.reset()
+        assertEquals(PrimaryIdentityGate.Match.UNCERTAIN, window.confirmed())
+    }
+
+    @Test
+    fun `candidate selector prioritizes identity then anchor and continuity`() {
+        val primary = PrimaryCandidateSelector.Candidate(
+            index = 0,
+            match = PrimaryIdentityGate.Match.MATCH,
+            similarity = 0.72f,
+            anchorOk = false,
+            continuity = 0.1f,
+        )
+        val background = PrimaryCandidateSelector.Candidate(
+            index = 1,
+            match = PrimaryIdentityGate.Match.MISMATCH,
+            similarity = 0.05f,
+            anchorOk = true,
+            continuity = 1f,
+        )
+        assertEquals(primary, PrimaryCandidateSelector.choose(listOf(background, primary)))
+
+        val primaryContinuity = primary.copy(index = 2, anchorOk = true, continuity = 0.9f)
+        val primaryOtherSide = primary.copy(index = 3, anchorOk = true, continuity = 0.1f)
+        assertEquals(
+            primaryContinuity,
+            PrimaryCandidateSelector.choose(listOf(primaryOtherSide, primaryContinuity)),
+        )
+        assertTrue(PrimaryCandidateSelector.continuityScore(0.5f, 0.5f, Point2(0.5f, 0.5f)) == 1f)
+        assertEquals(
+            0f,
+            PrimaryCandidateSelector.continuityScore(0.2f, 0.2f, Point2(0.9f, 0.9f)),
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun `second candidate is enabled only for multiple people at sufficient camera rate`() {
+        assertFalse(
+            PrimaryCandidateSelector.shouldEvaluateSecondCandidate(
+                multiCandidatesPresent = false,
+                effectiveFps = 30f,
+            ),
+        )
+        assertTrue(
+            PrimaryCandidateSelector.shouldEvaluateSecondCandidate(
+                multiCandidatesPresent = true,
+                effectiveFps = 8f,
+            ),
+        )
+        assertFalse(
+            PrimaryCandidateSelector.shouldEvaluateSecondCandidate(
+                multiCandidatesPresent = true,
+                effectiveFps = 3.9f,
+            ),
+        )
+    }
+
+    @Test
+    fun `adaptive body template updates only from confident primary evidence`() {
+        val template = FloatArray(PrimaryIdentityMath.BODY_DIM) { index -> if (index == 0) 1f else 0f }
+        val candidate = FloatArray(PrimaryIdentityMath.BODY_DIM) { index -> if (index == 1) 1f else 0f }
+        val adaptive = AdaptiveBodyTemplate(alpha = 0.1f, minFaceSimilarity = 0.58f)
+        adaptive.reset(template)
+
+        assertFalse(
+            adaptive.maybeUpdate(
+                candidate = candidate,
+                faceConfirmed = PrimaryIdentityGate.Match.UNCERTAIN,
+                faceSimilarity = 0.7f,
+                bodyConfirmed = PrimaryIdentityGate.Match.MATCH,
+                anchorNormal = true,
+            ),
+        )
+        assertFalse(
+            adaptive.maybeUpdate(
+                candidate = candidate,
+                faceConfirmed = PrimaryIdentityGate.Match.MATCH,
+                faceSimilarity = 0.5f,
+                bodyConfirmed = PrimaryIdentityGate.Match.MATCH,
+                anchorNormal = true,
+            ),
+        )
+        assertFalse(
+            adaptive.maybeUpdate(
+                candidate = candidate,
+                faceConfirmed = PrimaryIdentityGate.Match.MATCH,
+                faceSimilarity = 0.8f,
+                bodyConfirmed = PrimaryIdentityGate.Match.MATCH,
+                anchorNormal = false,
+            ),
+        )
+        assertTrue(
+            adaptive.maybeUpdate(
+                candidate = candidate,
+                faceConfirmed = PrimaryIdentityGate.Match.MATCH,
+                faceSimilarity = 0.8f,
+                bodyConfirmed = PrimaryIdentityGate.Match.MATCH,
+                anchorNormal = true,
+            ),
+        )
+        val updated = adaptive.current()!!
+        assertTrue(updated[0] > 0.9f)
+        assertTrue(updated[1] > 0.05f)
+        val norm = kotlin.math.sqrt(updated.sumOf { (it * it).toDouble() }).toFloat()
+        assertTrue(abs(norm - 1f) < 1e-4f)
+
+        adaptive.reset(template)
+        assertTrue(adaptive.current()!!.contentEquals(template))
+    }
+}
