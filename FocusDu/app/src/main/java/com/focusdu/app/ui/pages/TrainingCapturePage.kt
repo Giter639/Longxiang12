@@ -27,6 +27,7 @@ import com.focusdu.app.hybrid.TrainingCaptureRow
 import com.focusdu.app.hybrid.TrainingCaptureStep
 import com.focusdu.app.hybrid.TrainingCsvEncoder
 import com.focusdu.app.hybrid.TrainingScenario
+import com.focusdu.app.hybrid.TrainingVoiceGuide
 import com.focusdu.app.pomodoro.Phase
 import com.focusdu.app.ui.common.BasePageFragment
 import com.google.android.material.button.MaterialButton
@@ -77,6 +78,7 @@ class P17TrainingCapturePage : BasePageFragment() {
     private var captureStartMs = 0L
     private var lastStepKey = ""
     private var tone: ToneGenerator? = null
+    private lateinit var voiceGuide: TrainingVoiceGuide
     private val rows = mutableListOf<TrainingCaptureRow>()
 
     private val progressPreferences by lazy {
@@ -102,6 +104,7 @@ class P17TrainingCapturePage : BasePageFragment() {
     }
 
     override fun onPageReady(view: View) {
+        voiceGuide = TrainingVoiceGuide(requireContext())
         buildChecklist()
         buildCaptureUi()
         renderChecklist()
@@ -372,6 +375,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         requireActivity().window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         vm.beginTrainingCaptureCamera(previewView)
         captureStartMs = SystemClock.elapsedRealtime() + COUNTDOWN_MS
+        voiceGuide.speak(getString(R.string.p17_voice_start))
         roundText.text = getString(R.string.p17_preparing)
         actionText.text = getString(R.string.p17_ready_title)
         instructionText.text = getString(R.string.p17_countdown_hint)
@@ -445,7 +449,7 @@ class P17TrainingCapturePage : BasePageFragment() {
             ).toInt().coerceIn(0, 1000)
         if (key != lastStepKey) {
             lastStepKey = key
-            beep()
+            speakStagePrompt(progress)
         }
     }
 
@@ -462,6 +466,7 @@ class P17TrainingCapturePage : BasePageFragment() {
             failCapture(getString(R.string.p17_no_frames))
             return
         }
+        voiceGuide.speak(getString(R.string.p17_voice_finish))
         roundText.text = getString(R.string.p17_saving)
         actionText.text = getString(R.string.p17_finished_title)
         instructionText.text = getString(R.string.p17_finished_hint)
@@ -524,6 +529,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         sampleJob?.cancel()
         sampleJob = null
         stopCamera()
+        voiceGuide.stop()
         captureRoot.visibility = View.GONE
         checklistRoot.visibility = View.VISIBLE
         cancelButton.isEnabled = false
@@ -538,6 +544,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         sampleJob?.cancel()
         sampleJob = null
         stopCamera()
+        voiceGuide.stop()
         cancelButton.isEnabled = false
         roundText.text = getString(R.string.p17_failed)
         actionText.text = getString(R.string.p17_failed_title)
@@ -597,6 +604,31 @@ class P17TrainingCapturePage : BasePageFragment() {
                 tone = it
             }
             generator.startTone(ToneGenerator.TONE_PROP_BEEP, 140)
+        }
+    }
+
+    private fun speakStagePrompt(progress: TrainingCaptureProgress) {
+        val text = if (
+            progress.step == TrainingCaptureStep.CALIBRATION &&
+            progress.round > 1
+        ) {
+            getString(R.string.p17_voice_round_start_fmt, progress.round)
+        } else {
+            getString(
+                when (progress.step) {
+                    TrainingCaptureStep.CALIBRATION -> R.string.p17_voice_calibration
+                    TrainingCaptureStep.NORMAL -> R.string.p17_voice_normal
+                    TrainingCaptureStep.HEAD_DOWN -> R.string.p17_voice_head_down
+                    TrainingCaptureStep.DISTRACTED_LEFT -> R.string.p17_voice_left
+                    TrainingCaptureStep.DISTRACTED_RIGHT -> R.string.p17_voice_right
+                    TrainingCaptureStep.DROWSY -> R.string.p17_voice_drowsy
+                    TrainingCaptureStep.AWAY -> R.string.p17_voice_away
+                    TrainingCaptureStep.RETURN -> R.string.p17_voice_return
+                },
+            )
+        }
+        if (!voiceGuide.speak(text)) {
+            beep()
         }
     }
 
@@ -705,6 +737,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         sampleJob?.cancel()
         vm.endTrainingCaptureCamera()
         requireActivity().window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (::voiceGuide.isInitialized) voiceGuide.release()
         tone?.release()
         tone = null
         super.onDestroyView()

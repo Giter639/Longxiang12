@@ -66,7 +66,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X56 | 按原因区分的普通话语音提醒 | `ReminderReason` + `ReminderReasonResolver` + `ReminderVoicePlayer` + 静默语音通知渠道 + P11 开关与试听 | ✅ 280 个单测、Debug 构建与 Release lintVital 通过；待 OPPO 真机验证 TTS、后台与勿扰 |
 | X57 | 本轮报告可交互数据可视化 | `ReportDashboardData` + 环形图/时间线/对比条 + P12 重构 + 低数据降级 | ✅ 282 个单测、Debug/Release 构建与 Release lintVital 通过；PixelTest 模拟器交互验收 |
 | X58 | 规则 + 时序模型混合影子模式 | `HybridFeatureWindow` + `HybridTemporalModel` + `HybridShadowEngine` + `HybridStatePolicy` + P11 开关/导出 | ✅ 289 个单测；默认仅影子日志，不接管界面；待补齐第4人并由 OPPO 真机采集影子样本 |
-| X59 | OPPO 七场景训练数据采集模式 | `P17TrainingCapturePage` + 场景清单 + 过程指南 + 自选轮数 + 自动倒计时 + CSV 分享 | ✅ 292 个单测；Debug/Release 待真机采集验收 |
+| X59 | OPPO 七场景训练数据采集模式 | `P17TrainingCapturePage` + 场景清单 + 过程指南 + 自选轮数 + 自动倒计时 + 普通话语音引导 + CSV 分享 | ✅ 292 个单测；Debug/Release 待真机采集验收 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |

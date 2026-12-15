@@ -803,7 +803,7 @@
     <string name="p17_waiting">等待开始</string>
     <string name="p17_preparing">准备开始</string>
     <string name="p17_ready_title">即将开始</string>
-    <string name="p17_countdown_hint">请保持当前坐姿，倒数结束后按屏幕提示完成 3 轮动作。</string>
+    <string name="p17_countdown_hint">请保持当前坐姿，倒数结束后按照语音和屏幕提示完成采集。</string>
     <string name="p17_frame_count_fmt">已记录有效帧：%1$d</string>
     <string name="p17_cancel">取消采集</string>
     <string name="p17_unavailable_title">当前无法采集</string>
@@ -812,7 +812,7 @@
     <string name="p17_permission_title">需要摄像头权限</string>
     <string name="p17_permission_body">训练数据采集需要使用摄像头提取姿态特征。请先授予摄像头权限后重试。</string>
     <string name="p17_guide_title">训练数据采集指南</string>
-    <string name="p17_guide_body">本工具包含 7 个场景任务，每轮约 1 分 51 秒。每个场景开始前由你选择采集轮数：默认 2 轮，可选择 1～10 轮；时间充足就多选几轮。建议分 2～3 次完成，不必一次做完；每个场景完成后自动保存，可随时退出后继续。\n\n7 个场景：\n1. 正面标准位 · 普通光\n2. 手机移到左侧约 30°\n3. 手机移到右侧约 30°\n4. 偏低机位 · 手机放低\n5. 偏高机位 · 手机垫高\n6. 背光或弱光 · 脸部仍可辨认\n7. 更换场景 · 换桌面、房间或背景\n\n每个场景开始前，先按任务卡提示调整手机、场景或光线，再选择轮数开始。同一场景的录制期间保持手机固定；切换到下一个场景时必须重新调整，不要原地重复。\n\n每轮自动执行 8 个阶段：\n校准 5 秒 → 正常 25 秒 → 低头 20 秒 → 向左 12 秒 → 向右 12 秒 → 困倦 12 秒 → 离开 10 秒 → 回到正常 15 秒。\n\n注意事项：\n• 脸部、双耳和双肩尽量完整留在画面\n• 动作做明显，左右转头幅度尽量一致\n• 离开时必须真的离开摄像头画面\n• 采集期间保持屏幕常亮，不要切到其他应用\n\n隐私说明：只保存数值特征 CSV，不保存照片、视频或音频。完成后点击“发送到电脑”，可通过微信文件传输助手、QQ、USB 文件传输或网盘发送到电脑。</string>
+    <string name="p17_guide_body">本工具包含 7 个场景任务，每轮约 1 分 51 秒。每个场景开始前由你选择采集轮数：默认 2 轮，可选择 1～10 轮；时间充足就多选几轮。建议分 2～3 次完成，不必一次做完；每个场景完成后自动保存，可随时退出后继续。\n\n7 个场景：\n1. 正面标准位 · 普通光\n2. 手机移到左侧约 30°\n3. 手机移到右侧约 30°\n4. 偏低机位 · 手机放低\n5. 偏高机位 · 手机垫高\n6. 背光或弱光 · 脸部仍可辨认\n7. 更换场景 · 换桌面、房间或背景\n\n每个场景开始前，先按任务卡提示调整手机、场景或光线，再选择轮数开始。同一场景的录制期间保持手机固定；切换到下一个场景时必须重新调整，不要原地重复。\n\n每轮自动执行 8 个阶段，切换阶段时会自动播放普通话语音；请保持媒体音量开启：\n校准 5 秒 → 正常 25 秒 → 低头 20 秒 → 向左 12 秒 → 向右 12 秒 → 困倦 12 秒 → 离开 10 秒 → 回到正常 15 秒。\n\n注意事项：\n• 脸部、双耳和双肩尽量完整留在画面\n• 动作做明显，左右转头幅度尽量一致\n• 离开时必须真的离开摄像头画面\n• 采集期间保持屏幕常亮，不要切到其他应用\n• 阶段切换会自动播放普通话语音；请保持媒体音量开启，语音不可用时改用提示音\n\n隐私说明：只保存数值特征 CSV，不保存照片、视频或音频。完成后点击“发送到电脑”，可通过微信文件传输助手、QQ、USB 文件传输或网盘发送到电脑。</string>
     <string name="p17_guide_cancel">取消</string>
     <string name="p17_guide_start">开始采集</string>
     <string name="p17_guide_enter_list">查看场景清单</string>
@@ -882,4 +882,15 @@
     <string name="p17_cancel_confirm_body">当前尚未完成的数据不会保存，确定要结束吗？</string>
     <string name="p17_continue">继续采集</string>
     <string name="p17_end_capture">结束采集</string>
+    <string name="p17_voice_start">采集将在三秒后开始，请保持自然坐姿。</string>
+    <string name="p17_voice_round_start_fmt">第 %1$d 轮，请放松坐好，保持自然姿势。</string>
+    <string name="p17_voice_calibration">请放松坐好，保持自然姿势。</string>
+    <string name="p17_voice_normal">请像平时一样正常学习，保持自然坐姿。</string>
+    <string name="p17_voice_head_down">请低头看桌面或书本，保持住。</string>
+    <string name="p17_voice_left">请向左转头，保持住，不要看镜头。</string>
+    <string name="p17_voice_right">请向右转头，保持住，不要看镜头。</string>
+    <string name="p17_voice_drowsy">请表现困倦，可以闭眼、点头或打哈欠。</string>
+    <string name="p17_voice_away">请起身离开画面，确保画面中看不到你。</string>
+    <string name="p17_voice_return">请回到原来的位置，自然坐好。</string>
+    <string name="p17_voice_finish">本次采集完成，正在保存数据。</string>
 </resources>
