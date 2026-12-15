@@ -2,4 +2,5 @@
 <!-- X41：把应用私有目录下的精度样本 CSV 通过系统分享发给队友 -->
 <paths>
     <files-path name="exports" path="exports/" />
+    <cache-path name="training_exports" path="training_exports/" />
 </paths>
