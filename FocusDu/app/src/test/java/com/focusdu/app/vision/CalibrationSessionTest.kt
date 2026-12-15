@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.core.FakeMonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -77,6 +78,27 @@ class CalibrationSessionTest {
 
         val state = session.state.value as CalibrationState.Running
         assertEquals(CalibrationIssue.LOW_CONFIDENCE, state.issue)
+    }
+
+    @Test
+    fun multiplePeoplePausesCalibrationUntilOnlyPrimaryRemains() {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        session.start(clock.nowMs())
+        clock.advance(100)
+        val people = listOf(
+            VisionObject("person", 0.9f, 0.1f, 0.1f, 0.4f, 0.9f, clock.nowMs()),
+            VisionObject("person", 0.8f, 0.5f, 0.2f, 0.9f, 0.9f, clock.nowMs()),
+        )
+        session.onVisionSample(sample(clock.nowMs()).copy(objects = people))
+        clock.advance(66)
+        session.onFrame(frame(clock.nowMs()))
+        clock.advance(450)
+        session.tick(clock.nowMs())
+
+        val paused = session.state.value as CalibrationState.Running
+        assertEquals(CalibrationIssue.MULTIPLE_PEOPLE, paused.issue)
+        assertEquals(0, paused.frameCount)
     }
 
     @Test

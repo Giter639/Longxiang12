@@ -24,6 +24,7 @@ import com.focusdu.app.vision.PosePostureMapper
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.algo.PostureDetector
+import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import com.focusdu.app.vision.protocol.UnknownReason
 import com.google.android.material.card.MaterialCardView
 import kotlin.math.abs
@@ -249,6 +250,7 @@ class PostureDebugHud(private val activity: Activity) {
             )
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
             lines += activity.getString(R.string.debug_hud_attention_fmt, ui.attentionState)
+            lines += identityFilterLine(ui.identityFilter)
             if (!ui.objectDetectorAvailable) {
                 lines += activity.getString(R.string.debug_hud_scene_unavailable)
             } else if (ui.objects.isEmpty()) {
@@ -408,6 +410,46 @@ class PostureDebugHud(private val activity: Activity) {
             else -> R.string.posture_tag_none
         },
     )
+
+    private fun identityFilterLine(filter: IdentityFilterTelemetry): String {
+        if (!filter.enabled) return activity.getString(R.string.debug_hud_identity_off)
+        val face = activity.getString(
+            if (filter.faceAccepted) R.string.debug_hud_identity_pass
+            else R.string.debug_hud_identity_reject,
+        )
+        val body = activity.getString(
+            if (filter.bodyAccepted) R.string.debug_hud_identity_pass
+            else R.string.debug_hud_identity_reject,
+        )
+        val summary = activity.getString(
+            R.string.debug_hud_identity_fmt,
+            face,
+            body,
+            filter.ignoredPeople,
+            filter.reason,
+        )
+        val similarities = buildList {
+            filter.faceSimilarity?.let { value ->
+                add(
+                    activity.getString(
+                        R.string.debug_hud_identity_similarity_fmt,
+                        activity.getString(R.string.debug_hud_identity_face_short),
+                        value,
+                    ),
+                )
+            }
+            filter.bodySimilarity?.let { value ->
+                add(
+                    activity.getString(
+                        R.string.debug_hud_identity_similarity_fmt,
+                        activity.getString(R.string.debug_hud_identity_body_short),
+                        value,
+                    ),
+                )
+            }
+        }
+        return if (similarities.isEmpty()) summary else "$summary · ${similarities.joinToString(" · ")}"
+    }
 
     private fun movePopup() {
         if (!popup.isShowing) return

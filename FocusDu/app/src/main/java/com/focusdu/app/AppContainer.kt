@@ -191,7 +191,10 @@ class AppContainer(context: Context) {
         appScope.launch {
             // 重启后把已保存的个人基线交给引擎，距离判定无需重新校准（T1-04）
             val baseline = baselineStore.current()
-            cameraCalibrationState.setBaselineLoaded(baseline != null)
+            cameraCalibrationState.setBaselineLoaded(
+                present = baseline != null,
+                identityReady = baseline?.primaryIdentity != null,
+            )
             visionEngine.setBaseline(baseline)
         }
         appScope.launch {

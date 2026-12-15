@@ -9,6 +9,7 @@ import kotlin.math.min
 
 enum class CalibrationIssue {
     OCCLUDED,
+    MULTIPLE_PEOPLE,
     LOW_CONFIDENCE,
     CAMERA_MOVING,
     STREAM_INTERRUPTED,
@@ -151,6 +152,8 @@ class CalibrationSession(
         latestFrameMoving = cameraMoving
         val sample = latestSample ?: return CalibrationIssue.STREAM_INTERRUPTED
         return when {
+            sample.objects.count { it.label.equals("person", ignoreCase = true) } > 1 ->
+                CalibrationIssue.MULTIPLE_PEOPLE
             !sample.facePresent -> CalibrationIssue.OCCLUDED
             sample.conf < LOW_CONFIDENCE_THRESHOLD -> CalibrationIssue.LOW_CONFIDENCE
             cameraMoving -> CalibrationIssue.CAMERA_MOVING

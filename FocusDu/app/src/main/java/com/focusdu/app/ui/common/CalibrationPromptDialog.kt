@@ -19,6 +19,7 @@ object CalibrationPromptDialog {
             context.getString(
                 when (reason) {
                     CalibrationPromptReason.NOT_CALIBRATED -> R.string.start_calibration_prompt_none
+                    CalibrationPromptReason.IDENTITY_REQUIRED -> R.string.start_calibration_prompt_identity
                     CalibrationPromptReason.MOVED -> R.string.start_calibration_prompt_moved
                     CalibrationPromptReason.CALIBRATED -> R.string.start_calibration_prompt_ready
                 },

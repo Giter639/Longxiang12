@@ -3,6 +3,8 @@ package com.focusdu.app.vision
 import com.focusdu.app.data.db.AppDatabase
 import com.focusdu.app.data.db.BaselineEntity
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
+import com.focusdu.app.vision.identity.PrimaryIdentityCodec
+import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 
 /** 个人基线（T1-04 算法侧字段，R1 存储侧对齐） */
 data class PersonalBaseline(
@@ -18,6 +20,7 @@ data class PersonalBaseline(
     val createdAtWall: Long,
     val sceneTag: String,
     val upperBodyLean: UpperBodyLeanAnalyzer.Baseline? = null,
+    val primaryIdentity: PrimaryIdentityProfile? = null,
 )
 
 /**
@@ -58,6 +61,7 @@ class BaselineStore(private val db: AppDatabase) {
         } else {
             null
         },
+        primaryIdentity = PrimaryIdentityCodec.decode(primaryIdentityJson),
     )
 
     private fun PersonalBaseline.toEntity() = BaselineEntity(
@@ -77,5 +81,6 @@ class BaselineStore(private val db: AppDatabase) {
         bodyForwardZ = upperBodyLean?.forwardZ,
         bodyShoulderWidthMeters = upperBodyLean?.shoulderWidthMeters,
         bodyShoulderTiltDeg = upperBodyLean?.shoulderTiltDeg,
+        primaryIdentityJson = primaryIdentity?.let(PrimaryIdentityCodec::encode),
     )
 }

@@ -1,11 +1,12 @@
 package com.focusdu.app.vision
 
 /** X54 开始专注前的校准提示要说哪种原因 */
-enum class CalibrationPromptReason { NOT_CALIBRATED, MOVED, CALIBRATED }
+enum class CalibrationPromptReason { NOT_CALIBRATED, IDENTITY_REQUIRED, MOVED, CALIBRATED }
 
 /** 未校准优先于「被移动过」：没有基线时谈不上重校准 */
 fun CameraCalibrationStatus.calibrationPromptReason(): CalibrationPromptReason = when {
     !hasBaseline -> CalibrationPromptReason.NOT_CALIBRATED
+    needsIdentityEnrollment -> CalibrationPromptReason.IDENTITY_REQUIRED
     needsRecalibration -> CalibrationPromptReason.MOVED
     else -> CalibrationPromptReason.CALIBRATED
 }

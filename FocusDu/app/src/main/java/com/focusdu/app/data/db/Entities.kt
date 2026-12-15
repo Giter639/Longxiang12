@@ -112,4 +112,5 @@ data class BaselineEntity(
     val bodyForwardZ: Float? = null,
     val bodyShoulderWidthMeters: Float? = null,
     val bodyShoulderTiltDeg: Float? = null,
+    val primaryIdentityJson: String? = null,
 )

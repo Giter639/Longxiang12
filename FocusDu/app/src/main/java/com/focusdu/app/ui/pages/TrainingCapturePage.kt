@@ -32,6 +32,7 @@ import com.focusdu.app.hybrid.TrainingCsvArchive
 import com.focusdu.app.hybrid.TrainingCsvEncoder
 import com.focusdu.app.hybrid.TrainingScenario
 import com.focusdu.app.hybrid.TrainingVoiceGuide
+import com.focusdu.app.vision.identity.PrimaryIdentityAccumulator
 import com.focusdu.app.pomodoro.Phase
 import com.focusdu.app.ui.common.BasePageFragment
 import com.google.android.material.button.MaterialButton
@@ -85,6 +86,10 @@ class P17TrainingCapturePage : BasePageFragment() {
     private var captureStartMs = 0L
     private var lastStepKey = ""
     private var exportingAllCsv = false
+    private var identityAccumulator = PrimaryIdentityAccumulator()
+    private var identityCalibrationFinalized = false
+    private var identityReady = false
+    private var identityReadyAtMs = Long.MAX_VALUE
     private var tone: ToneGenerator? = null
     private lateinit var voiceGuide: TrainingVoiceGuide
     private val rows = mutableListOf<TrainingCaptureRow>()
@@ -408,6 +413,10 @@ class P17TrainingCapturePage : BasePageFragment() {
         capturing = true
         rows.clear()
         lastStepKey = ""
+        identityAccumulator = PrimaryIdentityAccumulator()
+        identityCalibrationFinalized = false
+        identityReady = false
+        identityReadyAtMs = Long.MAX_VALUE
         checklistRoot.visibility = View.GONE
         captureRoot.visibility = View.VISIBLE
         captureRoot.post {
@@ -416,6 +425,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         }
         cancelButton.isEnabled = true
         requireActivity().window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        vm.beginTrainingIdentityEnrollment()
         vm.beginTrainingCaptureCamera(previewView)
         captureStartMs = SystemClock.elapsedRealtime() + COUNTDOWN_MS
         voiceGuide.speak(getString(R.string.p17_voice_start))
@@ -436,6 +446,11 @@ class P17TrainingCapturePage : BasePageFragment() {
                     return@collect
                 }
                 val label = TrainingCapturePlan.labelAt(elapsed, currentRounds) ?: return@collect
+                if (elapsed < TrainingCaptureStep.CALIBRATION.durationMs) {
+                    sample.primaryIdentityObservation?.let { identityAccumulator.add(it) }
+                } else if (!identityReady || sample.tsMs < identityReadyAtMs) {
+                    return@collect
+                }
                 val features = sample.trainingFeatures ?: return@collect
                 rows += TrainingCaptureRow(
                     round = (elapsed / TrainingCapturePlan.roundDurationMs).toInt() + 1,
@@ -457,6 +472,11 @@ class P17TrainingCapturePage : BasePageFragment() {
                     if (progress == null) {
                         finishCapture()
                         break
+                    }
+                    if (!identityCalibrationFinalized &&
+                        elapsed >= TrainingCaptureStep.CALIBRATION.durationMs
+                    ) {
+                        if (!finalizeTrainingIdentity()) break
                     }
                     renderProgress(progress)
                     if (elapsed > 2_500L && rows.isEmpty() && vm.trainingCameraError() != null) {
@@ -494,6 +514,23 @@ class P17TrainingCapturePage : BasePageFragment() {
             lastStepKey = key
             speakStagePrompt(progress)
         }
+    }
+
+    private fun finalizeTrainingIdentity(): Boolean {
+        identityCalibrationFinalized = true
+        if (identityAccumulator.hasMultiplePeopleDetections()) {
+            failCapture(getString(R.string.p17_identity_multiple_people))
+            return false
+        }
+        val profile = identityAccumulator.buildProfile()
+        if (profile == null) {
+            failCapture(getString(R.string.p17_identity_not_ready))
+            return false
+        }
+        vm.finishTrainingIdentityEnrollment(profile)
+        identityReady = true
+        identityReadyAtMs = SystemClock.elapsedRealtime()
+        return true
     }
 
     private fun finishCapture() {
@@ -574,6 +611,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         captureJob = null
         sampleJob?.cancel()
         sampleJob = null
+        vm.cancelTrainingIdentityEnrollment()
         stopCamera()
         voiceGuide.stop()
         captureRoot.visibility = View.GONE
@@ -589,6 +627,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         captureJob = null
         sampleJob?.cancel()
         sampleJob = null
+        vm.cancelTrainingIdentityEnrollment()
         stopCamera()
         voiceGuide.stop()
         cancelButton.isEnabled = false
@@ -1018,6 +1057,7 @@ class P17TrainingCapturePage : BasePageFragment() {
         capturing = false
         captureJob?.cancel()
         sampleJob?.cancel()
+        vm.cancelTrainingIdentityEnrollment()
         vm.endTrainingCaptureCamera()
         requireActivity().window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (::voiceGuide.isInitialized) voiceGuide.release()

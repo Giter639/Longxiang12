@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 data class CameraCalibrationStatus(
     val hasBaseline: Boolean = false,
     val needsRecalibration: Boolean = false,
+    val needsIdentityEnrollment: Boolean = false,
 )
 
 /**
@@ -27,13 +28,15 @@ class CameraCalibrationStateStore(context: Context) {
     )
     val status: StateFlow<CameraCalibrationStatus> = _status.asStateFlow()
 
-    fun setBaselineLoaded(present: Boolean) {
+    fun setBaselineLoaded(present: Boolean, identityReady: Boolean = true) {
         synchronized(this) {
             if (!present) preferences.edit().putBoolean(KEY_NEEDS_RECALIBRATION, false).apply()
+            val hasIdentity = present && identityReady
             _status.update {
                 it.copy(
                     hasBaseline = present,
-                    needsRecalibration = present && it.needsRecalibration,
+                    needsIdentityEnrollment = present && !identityReady,
+                    needsRecalibration = hasIdentity && it.needsRecalibration,
                 )
             }
         }
@@ -42,7 +45,10 @@ class CameraCalibrationStateStore(context: Context) {
     fun markMovementDetected(): Boolean {
         synchronized(this) {
             val current = _status.value
-            if (!current.hasBaseline || current.needsRecalibration) return false
+            if (!current.hasBaseline ||
+                current.needsRecalibration ||
+                current.needsIdentityEnrollment
+            ) return false
             preferences.edit().putBoolean(KEY_NEEDS_RECALIBRATION, true).apply()
             _status.value = current.copy(needsRecalibration = true)
             return true
@@ -55,6 +61,7 @@ class CameraCalibrationStateStore(context: Context) {
             _status.value = CameraCalibrationStatus(
                 hasBaseline = true,
                 needsRecalibration = false,
+                needsIdentityEnrollment = false,
             )
         }
     }

@@ -23,6 +23,16 @@ import com.focusdu.app.vision.algo.OffScreenTracker
 import com.focusdu.app.vision.algo.PostureDetector
 import com.focusdu.app.vision.algo.SceneRiskEvidenceTracker
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
+import com.focusdu.app.vision.identity.BodyAnchor
+import com.focusdu.app.vision.identity.BodyAnchorMapper
+import com.focusdu.app.vision.identity.FaceAlignment
+import com.focusdu.app.vision.identity.IdentityEmbeddingExtractor
+import com.focusdu.app.vision.identity.IdentityFilterTelemetry
+import com.focusdu.app.vision.identity.KeyPoint
+import com.focusdu.app.vision.identity.Point2
+import com.focusdu.app.vision.identity.PrimaryIdentityGate
+import com.focusdu.app.vision.identity.PrimaryIdentityObservation
+import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionObjectMapper
@@ -34,6 +44,7 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
@@ -50,6 +61,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
+import kotlin.math.abs
 
 /**
  * R4 真引擎（X00 选型：MediaPipe Tasks Vision FaceLandmarker）。
@@ -89,6 +101,12 @@ class MediaPipeVisionEngine(
         val grayDownscaleW: Int = 160,
         val grayDownscaleH: Int = 120,
         val eyeGlareInvalidRatio: Float = 0.18f, // 双眼区域高光占比超过该值则降级
+        val identityIntervalMs: Long = 500L,
+        val identityDecisionFreshMs: Long = 1_200L,
+        val identityFaceMinScale: Float = 0.045f,
+        val identityFaceMaxAbsYawDeg: Float = 70f,
+        val identityFaceMinPitchDeg: Float = -55f,
+        val identityFaceMaxPitchDeg: Float = 65f,
     )
 
     private val cfg = config
@@ -126,10 +144,35 @@ class MediaPipeVisionEngine(
     private var poseStartedAtMs = -1L
     private var poseFallbackAttempted = false
     private val objectDetector: ObjectDetector?
+    private val identityExtractor: IdentityEmbeddingExtractor by lazy {
+        IdentityEmbeddingExtractor(appContext)
+    }
+    private val identityGateConfig = PrimaryIdentityGate.Config()
+
+    @Volatile
+    private var temporaryPrimaryIdentity: PrimaryIdentityProfile? = null
+
+    @Volatile
+    private var identityEnrollmentEnabled = false
+
+    @Volatile
+    private var latestInputBitmap: Bitmap? = null
+
+    @Volatile
+    private var latestIdentityObservation: PrimaryIdentityObservation? = null
+    private var lastIdentityInferenceAtMs = -1L
+    private var lastFaceIdentityAtMs = -1L
+    private var lastBodyIdentityAtMs = -1L
+    private var lastFaceIdentityMatch = PrimaryIdentityGate.Match.UNCERTAIN
+    private var lastBodyIdentityMatch = PrimaryIdentityGate.Match.UNCERTAIN
+    private var lastFaceIdentitySimilarity: Float? = null
+    private var lastBodyIdentitySimilarity: Float? = null
+    private var lastPrimaryConfirmedAtMs = 0L
 
     private data class TimedBodyPosture(
         val tsMs: Long,
         val value: PosePostureMapper.BodyPosture,
+        val bodyAnchor: BodyAnchor? = null,
     )
 
     @Volatile
@@ -248,6 +291,18 @@ class MediaPipeVisionEngine(
         headStabilityEma = 1f
         lastHeadPitch = 0f
         lastHeadYaw = 0f
+        resetIdentityTracking()
+    }
+
+    override fun setIdentityEnrollmentEnabled(enabled: Boolean) {
+        if (identityEnrollmentEnabled == enabled) return
+        identityEnrollmentEnabled = enabled
+        resetIdentityTracking()
+    }
+
+    override fun setTemporaryPrimaryIdentity(profile: PrimaryIdentityProfile?) {
+        temporaryPrimaryIdentity = profile
+        resetIdentityTracking()
     }
 
     override fun samples(): Flow<VisionSample> {
@@ -266,6 +321,8 @@ class MediaPipeVisionEngine(
     override fun stop() {
         job?.cancel()
         job = null
+        latestInputBitmap = null
+        resetIdentityTracking()
         sceneRiskEvidence.reset()
     }
 
@@ -277,6 +334,7 @@ class MediaPipeVisionEngine(
         val detectTs = if (frame.tsMs <= lastDetectTsMs) lastDetectTsMs + 1 else frame.tsMs
         lastDetectTsMs = detectTs
         val bitmap = nv21ToBitmap(frame) ?: return
+        latestInputBitmap = bitmap
         latestInputWidth = bitmap.width
         latestInputHeight = bitmap.height
         cacheGray(bitmap)
@@ -308,7 +366,24 @@ class MediaPipeVisionEngine(
         val body = result.worldLandmarks().firstOrNull()
             ?.let { PosePostureMapper.measure(it) }
             ?: return
-        latestBodyPosture = TimedBodyPosture(resultTsMs, body)
+        val bodyAnchor = result.landmarks().firstOrNull()
+            ?.let { landmarks ->
+                BodyAnchorMapper.measure(
+                    landmarks.map { landmark ->
+                        KeyPoint(
+                            x = landmark.x(),
+                            y = landmark.y(),
+                            confidence = minOf(
+                                landmark.visibility().orElse(1f),
+                                landmark.presence().orElse(1f),
+                            ).coerceIn(0f, 1f),
+                        )
+                    },
+                    latestInputWidth,
+                    latestInputHeight,
+                )
+            }
+        latestBodyPosture = TimedBodyPosture(resultTsMs, body, bodyAnchor)
     }
 
     private fun switchPoseBackendToLite() {
@@ -370,54 +445,117 @@ class MediaPipeVisionEngine(
     private fun onLandmarkerResult(result: FaceLandmarkerResult) {
         val tsMs = result.timestampMs()
         val landmarks = result.faceLandmarks().firstOrNull()
-        val facePresent = landmarks != null && landmarks.isNotEmpty()
-        if (facePresent) lastFaceAtMs = tsMs
+        val rawFacePresent = landmarks != null && landmarks.isNotEmpty()
 
         // 头位
-        var rawPitch = 0f; var rawYaw = 0f
+        var candidatePitch = 0f
+        var candidateYaw = 0f
         result.facialTransformationMatrixes().ifPresent { mats ->
             mats.firstOrNull()?.let { m ->
                 val a = FaceFeatureMapper.eulerFromTransform(m)
-                rawPitch = a.pitchDeg; rawYaw = a.yawDeg
+                candidatePitch = a.pitchDeg
+                candidateYaw = a.yawDeg
             }
         }
-        val baselineSnapshot = baseline
-        val angles = AngleNormalizer.normalize(
-            rawPitchDeg = rawPitch,
-            rawYawDeg = rawYaw,
-            baselinePitchDeg = baselineSnapshot?.pitchDeg,
-            baselineYawDeg = baselineSnapshot?.yawDeg,
-        )
-        // 眼口
-        var expression = FaceFeatureMapper.EyeMouthSignals()
+
+        // 眼口原始信号
+        var rawExpression = FaceFeatureMapper.EyeMouthSignals()
         result.faceBlendshapes().ifPresent { bs ->
             bs.firstOrNull()?.let { cats ->
-                expression = FaceFeatureMapper.eyeAndMouthFromBlendshapes(cats)
+                rawExpression = FaceFeatureMapper.eyeAndMouthFromBlendshapes(cats)
             }
         }
-        val eyeGlareRatio = if (facePresent && landmarks != null) {
+        val rawEyeGlareRatio = if (rawFacePresent && landmarks != null) {
             lastGray?.let { gray ->
                 FaceFeatureMapper.eyeGlareRatio(landmarks, gray, lastFrameW, lastFrameH)
             } ?: 0f
         } else {
             0f
         }
+
+        // 尺度与亮度
+        val rawScale = if (rawFacePresent && landmarks != null)
+            FaceFeatureMapper.faceScale(landmarks, lastFrameW, lastFrameH) else 0f
+        val rawBox = if (rawFacePresent && landmarks != null)
+            FaceFeatureMapper.faceBox(landmarks, lastFrameW, lastFrameH) else null
+        val rawLum = currentLumStats(rawBox)
+
+        // 原始 Body 与目标检测，用于主用户过滤及训练观察。
+        val bodyObservation = latestBodyPosture
+            ?.takeIf { tsMs - it.tsMs in 0..BODY_POSTURE_FRESH_MS }
+        val rawBody = bodyObservation?.value
+        val rawBodyAnchor = bodyObservation?.bodyAnchor
+        val freshObjects = latestObjects.filter { tsMs - it.atMs in 0..OBJECT_FRESH_MS }
+        val personObjects = freshObjects.filter { it.label == "person" }
+        val personCount = personObjects.size
+        val objectsAtMs = personObjects.maxOfOrNull { it.atMs } ?: 0L
+
+        val baselineSnapshot = baseline
+        val activeProfile = if (identityEnrollmentEnabled) {
+            null
+        } else {
+            temporaryPrimaryIdentity ?: baselineSnapshot?.primaryIdentity
+        }
+        val faceCenterX = rawBox?.let { (it.left + it.right) / (2f * lastFrameW.coerceAtLeast(1)) }
+        val faceCenterY = rawBox?.let { (it.top + it.bottom) / (2f * lastFrameH.coerceAtLeast(1)) }
+        val identityObservation = if (activeProfile != null || identityEnrollmentEnabled) {
+            maybeBuildIdentityObservation(
+                tsMs = tsMs,
+                rawFacePresent = rawFacePresent,
+                landmarks = landmarks,
+                rawPitch = candidatePitch,
+                rawYaw = candidateYaw,
+                rawScale = rawScale,
+                faceCenterX = faceCenterX,
+                faceCenterY = faceCenterY,
+                rawBodyAnchor = rawBodyAnchor,
+                personCount = personCount,
+                objectsAtMs = objectsAtMs,
+                profile = activeProfile,
+            )
+        } else {
+            null
+        }
+        val identityAcceptance = evaluatePrimaryIdentity(
+            tsMs = tsMs,
+            profile = activeProfile,
+            rawFacePresent = rawFacePresent,
+            faceCenterX = faceCenterX,
+            faceCenterY = faceCenterY,
+            faceScale = rawScale,
+            rawBodyPresent = rawBody != null,
+            rawBodyAnchor = rawBodyAnchor,
+            personCount = personCount,
+        )
+
+        val facePresent = if (activeProfile == null) rawFacePresent else identityAcceptance.faceAccepted
+        val body = if (activeProfile == null) rawBody else rawBody.takeIf { identityAcceptance.bodyAccepted }
+        val scale = if (facePresent) rawScale else 0f
+        val box = if (facePresent) rawBox else null
+        val rawPitch = if (facePresent) candidatePitch else 0f
+        val rawYaw = if (facePresent) candidateYaw else 0f
+        val expression = if (facePresent) rawExpression else FaceFeatureMapper.EyeMouthSignals()
+        val eyeGlareRatio = if (facePresent) rawEyeGlareRatio else 0f
         val eyeSignalValid = facePresent &&
             expression.eyeAvailable &&
             eyeGlareRatio <= cfg.eyeGlareInvalidRatio
         val mouthSignalValid = facePresent && expression.mouthAvailable
+        val lum = if (facePresent) rawLum else rawLum.copy(lumFace = 0f)
+        if (facePresent) lastFaceAtMs = tsMs
+        if (activeProfile != null &&
+            (identityAcceptance.faceAccepted || identityAcceptance.bodyAccepted)
+        ) {
+            lastPrimaryConfirmedAtMs = tsMs
+        }
 
-        // 尺度与亮度
-        val scale = if (facePresent && landmarks != null)
-            FaceFeatureMapper.faceScale(landmarks, lastFrameW, lastFrameH) else 0f
-        val box = if (facePresent && landmarks != null)
-            FaceFeatureMapper.faceBox(landmarks, lastFrameW, lastFrameH) else null
-        val lum = currentLumStats(box)
+        val angles = AngleNormalizer.normalize(
+            rawPitchDeg = rawPitch,
+            rawYawDeg = rawYaw,
+            baselinePitchDeg = baselineSnapshot?.pitchDeg,
+            baselineYawDeg = baselineSnapshot?.yawDeg,
+        )
 
         // —— 判定层逐级计算
-        val body = latestBodyPosture
-            ?.takeIf { tsMs - it.tsMs in 0..BODY_POSTURE_FRESH_MS }
-            ?.value
         val upperBodyLean = body?.upperBody?.let {
             UpperBodyLeanAnalyzer.measure(it, baselineSnapshot?.upperBodyLean)
         }
@@ -484,11 +622,20 @@ class MediaPipeVisionEngine(
         val offStats = offScreenTracker.update(
             tsMs, rawOffScreen, headStabilityEma, angles.yawDeg, angles.pitchDeg, cfg.confidence,
         )
-        val freshObjects = latestObjects.filter { tsMs - it.atMs in 0..OBJECT_FRESH_MS }
-        val personVisible = freshObjects.any { it.label == "person" }
+        val rawPersonVisible = personCount > 0
         val phoneVisible = freshObjects.any { it.label == "cell phone" }
-        val atDesk = facePresent || body != null || personVisible ||
-            tsMs - lastFaceAtMs <= FACE_GRACE_MS
+        val primaryPersonVisible = if (activeProfile == null) {
+            rawPersonVisible
+        } else {
+            identityAcceptance.faceAccepted || identityAcceptance.bodyAccepted
+        }
+        val atDesk = if (activeProfile == null) {
+            facePresent || body != null || rawPersonVisible ||
+                tsMs - lastFaceAtMs <= FACE_GRACE_MS
+        } else {
+            identityAcceptance.faceAccepted || identityAcceptance.bodyAccepted ||
+                tsMs - lastPrimaryConfirmedAtMs <= FACE_GRACE_MS
+        }
         val sitting = sittingMonitor.update(tsMs, atDesk)
         val present = Presence.resolve(atDesk, sitting.away)
         val state = fusion.update(
@@ -541,8 +688,8 @@ class MediaPipeVisionEngine(
         val unknownReason = if (state == FusionState.UNKNOWN) {
             when {
                 !angles.calibrated -> UnknownReason.NO_BASELINE
-                !facePresent && (body != null || personVisible) -> UnknownReason.FACE_OCCLUDED
-                !facePresent && body == null && !personVisible -> UnknownReason.PERSON_CHECKING
+                !facePresent && (body != null || primaryPersonVisible) -> UnknownReason.FACE_OCCLUDED
+                !facePresent && body == null && !primaryPersonVisible -> UnknownReason.PERSON_CHECKING
                 body?.quality == "invalid" || body == null -> UnknownReason.SIGNAL_TOO_WEAK
                 else -> UnknownReason.UNDEFINED_STATE
             }
@@ -617,8 +764,218 @@ class MediaPipeVisionEngine(
                 phoneRiskEvidence = phoneRiskEvidence,
                 hybridFeatures = hybridFeatures,
                 trainingFeatures = trainingFeatures,
+                primaryIdentityObservation = if (identityEnrollmentEnabled) {
+                    identityObservation
+                } else {
+                    null
+                },
+                identityFilter = identityAcceptance.telemetry,
             ),
         )
+    }
+
+    private data class IdentityAcceptance(
+        val faceAccepted: Boolean,
+        val bodyAccepted: Boolean,
+        val telemetry: IdentityFilterTelemetry,
+    )
+
+    private fun maybeBuildIdentityObservation(
+        tsMs: Long,
+        rawFacePresent: Boolean,
+        landmarks: List<NormalizedLandmark>?,
+        rawPitch: Float,
+        rawYaw: Float,
+        rawScale: Float,
+        faceCenterX: Float?,
+        faceCenterY: Float?,
+        rawBodyAnchor: BodyAnchor?,
+        personCount: Int,
+        objectsAtMs: Long,
+        profile: PrimaryIdentityProfile?,
+    ): PrimaryIdentityObservation? {
+        if (lastIdentityInferenceAtMs >= 0L &&
+            tsMs - lastIdentityInferenceAtMs < cfg.identityIntervalMs
+        ) {
+            return null
+        }
+        lastIdentityInferenceAtMs = tsMs
+
+        val bitmap = latestInputBitmap
+        val faceQualityOk = rawFacePresent &&
+            landmarks != null &&
+            bitmap != null &&
+            faceCenterX != null &&
+            faceCenterY != null &&
+            rawScale >= cfg.identityFaceMinScale &&
+            abs(rawYaw) <= cfg.identityFaceMaxAbsYawDeg &&
+            rawPitch in cfg.identityFaceMinPitchDeg..cfg.identityFaceMaxPitchDeg
+        val faceTransform = if (faceQualityOk && landmarks != null && bitmap != null) {
+            val pixelPoints = landmarks.map { landmark ->
+                Point2(landmark.x() * bitmap.width, landmark.y() * bitmap.height)
+            }
+            FaceAlignment.transformFromPixels(pixelPoints)
+        } else {
+            null
+        }
+        val embeddings = if (bitmap != null && (faceTransform != null || rawBodyAnchor != null)) {
+            identityExtractor.extract(bitmap, faceTransform, rawBodyAnchor)
+        } else {
+            IdentityEmbeddingExtractor.Embeddings(null, null)
+        }
+        val observation = PrimaryIdentityObservation(
+            tsMs = tsMs,
+            faceCenterX = faceCenterX.takeIf { embeddings.face != null },
+            faceCenterY = faceCenterY.takeIf { embeddings.face != null },
+            faceScale = rawScale.takeIf { embeddings.face != null },
+            faceEmbedding = embeddings.face,
+            bodyAnchor = rawBodyAnchor.takeIf { embeddings.body != null },
+            bodyEmbedding = embeddings.body,
+            personCount = personCount,
+            objectsAtMs = objectsAtMs,
+        )
+        latestIdentityObservation = observation
+        if (profile != null) {
+            val result = PrimaryIdentityGate.evaluate(profile, observation, identityGateConfig)
+            if (result.faceMatch != PrimaryIdentityGate.Match.UNCERTAIN ||
+                observation.faceEmbedding != null
+            ) {
+                val geometryOk = observation.faceCenterX != null &&
+                    observation.faceCenterY != null &&
+                    observation.faceScale != null &&
+                    PrimaryIdentityGate.faceGeometryMatches(
+                        profile,
+                        observation.faceCenterX,
+                        observation.faceCenterY,
+                        observation.faceScale,
+                        identityGateConfig,
+                    )
+                if (geometryOk) {
+                    lastFaceIdentityMatch = result.faceMatch
+                    lastFaceIdentityAtMs = tsMs
+                    lastFaceIdentitySimilarity = result.faceSimilarity
+                }
+            }
+            if (result.bodyMatch != PrimaryIdentityGate.Match.UNCERTAIN ||
+                observation.bodyEmbedding != null
+            ) {
+                val profileAnchor = profile.bodyAnchor
+                val geometryOk = profileAnchor != null &&
+                    observation.bodyAnchor != null &&
+                    PrimaryIdentityGate.bodyGeometryMatches(
+                        profileAnchor,
+                        observation.bodyAnchor,
+                        identityGateConfig,
+                    )
+                if (geometryOk) {
+                    lastBodyIdentityMatch = result.bodyMatch
+                    lastBodyIdentityAtMs = tsMs
+                    lastBodyIdentitySimilarity = result.bodySimilarity
+                }
+            }
+        }
+        return observation
+    }
+
+    private fun evaluatePrimaryIdentity(
+        tsMs: Long,
+        profile: PrimaryIdentityProfile?,
+        rawFacePresent: Boolean,
+        faceCenterX: Float?,
+        faceCenterY: Float?,
+        faceScale: Float,
+        rawBodyPresent: Boolean,
+        rawBodyAnchor: BodyAnchor?,
+        personCount: Int,
+    ): IdentityAcceptance {
+        if (profile == null) {
+            return IdentityAcceptance(
+                faceAccepted = rawFacePresent,
+                bodyAccepted = rawBodyPresent,
+                telemetry = IdentityFilterTelemetry(),
+            )
+        }
+        val faceModelAvailable = identityExtractor.faceAvailable
+        val bodyModelAvailable = identityExtractor.bodyAvailable
+        val faceGeometryOk = rawFacePresent &&
+            faceCenterX != null &&
+            faceCenterY != null &&
+            PrimaryIdentityGate.faceGeometryMatches(
+                profile,
+                faceCenterX,
+                faceCenterY,
+                faceScale,
+                identityGateConfig,
+            )
+        val faceCacheFresh = lastFaceIdentityAtMs >= 0L &&
+            tsMs - lastFaceIdentityAtMs <= cfg.identityDecisionFreshMs
+        val faceIdentityConflict = faceGeometryOk &&
+            faceCacheFresh &&
+            lastFaceIdentityMatch == PrimaryIdentityGate.Match.MISMATCH
+        val bodyGeometryOk = rawBodyAnchor != null &&
+            profile.bodyAnchor != null &&
+            PrimaryIdentityGate.bodyGeometryMatches(
+                profile.bodyAnchor,
+                rawBodyAnchor,
+                identityGateConfig,
+            )
+        val bodyCacheFresh = lastBodyIdentityAtMs >= 0L &&
+            tsMs - lastBodyIdentityAtMs <= cfg.identityDecisionFreshMs
+        val bodyAccepted = when {
+            !bodyGeometryOk -> false
+            faceIdentityConflict -> false
+            !bodyModelAvailable || profile.bodyEmbedding == null -> true
+            bodyCacheFresh -> lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH
+            else -> false
+        }
+        val faceAccepted = when {
+            !faceGeometryOk -> false
+            !faceModelAvailable -> true
+            !faceCacheFresh -> bodyAccepted
+            lastFaceIdentityMatch == PrimaryIdentityGate.Match.MATCH -> true
+            lastFaceIdentityMatch == PrimaryIdentityGate.Match.UNCERTAIN && bodyAccepted -> true
+            else -> false
+        }
+
+        val primaryAccepted = faceAccepted || bodyAccepted
+        val ignoredPeople = (personCount - if (primaryAccepted) 1 else 0).coerceAtLeast(0)
+        val reason = when {
+            faceAccepted && bodyAccepted -> "face_body_match"
+            faceAccepted -> if (!faceModelAvailable) "face_geometry_fallback" else "face_match"
+            bodyAccepted -> if (!bodyModelAvailable || profile.bodyEmbedding == null) {
+                "body_geometry_fallback"
+            } else {
+                "body_match"
+            }
+            rawFacePresent -> "background_face"
+            rawBodyPresent -> "background_body"
+            else -> "no_primary"
+        }
+        return IdentityAcceptance(
+            faceAccepted = faceAccepted,
+            bodyAccepted = bodyAccepted,
+            telemetry = IdentityFilterTelemetry(
+                enabled = true,
+                faceAccepted = faceAccepted,
+                bodyAccepted = bodyAccepted,
+                ignoredPeople = ignoredPeople,
+                faceSimilarity = lastFaceIdentitySimilarity.takeIf { faceCacheFresh },
+                bodySimilarity = lastBodyIdentitySimilarity.takeIf { bodyCacheFresh },
+                reason = reason,
+            ),
+        )
+    }
+
+    private fun resetIdentityTracking() {
+        latestIdentityObservation = null
+        lastIdentityInferenceAtMs = -1L
+        lastFaceIdentityAtMs = -1L
+        lastBodyIdentityAtMs = -1L
+        lastFaceIdentityMatch = PrimaryIdentityGate.Match.UNCERTAIN
+        lastBodyIdentityMatch = PrimaryIdentityGate.Match.UNCERTAIN
+        lastFaceIdentitySimilarity = null
+        lastBodyIdentitySimilarity = null
+        lastPrimaryConfirmedAtMs = 0L
     }
 
     private fun buildTrainingFeatures(

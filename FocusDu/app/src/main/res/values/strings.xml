@@ -31,7 +31,7 @@
 
     <!-- R3 校准采集（T1-02/T1-03） -->
     <string name="p03_owner">R3 采集 X11 · T1-02 · T1-03</string>
-    <string name="p03_hint">请保持平时学习的自然坐姿和视线位置，不必转头看向镜头。系统会把此时的头部朝向作为个人角度零点；摄像头可位于正面或侧面，但脸需要完整可见。</string>
+    <string name="p03_hint">请保持平时学习的自然坐姿，画面中只能有主用户一人，脸和双肩尽量完整可见。系统会保存本机的主用户特征和角度零点，不保存照片或视频。</string>
     <string name="p03_start">开始校准采集</string>
     <string name="p03_next">下一步：校准完成</string>
     <string name="p03_idle">点击开始校准采集</string>
@@ -41,6 +41,7 @@
     <string name="p03_failed">校准未完成：%1$s</string>
     <string name="p03_permission_denied">未获得相机权限，无法采集校准数据</string>
     <string name="p03_issue_occluded">画面中未检测到完整人脸，请调整机位</string>
+    <string name="p03_issue_multiple_people">画面中检测到多人，请确保只有主用户一人</string>
     <string name="p03_issue_low_confidence">当前检测置信度过低，请改善光照或调整机位</string>
     <string name="p03_issue_moving">检测到手机移动，请固定设备后继续</string>
     <string name="p03_issue_interrupted">相机或检测数据中断，恢复后会自动继续</string>
@@ -53,6 +54,7 @@
     <string name="p04_ready">个人基线已就绪\n脸部尺度 %1$.3f｜俯仰 %2$.1f°｜偏航 %3$.1f°\n样本 %4$d 帧｜场景 %5$s</string>
     <string name="p04_none">还没有个人基线：请先在 P03 完成坐姿校准。没有基线时不会判断用眼距离。</string>
     <string name="p04_insufficient">校准已结束，但可用于生成基线的有效帧不足（%1$d / %2$d），请回到 P03 重新校准。</string>
+    <string name="p04_missing_identity">校准已结束，但没有获得完整的主用户身份特征。请回到 P03，正对镜头并让双肩完整入镜后重新校准。</string>
     <string name="p04_demo_baseline">写入演示基线（仅无相机调试用，会覆盖真实校准结果）</string>
     <string name="p04_demo_written">已写入演示基线。它是一组固定数值，只适合没有相机时联调；真机使用请重新做 P03 校准。</string>
     <string name="p04_go_focus">去开一轮番茄</string>
@@ -435,6 +437,13 @@
     <string name="debug_hud_source_fmt">当前来源：%1$s</string>
     <string name="debug_hud_offscreen_fmt">离屏占比（60s）：%1$.2f / 阈值 %2$.2f</string>
     <string name="debug_hud_attention_fmt">注意力判定：%1$s</string>
+    <string name="debug_hud_identity_off">主用户过滤：未启用</string>
+    <string name="debug_hud_identity_fmt">主用户过滤：人脸%1$s · 上半身%2$s · 忽略背景 %3$d · %4$s</string>
+    <string name="debug_hud_identity_pass">通过</string>
+    <string name="debug_hud_identity_reject">未通过</string>
+    <string name="debug_hud_identity_face_short">人脸</string>
+    <string name="debug_hud_identity_body_short">上半身</string>
+    <string name="debug_hud_identity_similarity_fmt">%1$s：%2$.2f</string>
     <string name="debug_hud_pitch_fmt">相对校准头部 pitch：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_yaw_fmt">相对校准头部 yaw：%1$.1f° / 转头阈值 ±%2$.0f°</string>
     <string name="debug_hud_raw_angles_fmt">原始头部 pitch / yaw：%1$.1f° / %2$.1f°</string>
@@ -579,11 +588,13 @@
     <string name="camera_calibration_status_unconfigured">机位状态：尚未完成个人校准</string>
     <string name="camera_calibration_status_ready">机位状态：已校准</string>
     <string name="camera_calibration_status_moved">检测到手机移动：当前机位需要重新校准</string>
+    <string name="camera_calibration_status_identity_required">机位状态：需要重新校准主用户身份</string>
 
     <!-- X54 开始专注前询问是否做固定机位与坐姿校准（说法随机位状态分三种） -->
     <string name="start_calibration_prompt_title">开始专注前</string>
     <string name="start_calibration_prompt_none">还没有做过固定机位与坐姿校准。校准后才能判断距离和坐姿，建议现在做一次。</string>
     <string name="start_calibration_prompt_moved">检测到手机被移动过，之前的校准可能不准了，建议重新校准。</string>
+    <string name="start_calibration_prompt_identity">新增了主用户身份过滤，需要重新校准一次，保存你的本机人脸和上半身特征；不会保存照片。</string>
     <string name="start_calibration_prompt_ready">机位或坐姿有变化吗？有的话重新校准会更准。</string>
     <string name="start_calibration_prompt_go">去校准</string>
     <string name="start_calibration_prompt_skip">直接开始</string>
@@ -812,7 +823,7 @@
     <string name="p17_permission_title">需要摄像头权限</string>
     <string name="p17_permission_body">训练数据采集需要使用摄像头提取姿态特征。请先授予摄像头权限后重试。</string>
     <string name="p17_guide_title">训练数据采集指南</string>
-    <string name="p17_guide_body">本工具包含 7 个场景任务，每轮约 1 分 51 秒。每个场景开始前由你选择采集轮数：默认 2 轮，可选择 1～10 轮；时间充足就多选几轮。建议分 2～3 次完成，不必一次做完；每个场景完成后自动保存，可随时退出后继续。\n\n7 个场景：\n1. 正面标准位 · 普通光\n2. 手机移到左侧约 30°\n3. 手机移到右侧约 30°\n4. 偏低机位 · 手机放低\n5. 偏高机位 · 手机垫高\n6. 背光或弱光 · 脸部仍可辨认\n7. 更换场景 · 换桌面、房间或背景\n\n每个场景开始前，先按任务卡提示调整手机、场景或光线，再选择轮数开始。同一场景的录制期间保持手机固定；切换到下一个场景时必须重新调整，不要原地重复。\n\n每轮自动执行 8 个阶段，切换阶段时会自动播放普通话语音；请保持媒体音量开启：\n校准 5 秒 → 正常 25 秒 → 低头 20 秒 → 向左 12 秒 → 向右 12 秒 → 困倦 12 秒 → 离开 10 秒 → 回到正常 15 秒。\n\n注意事项：\n• 脸部、双耳和双肩尽量完整留在画面\n• 动作做明显，左右转头幅度尽量一致\n• 离开时必须真的离开摄像头画面\n• 采集期间保持屏幕常亮，不要切到其他应用\n• 阶段切换会自动播放普通话语音；请保持媒体音量开启，语音不可用时改用提示音\n\n隐私说明：只保存数值特征 CSV，不保存照片、视频或音频。完成后点击“发送到电脑”分享单个场景文件；如果错过弹窗，可回到场景清单顶部的“已保存的 CSV”，点击“发送全部已保存 CSV”，多个文件会打包成 ZIP 后一次发送。</string>
+    <string name="p17_guide_body">本工具包含 7 个场景任务，每轮约 1 分 51 秒。每个场景开始前由你选择采集轮数：默认 2 轮，可选择 1～10 轮；时间充足就多选几轮。建议分 2～3 次完成，不必一次做完；每个场景完成后自动保存，可随时退出后继续。\n\n7 个场景：\n1. 正面标准位 · 普通光\n2. 手机移到左侧约 30°\n3. 手机移到右侧约 30°\n4. 偏低机位 · 手机放低\n5. 偏高机位 · 手机垫高\n6. 背光或弱光 · 脸部仍可辨认\n7. 更换场景 · 换桌面、房间或背景\n\n每个场景开始前，先按任务卡提示调整手机、场景或光线，再选择轮数开始。同一场景的录制期间保持手机固定；切换到下一个场景时必须重新调整，不要原地重复。\n\n每个场景开始的 5 秒校准阶段，画面中只能有主用户一人；如果检测到其他人，本轮会自动停止且不保存。校准完成后，背景人物会被自动过滤。\n\n每轮自动执行 8 个阶段，切换阶段时会自动播放普通话语音；请保持媒体音量开启：\n校准 5 秒 → 正常 25 秒 → 低头 20 秒 → 向左 12 秒 → 向右 12 秒 → 困倦 12 秒 → 离开 10 秒 → 回到正常 15 秒。\n\n注意事项：\n• 脸部、双耳和双肩尽量完整留在画面\n• 动作做明显，左右转头幅度尽量一致\n• 离开时必须真的离开摄像头画面\n• 采集期间保持屏幕常亮，不要切到其他应用\n• 阶段切换会自动播放普通话语音；请保持媒体音量开启，语音不可用时改用提示音\n\n隐私说明：只保存数值特征 CSV，不保存照片、视频或音频。完成后点击“发送到电脑”分享单个场景文件；如果错过弹窗，可回到场景清单顶部的“已保存的 CSV”，点击“发送全部已保存 CSV”，多个文件会打包成 ZIP 后一次发送。</string>
     <string name="p17_guide_cancel">取消</string>
     <string name="p17_guide_start">开始采集</string>
     <string name="p17_guide_enter_list">查看场景清单</string>
@@ -875,7 +886,9 @@
     <string name="p17_scenario_scene_prep">请先换到另一个桌面或房间，重新固定手机并确认脸和双肩入镜，然后点击开始。</string>
     <string name="p17_seconds_left_fmt">%1$d 秒</string>
     <string name="p17_step_calibration_title">放松坐好</string>
-    <string name="p17_step_calibration_instruction">保持自然姿势，平静看向前方，不要刻意挺直或低头。</string>
+    <string name="p17_step_calibration_instruction">保持自然姿势，平静看向前方；画面中只能有你一人，并让脸和双肩完整入镜。</string>
+    <string name="p17_identity_multiple_people">校准阶段检测到其他人进入画面，本轮不会保存。请让其他人暂时离开画面后重新采集。</string>
+    <string name="p17_identity_not_ready">校准阶段没有获得完整的主用户人脸和上半身特征，本轮不会保存。请正对镜头、露出双肩后重试。</string>
     <string name="p17_step_normal_title">正常学习</string>
     <string name="p17_step_normal_instruction">像平时一样正坐、看屏幕或写字，保持自然状态。</string>
     <string name="p17_step_head_down_title">低头</string>
@@ -910,7 +923,7 @@
     <string name="p17_end_capture">结束采集</string>
     <string name="p17_voice_start">采集将在三秒后开始，请保持自然坐姿。</string>
     <string name="p17_voice_round_start_fmt">第 %1$d 轮，请放松坐好，保持自然姿势。</string>
-    <string name="p17_voice_calibration">请放松坐好，保持自然姿势。</string>
+    <string name="p17_voice_calibration">请放松坐好，保持自然姿势，画面中只能有你一人。</string>
     <string name="p17_voice_normal">请像平时一样正常学习，保持自然坐姿。</string>
     <string name="p17_voice_head_down">请低头看桌面或书本，保持住。</string>
     <string name="p17_voice_left">请向左转头，保持住，不要看镜头。</string>

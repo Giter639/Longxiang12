@@ -552,6 +552,7 @@ class P03CalibrationPage : BasePageFragment() {
     private fun issueText(issue: CalibrationIssue): String = getString(
         when (issue) {
             CalibrationIssue.OCCLUDED -> R.string.p03_issue_occluded
+            CalibrationIssue.MULTIPLE_PEOPLE -> R.string.p03_issue_multiple_people
             CalibrationIssue.LOW_CONFIDENCE -> R.string.p03_issue_low_confidence
             CalibrationIssue.CAMERA_MOVING -> R.string.p03_issue_moving
             CalibrationIssue.STREAM_INTERRUPTED -> R.string.p03_issue_interrupted
@@ -597,10 +598,11 @@ class P04BaselinePage : BasePageFragment() {
             )
         }
         val outcome = vm.baselineOutcome.value
-        return if (outcome is BaselineOutcome.InsufficientFrames) {
-            getString(R.string.p04_insufficient, outcome.validFrames, outcome.required)
-        } else {
-            getString(R.string.p04_none)
+        return when (outcome) {
+            is BaselineOutcome.InsufficientFrames ->
+                getString(R.string.p04_insufficient, outcome.validFrames, outcome.required)
+            BaselineOutcome.MissingIdentity -> getString(R.string.p04_missing_identity)
+            else -> getString(R.string.p04_none)
         }
     }
 }

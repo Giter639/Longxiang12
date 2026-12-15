@@ -4,6 +4,7 @@ import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
 import com.focusdu.app.vision.protocol.UnknownReason
 import com.focusdu.app.vision.protocol.VisionSample
+import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -74,6 +75,7 @@ class StateStreamDebouncer(
             val objects: List<com.focusdu.app.vision.protocol.VisionObject> = emptyList(),
             val objectDetectorAvailable: Boolean = false,
             val phoneRiskEvidence: Boolean = false,
+            val identityFilter: IdentityFilterTelemetry = IdentityFilterTelemetry(),
         ) : UiState
 
         /** 断流兜底：显示层据此提示「检测中断」并置灰，不白屏 */
@@ -167,6 +169,7 @@ class StateStreamDebouncer(
             objects = s.objects,
             objectDetectorAvailable = s.objectDetectorAvailable,
             phoneRiskEvidence = s.phoneRiskEvidence,
+            identityFilter = s.identityFilter,
         )
         lastLive = live
         _ui.value = live
