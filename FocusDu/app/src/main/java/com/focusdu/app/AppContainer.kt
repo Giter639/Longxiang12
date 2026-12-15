@@ -53,6 +53,7 @@ import com.focusdu.app.vision.ScenePreferences
 import com.focusdu.app.vision.VisionEngine
 import com.focusdu.app.vision.VisionEngineFactory
 import com.focusdu.app.vision.VisionEngineMode
+import com.focusdu.app.vision.identity.AnchorStatus
 import com.focusdu.app.vision.VisionSampleRecorder
 import com.focusdu.app.vision.algo.CameraMoveTracker
 import kotlinx.coroutines.CoroutineScope
@@ -203,7 +204,16 @@ class AppContainer(context: Context) {
                 .collect { sessionCamera.setSessionWanted(SessionCameraGate.sessionNeedsCamera(it)) }
         }
         // X26：双源进仲裁器，仲裁后的单一状态流驱动主防抖 → 埋点/提醒/休息校验照常工作
-        appScope.launch { visionEngine.samples().collect { stateArbiter.onVisionSample(it) } }
+        appScope.launch {
+            visionEngine.samples().collect { sample ->
+                if (sample.identityFilter.enabled &&
+                    sample.identityFilter.anchorStatus == AnchorStatus.SHIFTED
+                ) {
+                    cameraCalibrationState.markMovementDetected()
+                }
+                stateArbiter.onVisionSample(sample)
+            }
+        }
         appScope.launch { visionEngine.samples().collect { sampleRecorder.onSample(it) } }   // 采样落盘（只记真实视觉样本）
         appScope.launch { imuEngine.samples().collect { stateArbiter.onImuSample(it) } }
         appScope.launch {

@@ -24,6 +24,7 @@ import com.focusdu.app.vision.PosePostureMapper
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.algo.PostureDetector
+import com.focusdu.app.vision.identity.AnchorStatus
 import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import com.focusdu.app.vision.protocol.UnknownReason
 import com.google.android.material.card.MaterialCardView
@@ -447,8 +448,21 @@ class PostureDebugHud(private val activity: Activity) {
                     ),
                 )
             }
+            add(
+                activity.getString(
+                    R.string.debug_hud_identity_detail_fmt,
+                    activity.getString(R.string.debug_hud_identity_anchor_label),
+                    activity.getString(
+                        when (filter.anchorStatus) {
+                            AnchorStatus.NORMAL -> R.string.debug_hud_identity_anchor_normal
+                            AnchorStatus.SHIFTED -> R.string.debug_hud_identity_anchor_shifted
+                            AnchorStatus.UNAVAILABLE -> R.string.debug_hud_identity_anchor_unavailable
+                        },
+                    ),
+                ),
+            )
         }
-        return if (similarities.isEmpty()) summary else "$summary · ${similarities.joinToString(" · ")}"
+        return "$summary · ${similarities.joinToString(" · ")}"
     }
 
     private fun movePopup() {

@@ -444,6 +444,11 @@
     <string name="debug_hud_identity_face_short">人脸</string>
     <string name="debug_hud_identity_body_short">上半身</string>
     <string name="debug_hud_identity_similarity_fmt">%1$s：%2$.2f</string>
+    <string name="debug_hud_identity_detail_fmt">%1$s：%2$s</string>
+    <string name="debug_hud_identity_anchor_label">位置锚点</string>
+    <string name="debug_hud_identity_anchor_normal">正常</string>
+    <string name="debug_hud_identity_anchor_shifted">偏移</string>
+    <string name="debug_hud_identity_anchor_unavailable">无</string>
     <string name="debug_hud_pitch_fmt">相对校准头部 pitch：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_yaw_fmt">相对校准头部 yaw：%1$.1f° / 转头阈值 ±%2$.0f°</string>
     <string name="debug_hud_raw_angles_fmt">原始头部 pitch / yaw：%1$.1f° / %2$.1f°</string>

@@ -45,6 +45,12 @@ data class PrimaryIdentityObservation(
     val objectsAtMs: Long = 0L,
 )
 
+enum class AnchorStatus {
+    NORMAL,
+    SHIFTED,
+    UNAVAILABLE,
+}
+
 data class IdentityFilterTelemetry(
     val enabled: Boolean = false,
     val faceAccepted: Boolean = false,
@@ -52,6 +58,7 @@ data class IdentityFilterTelemetry(
     val ignoredPeople: Int = 0,
     val faceSimilarity: Float? = null,
     val bodySimilarity: Float? = null,
+    val anchorStatus: AnchorStatus = AnchorStatus.UNAVAILABLE,
     val reason: String = "off",
 )
 
@@ -385,15 +392,6 @@ object PrimaryIdentityGate {
         config: Config = Config(),
     ): Pair<Match, Float?> {
         val embedding = observation.faceEmbedding ?: return Match.UNCERTAIN to null
-        val x = observation.faceCenterX ?: return Match.UNCERTAIN to null
-        val y = observation.faceCenterY ?: return Match.UNCERTAIN to null
-        val scale = observation.faceScale ?: return Match.UNCERTAIN to null
-        if (!faceGeometryMatches(profile, x, y, scale, config)) {
-            return Match.MISMATCH to PrimaryIdentityMath.cosineSimilarity(
-                profile.faceEmbedding,
-                embedding,
-            )
-        }
         val similarity = PrimaryIdentityMath.cosineSimilarity(profile.faceEmbedding, embedding)
         return classify(similarity, config.faceMatchSimilarity, config.faceRejectSimilarity) to similarity
     }
@@ -403,16 +401,8 @@ object PrimaryIdentityGate {
         observation: PrimaryIdentityObservation,
         config: Config = Config(),
     ): Pair<Match, Float?> {
-        val profileAnchor = profile.bodyAnchor ?: return Match.UNCERTAIN to null
         val profileEmbedding = profile.bodyEmbedding ?: return Match.UNCERTAIN to null
-        val anchor = observation.bodyAnchor ?: return Match.UNCERTAIN to null
         val embedding = observation.bodyEmbedding ?: return Match.UNCERTAIN to null
-        if (!bodyGeometryMatches(profileAnchor, anchor, config)) {
-            return Match.MISMATCH to PrimaryIdentityMath.cosineSimilarity(
-                profileEmbedding,
-                embedding,
-            )
-        }
         val similarity = PrimaryIdentityMath.cosineSimilarity(profileEmbedding, embedding)
         return classify(similarity, config.bodyMatchSimilarity, config.bodyRejectSimilarity) to similarity
     }
@@ -466,6 +456,18 @@ object PrimaryIdentityGate {
         val scaleRatio = width / anchor.width
         return centerDistance <= config.personCenterTolerance &&
             scaleRatio in config.personScaleMinRatio..config.personScaleMaxRatio
+    }
+
+    fun anchorStatus(
+        profile: PrimaryIdentityProfile,
+        faceGeometryOk: Boolean,
+        bodyGeometryOk: Boolean,
+        identityMatched: Boolean,
+    ): AnchorStatus = when {
+        faceGeometryOk || bodyGeometryOk -> AnchorStatus.NORMAL
+        identityMatched && (profile.faceScale > 0f || profile.bodyAnchor != null) ->
+            AnchorStatus.SHIFTED
+        else -> AnchorStatus.UNAVAILABLE
     }
 
     private fun classify(similarity: Float, matchThreshold: Float, rejectThreshold: Float): Match = when {

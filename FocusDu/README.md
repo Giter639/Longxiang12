@@ -5,7 +5,7 @@
 > OPPO Android 学习过程反馈与专注管理助手 · 龙翔小分队
 > R1 软件工程（骨架/番茄/提醒/报告）｜R2 需求与质量（口径/文案/回归）｜R3 采集与设备（取流/校准/权限）｜R4 人工智能（算法/状态机/答辩）
 >
-> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48–X57 已完成状态、提醒与报告升级；X58 接入混合影子基础设施；X59 新增 OPPO 七场景训练数据采集引导；X60 增加历史训练 CSV 一键补发；X61 支持删除单次训练数据；X62 修复删除列表空白；X63 增加主用户身份过滤；X64 优化离场分级宽限；X65 修复上半身在场被误取消；X66 修复返回设置页时滚动位置丢失｜CI 全绿
+> **当前状态**：R1 全量完成 ✅｜R3 取流、校准、权限与软拦截代码已接入 ✅（待 OPPO 真机验收）｜R4 MediaPipe Face+Pose Full/Lite + EfficientDet-Lite0 场景检测已默认接入；X48–X57 已完成状态、提醒与报告升级；X58 接入混合影子基础设施；X59 新增 OPPO 七场景训练数据采集引导；X60 增加历史训练 CSV 一键补发；X61 支持删除单次训练数据；X62 修复删除列表空白；X63 增加主用户身份过滤；X64 优化离场分级宽限；X65 修复上半身在场被误取消；X66 修复返回设置页时滚动位置丢失；X67 将位置锚点降为辅助信息｜CI 全绿
 
 ## 一句话架构
 
@@ -74,6 +74,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X64 | 主用户离场分级宽限 | `PrimaryIdentityGracePolicy` + 主用户人物框匹配 | ✅ 305 个单测；Debug/Release、Release lintVital 通过，待 OPPO 真机验收 |
 | X65 | 修复低头/转头误判离开 | 上半身身份作为独立在场证据，不再被人脸身份失败覆盖 | ✅ 305 个单测；Debug/Release、Release lintVital 通过，待 OPPO 真机复测 |
 | X66 | 修复返回设置页时滚动位置丢失 | `fragment_page.xml` 根 ScrollView 增加 `page_scroll` id，返回时系统自动恢复滚动位置 | ✅ 305 个单测；PixelTest 模拟器复现修复前后对比通过 |
+| X67 | 位置锚点降级为辅助信息 | 身份识别与位置锚点解耦；锚点偏移触发重新校准，不再过滤主用户 | ✅ 306 个单测；Debug/Release、Release lintVital 通过，待 OPPO 真机复测 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
