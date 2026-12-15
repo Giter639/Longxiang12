@@ -145,6 +145,7 @@ class PrimaryIdentityTest {
         assertEquals(PrimaryIdentityGate.Match.MISMATCH, PrimaryIdentityGate.matchFace(profile, differentPerson).first)
         assertEquals(PrimaryIdentityGate.Match.MISMATCH, PrimaryIdentityGate.matchFace(profile, farAway).first)
         assertEquals(PrimaryIdentityGate.Match.MATCH, PrimaryIdentityGate.matchBody(profile, primary).first)
+        assertEquals(PrimaryIdentityGate.Match.MATCH, PrimaryIdentityGate.matchBody(profile, differentPerson).first)
         assertFalse(
             PrimaryIdentityGate.bodyGeometryMatches(
                 profile.bodyAnchor!!,

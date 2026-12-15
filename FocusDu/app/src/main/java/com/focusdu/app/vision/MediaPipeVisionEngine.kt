@@ -925,9 +925,6 @@ class MediaPipeVisionEngine(
             )
         val faceCacheFresh = lastFaceIdentityAtMs >= 0L &&
             tsMs - lastFaceIdentityAtMs <= cfg.identityDecisionFreshMs
-        val faceIdentityConflict = faceGeometryOk &&
-            faceCacheFresh &&
-            lastFaceIdentityMatch == PrimaryIdentityGate.Match.MISMATCH
         val bodyGeometryOk = rawBodyAnchor != null &&
             profile.bodyAnchor != null &&
             PrimaryIdentityGate.bodyGeometryMatches(
@@ -939,7 +936,6 @@ class MediaPipeVisionEngine(
             tsMs - lastBodyIdentityAtMs <= cfg.identityDecisionFreshMs
         val bodyAccepted = when {
             !bodyGeometryOk -> false
-            faceIdentityConflict -> false
             !bodyModelAvailable || profile.bodyEmbedding == null -> true
             bodyCacheFresh -> lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH
             else -> false
