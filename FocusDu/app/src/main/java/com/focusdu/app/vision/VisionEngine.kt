@@ -36,6 +36,9 @@ interface VisionEngine {
 
     /** X63：训练场景完成后注入临时主用户模板；null 清除并恢复个人基线模板。 */
     fun setTemporaryPrimaryIdentity(profile: PrimaryIdentityProfile?) {}
+
+    /** X68：新专注会话开始时丢弃会话内上半身模板自适应结果。 */
+    fun resetSessionIdentityAdaptation() {}
 }
 
 /**

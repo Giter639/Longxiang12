@@ -62,6 +62,20 @@ class IdentityEmbeddingExtractor(context: Context) : Closeable {
         )
     }
 
+    fun extractFace(
+        source: Bitmap,
+        faceTransform: SimilarityTransform,
+    ): FloatArray? = synchronized(lock) {
+        runtime?.face?.let { runFace(source, it, faceTransform) }
+    }
+
+    fun extractBody(
+        source: Bitmap,
+        bodyAnchor: BodyAnchor,
+    ): FloatArray? = synchronized(lock) {
+        runtime?.body?.let { runBody(source, it, bodyAnchor) }
+    }
+
     override fun close() {
         synchronized(lock) {
             runtime?.face?.close()

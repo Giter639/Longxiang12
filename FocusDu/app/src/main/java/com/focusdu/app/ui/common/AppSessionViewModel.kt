@@ -132,6 +132,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private suspend fun startPomodoroInternal(mode: PomodoroMode, task: PlanItemEntity?) {
+        container.visionEngine.resetSessionIdentityAdaptation()
         container.reminderEngine.resetForNewRound()
         // 进程被杀后 T3-02 会恢复未结束的轮次：用户此时点开始 = 重新开始，
         // 先结束旧轮再启动，否则引擎 start 抛「当前轮次未结束」闪退（模拟器复现实锤）
@@ -156,6 +157,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 
     fun startCustomPomodoro() = viewModelScope.launch {
         val task = _selectedPlanTask.value
+        container.visionEngine.resetSessionIdentityAdaptation()
         container.reminderEngine.resetForNewRound()
         if (container.pomodoroEngine.state.value.phase !in listOf(Phase.IDLE, Phase.FINISHED)) {
             container.pomodoroEngine.giveUp()
