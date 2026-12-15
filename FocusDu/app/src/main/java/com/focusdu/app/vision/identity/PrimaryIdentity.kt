@@ -1,5 +1,6 @@
 package com.focusdu.app.vision.identity
 
+import com.focusdu.app.vision.protocol.VisionObject
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.hypot
@@ -351,6 +352,9 @@ object PrimaryIdentityGate {
         val faceRejectSimilarity: Float = 0.18f,
         val bodyMatchSimilarity: Float = 0.65f,
         val bodyRejectSimilarity: Float = 0.40f,
+        val personCenterTolerance: Float = 0.42f,
+        val personScaleMinRatio: Float = 0.35f,
+        val personScaleMaxRatio: Float = 2.20f,
     )
 
     data class MatchResult(
@@ -445,9 +449,81 @@ object PrimaryIdentityGate {
             scaleRatio in config.bodyScaleMinRatio..config.bodyScaleMaxRatio
     }
 
+    fun personBoxMatches(
+        profile: PrimaryIdentityProfile,
+        box: VisionObject,
+        config: Config = Config(),
+    ): Boolean {
+        val anchor = profile.bodyAnchor ?: return false
+        val width = box.right - box.left
+        if (width <= 0f || anchor.width <= 0f) return false
+        val centerX = (box.left + box.right) / 2f
+        val centerY = (box.top + box.bottom) / 2f
+        val centerDistance = hypot(
+            (centerX - anchor.centerX).toDouble(),
+            (centerY - anchor.centerY).toDouble(),
+        ).toFloat()
+        val scaleRatio = width / anchor.width
+        return centerDistance <= config.personCenterTolerance &&
+            scaleRatio in config.personScaleMinRatio..config.personScaleMaxRatio
+    }
+
     private fun classify(similarity: Float, matchThreshold: Float, rejectThreshold: Float): Match = when {
         similarity >= matchThreshold -> Match.MATCH
         similarity < rejectThreshold -> Match.MISMATCH
         else -> Match.UNCERTAIN
+    }
+}
+
+/** X64：三层离场宽限：强身份、主用户区域内人物框弱证据、完全无证据。 */
+object PrimaryIdentityGracePolicy {
+    data class Config(
+        val weakPersonGraceMs: Long = 10_000L,
+        val noEvidenceGraceMs: Long = 2_000L,
+    )
+
+    data class State(
+        val lastStrongAtMs: Long = 0L,
+        val lastEvidenceAtMs: Long = 0L,
+    )
+
+    data class Result(
+        val present: Boolean,
+        val state: State,
+        val tier: String,
+    )
+
+    fun update(
+        tsMs: Long,
+        strongEvidence: Boolean,
+        weakPersonEvidence: Boolean,
+        previous: State,
+        config: Config = Config(),
+    ): Result {
+        val lastStrong = if (strongEvidence) tsMs else previous.lastStrongAtMs
+        val weakAccepted = weakPersonEvidence &&
+            lastStrong > 0L &&
+            tsMs - lastStrong <= config.weakPersonGraceMs
+        val lastEvidence = when {
+            strongEvidence || weakAccepted -> tsMs
+            weakPersonEvidence -> 0L
+            else -> previous.lastEvidenceAtMs
+        }
+        val shortAccepted = !strongEvidence &&
+            !weakPersonEvidence &&
+            lastEvidence > 0L &&
+            tsMs - lastEvidence <= config.noEvidenceGraceMs
+        val present = strongEvidence || weakAccepted || shortAccepted
+        val tier = when {
+            strongEvidence -> "strong"
+            weakAccepted -> "weak_person"
+            shortAccepted -> "no_evidence_grace"
+            else -> "absent"
+        }
+        return Result(
+            present = present,
+            state = State(lastStrongAtMs = lastStrong, lastEvidenceAtMs = lastEvidence),
+            tier = tier,
+        )
     }
 }
