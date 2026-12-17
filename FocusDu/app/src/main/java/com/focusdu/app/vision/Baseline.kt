@@ -19,7 +19,7 @@ data class PersonalBaseline(
     val confidence: Float,
     val sampleCount: Int,
     val createdAtWall: Long,
-    val sceneTag: String,
+    val sceneTag: String,             // X71：复用原列保存机位模式（front/left/right）
     val upperBodyLean: UpperBodyLeanAnalyzer.Baseline? = null,
     val primaryIdentity: PrimaryIdentityProfile? = null,
 )

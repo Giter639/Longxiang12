@@ -22,7 +22,7 @@ import com.focusdu.app.ui.common.PlacementDiagramView
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.StateStreamDebouncer
-import com.focusdu.app.vision.TrainingScene
+import com.focusdu.app.vision.CameraPlacement
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
 
@@ -340,7 +340,7 @@ class P02PositioningPage : BasePageFragment() {
     override val hintText: String
         get() = getString(R.string.p02_hint)
 
-    private val sceneButtons = mutableMapOf<TrainingScene, MaterialButton>()
+    private val placementButtons = mutableMapOf<CameraPlacement, MaterialButton>()
 
     override fun onPageReady(view: android.view.View) {
         binding.pageBody.addView(TextView(requireContext()).apply {
@@ -355,21 +355,21 @@ class P02PositioningPage : BasePageFragment() {
             ).apply { topMargin = dp(16) }
         })
 
-        addSectionLabel(getString(R.string.p02_scene_label))
+        addSectionLabel(getString(R.string.p02_placement_label))
 
         val sceneRow = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        TrainingScene.entries.forEach { scene ->
+        CameraPlacement.entries.forEach { placement ->
             val button = MaterialButton(requireContext()).apply {
-                text = getString(scene.labelRes)
+                text = getString(placement.labelRes)
                 isAllCaps = false
                 cornerRadius = resources.getDimensionPixelSize(R.dimen.button_radius)
                 backgroundTintList = ContextCompat.getColorStateList(requireContext(), R.color.focusdu_primary_tint)
                 setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_primary_dark))
-                setOnClickListener { vm.setTrainingScene(scene) }
+                setOnClickListener { vm.setCameraPlacement(placement) }
             }
-            sceneButtons[scene] = button
+            placementButtons[placement] = button
             sceneRow.addView(
                 button,
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -413,9 +413,9 @@ class P02PositioningPage : BasePageFragment() {
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
-            vm.trainingScene.collect { selected ->
-                sceneButtons.forEach { (scene, button) ->
-                    if (scene == selected) {
+            vm.cameraPlacement.collect { selected ->
+                placementButtons.forEach { (placement, button) ->
+                    if (placement == selected) {
                         button.backgroundTintList = ContextCompat.getColorStateList(requireContext(), R.color.focusdu_primary)
                         button.setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_on_primary))
                     } else {
@@ -558,6 +558,7 @@ class P03CalibrationPage : BasePageFragment() {
             CalibrationIssue.CAMERA_MOVING -> R.string.p03_issue_moving
             CalibrationIssue.STREAM_INTERRUPTED -> R.string.p03_issue_interrupted
             CalibrationIssue.INSUFFICIENT_FRAMES -> R.string.p03_issue_frames
+            CalibrationIssue.INSUFFICIENT_UPPER_BODY -> R.string.p03_issue_upper_body
             CalibrationIssue.MISSING_IDENTITY -> R.string.p03_issue_identity
             CalibrationIssue.SAVE_FAILED -> R.string.p03_issue_save
             CalibrationIssue.CAMERA_UNAVAILABLE -> R.string.p03_issue_camera
@@ -603,7 +604,7 @@ class P04BaselinePage : BasePageFragment() {
                 baseline.pitchDeg,
                 baseline.yawDeg,
                 baseline.sampleCount,
-                vm.sceneLabel(baseline.sceneTag),
+                vm.cameraPlacementLabel(baseline.sceneTag),
             )
         }
         return getString(R.string.p04_none)

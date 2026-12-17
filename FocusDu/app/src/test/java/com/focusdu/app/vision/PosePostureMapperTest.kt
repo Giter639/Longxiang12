@@ -111,6 +111,52 @@ class PosePostureMapperTest {
     }
 
     @Test
+    fun `左前方机位用双眼镜像估算缺失耳朵中点`() {
+        val body = PosePostureMapper.measure(
+            pose(
+                leftShoulder = landmark(-0.2f, 0f, 0f),
+                rightShoulder = landmark(0.2f, 0f, 0f),
+                leftHip = landmark(-0.15f, 1f, 0f, visibility = 0.1f),
+                rightHip = landmark(0.15f, 1f, 0f, visibility = 0.1f),
+                leftEye = landmark(-0.03f, -0.2f, 0f),
+                rightEye = landmark(0.03f, -0.2f, 0f),
+                leftEar = landmark(-0.08f, -0.4f, 0f),
+                rightEar = landmark(0.08f, -0.4f, 0f, visibility = 0.1f),
+            ),
+            cameraPlacement = CameraPlacement.LEFT,
+        )
+
+        assertNotNull(body)
+        val upperBody = body!!.upperBody!!
+        val earMid = upperBody.earMid!!
+        assertEquals(0f, earMid.x, 0.001f)
+        assertEquals(-0.4f, earMid.y, 0.01f)
+        assertEquals(0f, upperBody.earShoulder!!.x, 0.001f)
+        assertEquals(-0.4f, upperBody.earShoulder!!.y, 0.01f)
+    }
+
+    @Test
+    fun `侧视机位缺少双眼时不强行估算耳朵中点`() {
+        val body = PosePostureMapper.measure(
+            pose(
+                leftShoulder = landmark(-0.2f, 0f, 0f),
+                rightShoulder = landmark(0.2f, 0f, 0f),
+                leftHip = landmark(-0.15f, 1f, 0f, visibility = 0.1f),
+                rightHip = landmark(0.15f, 1f, 0f, visibility = 0.1f),
+                leftEye = landmark(-0.03f, -0.2f, 0f, visibility = 0.1f),
+                rightEye = landmark(0.03f, -0.2f, 0f),
+                leftEar = landmark(-0.08f, -0.4f, 0f),
+                rightEar = landmark(0.08f, -0.4f, 0f, visibility = 0.1f),
+            ),
+            cameraPlacement = CameraPlacement.LEFT,
+        )
+
+        assertNotNull(body)
+        assertNull(body!!.upperBody!!.earShoulder)
+        assertEquals(0.4f, body.upperBody!!.shoulderAxis.x, 0.001f)
+    }
+
+    @Test
     fun `hips and ears visible mark full quality`() {
         val body = PosePostureMapper.measure(
             pose(
@@ -133,6 +179,8 @@ class PosePostureMapperTest {
         leftHip: Landmark,
         rightHip: Landmark,
         nose: Landmark = landmark(0f, -0.2f, 0f),
+        leftEye: Landmark = landmark(-0.03f, -0.2f, 0f),
+        rightEye: Landmark = landmark(0.03f, -0.2f, 0f),
         leftEar: Landmark = landmark(0f, 0f, 0f, visibility = 0.1f),
         rightEar: Landmark = landmark(0f, 0f, 0f, visibility = 0.1f),
     ): List<Landmark> = MutableList(25) { landmark(0f, 0f, 0f) }.apply {
@@ -141,6 +189,8 @@ class PosePostureMapperTest {
         this[PosePostureMapper.IDX_LEFT_HIP] = leftHip
         this[PosePostureMapper.IDX_RIGHT_HIP] = rightHip
         this[PosePostureMapper.IDX_NOSE] = nose
+        this[PosePostureMapper.IDX_LEFT_EYE] = leftEye
+        this[PosePostureMapper.IDX_RIGHT_EYE] = rightEye
         this[PosePostureMapper.IDX_LEFT_EAR] = leftEar
         this[PosePostureMapper.IDX_RIGHT_EAR] = rightEar
     }

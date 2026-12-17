@@ -19,6 +19,8 @@ object PosePostureMapper {
     const val IDX_RIGHT_SHOULDER = 12
     const val IDX_LEFT_HIP = 23
     const val IDX_RIGHT_HIP = 24
+    const val IDX_LEFT_EYE = 2
+    const val IDX_RIGHT_EYE = 5
     const val IDX_LEFT_EAR = 7
     const val IDX_RIGHT_EAR = 8
     const val IDX_NOSE = 0
@@ -38,6 +40,7 @@ object PosePostureMapper {
     fun measure(
         worldLandmarks: List<Landmark>,
         minConfidence: Float = MIN_LANDMARK_CONFIDENCE,
+        cameraPlacement: CameraPlacement = CameraPlacement.FRONT,
     ): BodyPosture? {
         if (worldLandmarks.size <= IDX_RIGHT_SHOULDER) return null
         val leftShoulder = worldLandmarks[IDX_LEFT_SHOULDER]
@@ -55,6 +58,11 @@ object PosePostureMapper {
         val shoulderMidZ = (leftShoulder.z() + rightShoulder.z()) / 2f
         val shoulderWidth = sqrt(shoulderDx * shoulderDx + shoulderDy * shoulderDy).toFloat()
             .takeIf { it > 1e-4f }
+        val earMid = if (cameraPlacement.usesSideView) {
+            mirroredEarMid(worldLandmarks, minConfidence, shoulderWidth)
+        } else {
+            directEarMid(worldLandmarks, minConfidence)
+        }
         val torsoLean = if (worldLandmarks.size > IDX_RIGHT_HIP) {
             val leftHip = worldLandmarks[IDX_LEFT_HIP]
             val rightHip = worldLandmarks[IDX_RIGHT_HIP]
@@ -71,21 +79,13 @@ object PosePostureMapper {
         } else {
             null
         }
-        val neckLean = if (worldLandmarks.size > IDX_RIGHT_EAR) {
-            val leftEar = worldLandmarks[IDX_LEFT_EAR]
-            val rightEar = worldLandmarks[IDX_RIGHT_EAR]
-            if (minOf(landmarkConfidence(leftEar), landmarkConfidence(rightEar)) >= minConfidence) {
-                leanAngle(
-                    lowerY = shoulderMidY,
-                    lowerZ = shoulderMidZ,
-                    upperY = (leftEar.y() + rightEar.y()) / 2f,
-                    upperZ = (leftEar.z() + rightEar.z()) / 2f,
-                )
-            } else {
-                null
-            }
-        } else {
-            null
+        val neckLean = earMid?.let { ear ->
+            leanAngle(
+                lowerY = shoulderMidY,
+                lowerZ = shoulderMidZ,
+                upperY = ear.y,
+                upperZ = ear.z,
+            )
         }
         val forwardLean = listOfNotNull(torsoLean, neckLean).maxOrNull() ?: 0f
         val nose = worldLandmarks.getOrNull(IDX_NOSE)
@@ -110,21 +110,6 @@ object PosePostureMapper {
                 y = (rightShoulder.y() - leftShoulder.y()).toFloat(),
                 z = (rightShoulder.z() - leftShoulder.z()).toFloat(),
             )
-        } else {
-            null
-        }
-        val earMid = if (worldLandmarks.size > IDX_RIGHT_EAR) {
-            val leftEar = worldLandmarks[IDX_LEFT_EAR]
-            val rightEar = worldLandmarks[IDX_RIGHT_EAR]
-            if (minOf(landmarkConfidence(leftEar), landmarkConfidence(rightEar)) >= minConfidence) {
-                PoseVector3(
-                    x = (leftEar.x() + rightEar.x()) / 2f,
-                    y = (leftEar.y() + rightEar.y()) / 2f,
-                    z = (leftEar.z() + rightEar.z()) / 2f,
-                )
-            } else {
-                null
-            }
         } else {
             null
         }
@@ -163,6 +148,80 @@ object PosePostureMapper {
         val visibility = landmark.visibility().orElse(1f)
         val presence = landmark.presence().orElse(1f)
         return minOf(visibility, presence).coerceIn(0f, 1f)
+    }
+
+    private fun directEarMid(
+        worldLandmarks: List<Landmark>,
+        minConfidence: Float,
+    ): PoseVector3? {
+        if (worldLandmarks.size <= IDX_RIGHT_EAR) return null
+        val leftEar = worldLandmarks[IDX_LEFT_EAR]
+        val rightEar = worldLandmarks[IDX_RIGHT_EAR]
+        if (minOf(landmarkConfidence(leftEar), landmarkConfidence(rightEar)) < minConfidence) {
+            return null
+        }
+        return PoseVector3(
+            x = (leftEar.x() + rightEar.x()) / 2f,
+            y = (leftEar.y() + rightEar.y()) / 2f,
+            z = (leftEar.z() + rightEar.z()) / 2f,
+        )
+    }
+
+    /**
+     * X71：侧视机位下用双眼确定头部左右对称轴，再把可见耳朵镜像到另一侧，
+     * 取两耳中点作为 earMid。相比直接拿眼睛中点替代耳朵，它保留了原 earMid 的几何语义。
+     */
+    private fun mirroredEarMid(
+        worldLandmarks: List<Landmark>,
+        minConfidence: Float,
+        shoulderWidth: Float?,
+    ): PoseVector3? {
+        if (worldLandmarks.size <= maxOf(IDX_RIGHT_EAR, IDX_RIGHT_EYE)) return null
+        val leftEye = worldLandmarks[IDX_LEFT_EYE]
+        val rightEye = worldLandmarks[IDX_RIGHT_EYE]
+        if (minOf(landmarkConfidence(leftEye), landmarkConfidence(rightEye)) < minConfidence) {
+            return null
+        }
+        val visibleEar = listOf(
+            worldLandmarks[IDX_LEFT_EAR],
+            worldLandmarks[IDX_RIGHT_EAR],
+        ).filter { landmarkConfidence(it) >= minConfidence }
+            .maxByOrNull(::landmarkConfidence)
+            ?: return null
+
+        val eyeMidX = (leftEye.x() + rightEye.x()) / 2f
+        val eyeMidY = (leftEye.y() + rightEye.y()) / 2f
+        val eyeMidZ = (leftEye.z() + rightEye.z()) / 2f
+        val axisX = (rightEye.x() - leftEye.x()).toFloat()
+        val axisY = (rightEye.y() - leftEye.y()).toFloat()
+        val axisZ = (rightEye.z() - leftEye.z()).toFloat()
+        val axisLength = sqrt(axisX * axisX + axisY * axisY + axisZ * axisZ)
+        if (axisLength <= 1e-4f) return null
+        val ux = axisX / axisLength
+        val uy = axisY / axisLength
+        val uz = axisZ / axisLength
+
+        val vx = visibleEar.x() - eyeMidX
+        val vy = visibleEar.y() - eyeMidY
+        val vz = visibleEar.z() - eyeMidZ
+        val projection = vx * ux + vy * uy + vz * uz
+        val earDistance = 2f * abs(projection)
+        if (earDistance < 0.04f) return null
+        if (shoulderWidth != null && shoulderWidth > 1e-4f) {
+            val ratio = earDistance / shoulderWidth
+            if (ratio !in 0.15f..0.90f) return null
+        } else if (earDistance > 0.35f) {
+            return null
+        }
+
+        val mirrorX = visibleEar.x() - 2f * projection * ux
+        val mirrorY = visibleEar.y() - 2f * projection * uy
+        val mirrorZ = visibleEar.z() - 2f * projection * uz
+        return PoseVector3(
+            x = (visibleEar.x() + mirrorX) / 2f,
+            y = (visibleEar.y() + mirrorY) / 2f,
+            z = (visibleEar.z() + mirrorZ) / 2f,
+        )
     }
 
     private fun leanAngle(lowerY: Float, lowerZ: Float, upperY: Float, upperZ: Float): Float {

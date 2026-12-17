@@ -46,6 +46,7 @@
     <string name="p03_issue_moving">检测到手机移动，请固定设备后继续</string>
     <string name="p03_issue_interrupted">相机或检测数据中断，恢复后会自动继续</string>
     <string name="p03_issue_frames">有效帧不足，请固定设备后重试</string>
+    <string name="p03_issue_upper_body">上半身关键点不足，请按当前机位让双眼/耳朵和双肩完整入镜后重新采集</string>
     <string name="p03_issue_identity">主用户特征不足，请确保只有你一人入镜，保持脸部清晰后重新采集</string>
     <string name="p03_issue_save">无法保存或应用本次校准结果，请重新采集</string>
     <string name="p03_issue_camera">当前设备没有可用相机</string>
@@ -53,7 +54,7 @@
     <!-- P04 个人基线（T1-04）：P03 校准完成后自动生成 -->
     <string name="p04_owner">R4 基线 T1-04 · 已接通：校准完成即自动生成并生效</string>
     <string name="p04_hint">基线记录的是你在 P03 校准时的自然坐姿、距离和头部角度零点。之后用相对变化判断姿态，因此手机可以放在脸部正面或侧面；换了机位或座位后请重新校准。</string>
-    <string name="p04_ready">个人基线已就绪\n脸部尺度 %1$.3f｜俯仰 %2$.1f°｜偏航 %3$.1f°\n样本 %4$d 帧｜场景 %5$s</string>
+    <string name="p04_ready">个人基线已就绪\n脸部尺度 %1$.3f｜俯仰 %2$.1f°｜偏航 %3$.1f°\n样本 %4$d 帧｜机位 %5$s</string>
     <string name="p04_none">本次没有可确认的校准结果，请返回校准页重新采集。</string>
     <string name="p04_demo_baseline">写入演示基线（仅限无基线时调试）</string>
     <string name="p04_demo_skipped">已有个人基线，未写入演示数据。</string>
@@ -143,19 +144,19 @@
     <string name="p02_owner">T1-01 文案 · X21 场景与摆位 UI · X12 硬件建议</string>
     <string name="p02_hint">按图中的距离、高度和光线摆放手机。换场景或移动支架后，请重新校准个人基线。</string>
     <string name="p02_intro">把手机放稳，校准才准</string>
-    <string name="p02_scene_label">选择本次学习场景</string>
-    <string name="p02_scene_desk">书桌学习</string>
-    <string name="p02_scene_bed">床头阅读</string>
-    <string name="p02_scene_study_room">自习室</string>
+    <string name="p02_placement_label">选择手机摆放方向</string>
+    <string name="camera_placement_front">正前方</string>
+    <string name="camera_placement_left">左前方</string>
+    <string name="camera_placement_right">右前方</string>
     <string name="p02_step_distance">手机前摄距脸部约 50–70 cm。</string>
     <string name="p02_step_height">前摄与眼睛大致同高，最多低 10 cm。</string>
     <string name="p02_step_angle">手机向上仰 5–15°，不要只拍到额头。</string>
     <string name="p02_step_frame">完整拍到脸部和肩线，画面不要裁切。</string>
     <string name="p02_step_light">台灯放在左前方或右前方约 45°，避免背后强光和灯光直射镜头。</string>
     <string name="p02_step_stable">支架双脚固定，摆好后不再移动手机。</string>
-    <string name="p02_scene_hint_desk">手机放在书本前方，镜头朝向自然坐姿时的脸部。</string>
-    <string name="p02_scene_hint_bed">使用床头夹或床边支架，保持坐姿，避免躺着拍摄。</string>
-    <string name="p02_scene_hint_study_room">使用折叠支架，避开过道，并标记支架位置。</string>
+    <string name="p02_placement_front_hint">手机放在桌面正前方，让双耳、双肩和脸部完整入镜；沿用正面双耳算法。</string>
+    <string name="p02_placement_left_hint">手机放在桌面左前方约 30°～45°，让双眼、靠近手机一侧的耳朵和双肩入镜；系统用双眼与单耳镜像估算耳朵中点。</string>
+    <string name="p02_placement_right_hint">手机放在桌面右前方约 30°～45°，让双眼、靠近手机一侧的耳朵和双肩入镜；系统用双眼与单耳镜像估算耳朵中点。</string>
     <string name="p02_common_issue_title">常见问题</string>
     <string name="p02_issue_forehead">只看到额头：降低手机或减小上扬角度。</string>
     <string name="p02_issue_half_face">半边脸缺失：把手机居中并后移。</string>
@@ -620,6 +621,7 @@
     <string name="p06_focus_session_paused">FOCUS SESSION / 已暂停</string>
     <string name="p06_focus_session_break">FOCUS SESSION / 休息恢复</string>
     <string name="p06_focus_session_finished">FOCUS SESSION / 本轮完成</string>
+    <string name="focus_camera_placement_fmt">当前机位：%1$s</string>
     <string name="p06_open_trend">查看趋势</string>
     <string name="p06_focus_tip_title">专注小提示</string>
     <string name="p06_focus_tip_body">把手机固定在视线前方，保持自然坐姿。检测到持续风险时，提醒会优先给出一个可执行的小动作；短暂波动只记录，不打断当前任务。</string>

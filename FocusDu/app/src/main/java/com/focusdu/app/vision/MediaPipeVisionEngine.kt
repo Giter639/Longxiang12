@@ -207,6 +207,7 @@ class MediaPipeVisionEngine(
     @Volatile private var latestCameraFps = 0f
     private val faceRateWindow = FrameRateWindow()
     @Volatile private var latestFaceFps = 0f
+    @Volatile private var cameraPlacementOverride: CameraPlacement? = null
 
     private data class TimedPoseCandidate(
         val tsMs: Long,
@@ -359,6 +360,7 @@ class MediaPipeVisionEngine(
     /** 距离判定需要个人基线（P03 校准完成、P04 写入或 App 重启恢复后由上层注入） */
     override fun setBaseline(b: PersonalBaseline?) {
         baseline = b
+        cameraPlacementOverride = null
         distanceMonitor = b?.let { DistanceMonitor(it).also { m -> m.reset() } }
         postureDetector.reset()
         drowsinessDetector.reset()
@@ -388,6 +390,10 @@ class MediaPipeVisionEngine(
     override fun resetSessionIdentityAdaptation() {
         resetIdentityTracking()
         resetAdaptiveProfile()
+    }
+
+    override fun setCameraPlacementOverride(placement: CameraPlacement?) {
+        cameraPlacementOverride = placement
     }
 
     override fun samples(): Flow<VisionSample> {
@@ -451,10 +457,14 @@ class MediaPipeVisionEngine(
         }
         val worlds = result.worldLandmarks()
         val normalized = result.landmarks()
+        val placement = cameraPlacementOverride ?: CameraPlacement.fromStorage(baseline?.sceneTag)
         latestPoseCandidates = buildList {
             worlds.forEachIndexed { index, world ->
                 if (index >= cfg.maxPoseCandidates) return@forEachIndexed
-                val body = PosePostureMapper.measure(world) ?: return@forEachIndexed
+                val body = PosePostureMapper.measure(
+                    worldLandmarks = world,
+                    cameraPlacement = placement,
+                ) ?: return@forEachIndexed
                 val bodyAnchor = normalized.getOrNull(index)?.let { landmarks ->
                     BodyAnchorMapper.measure(
                         landmarks.map { landmark ->

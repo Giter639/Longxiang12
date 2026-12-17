@@ -100,7 +100,7 @@ data class BaselineEntity(
     val confidence: Float,
     val sampleCount: Int,
     val createdAtWall: Long,
-    val sceneTag: String,             // 书桌/床头/自习室
+    val sceneTag: String,             // 兼容字段：机位模式 front/left/right；旧场景值按 front 处理
     val bodyUpX: Float? = null,
     val bodyUpY: Float? = null,
     val bodyUpZ: Float? = null,
