@@ -61,7 +61,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X51 | 注意力状态重分类与上身前倾代理 | `AttentionStateTracker` + `UpperBodyLeanAnalyzer` + `FusionStateMachine` | ✅ 246 个单测通过，删除离屏并加入正常/看本机/左右走神/未知 |
 | X52 | 近距阈值、前倾方向与三维肩线校准 | `DistanceMonitor` + `UpperBodyLeanAnalyzer` + Room v5 | ✅ 249 个单测通过，偏近 1.15/1.10、前倾正值、三维肩轴 |
 | X53 | 未知状态原因分类 | `UnknownReason` + `UnknownReasonUi` + StateStream | ✅ 254 个单测通过，显示“未知（原因）” |
-| X54 | 开始专注时统一提示机位校准 | 首页任务卡及番茄钟四模式共用 5 秒非阻塞提示，设置可恢复 | 7 条提醒逻辑单测，设备交互待实测 |
+| X54 | 开始专注时统一提示机位校准 | 首页任务卡及番茄钟四模式共用 5 秒提示，设置可恢复；点「查看校准建议」暂停，返回后手动继续或开新一轮 | 9 条提醒与计时单测，设备交互待实测 |
 | X55 | 修复机位移动误报（点开始就判「手机被移动过」） | `DeviceMotionClassifier` + `CameraFrame.isCameraRelocated` + `CameraMoveTracker` 开始后 5 秒宽限 | ✅ 269 个单测通过，轻点/晃动不算，真转动或拿起才提醒 |
 | X56 | 按原因区分的普通话语音提醒 | `ReminderReason` + `ReminderReasonResolver` + `ReminderVoicePlayer` + 静默语音通知渠道 + P11 开关与试听 | ✅ 280 个单测、Debug 构建与 Release lintVital 通过；待 OPPO 真机验证 TTS、后台与勿扰 |
 | X57 | 本轮报告可交互数据可视化 | `ReportDashboardData` + 环形图/时间线/对比条 + P12 重构 + 低数据降级 | ✅ 282 个单测、Debug/Release 构建与 Release lintVital 通过；PixelTest 模拟器交互验收 |

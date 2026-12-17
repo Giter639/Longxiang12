@@ -417,8 +417,7 @@ class P06PomodoroPage : BasePageFragment() {
         val card = CalibrationTipCardBinding.inflate(layoutInflater, binding.root, true)
         card.disableTip.setOnClickListener { vm.setCalibrationTipEnabled(false) }
         card.viewAdvice.setOnClickListener {
-            vm.dismissCalibrationTip()
-            navigateTo(R.id.p02PositioningPage)
+            if (vm.pauseForCalibrationAdvice()) navigateTo(R.id.p02PositioningPage)
         }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
