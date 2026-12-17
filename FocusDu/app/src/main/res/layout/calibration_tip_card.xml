@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top"
+    android:layout_marginHorizontal="@dimen/page_padding"
+    android:layout_marginTop="@dimen/space_lg"
+    android:accessibilityLiveRegion="polite"
+    android:clickable="true"
+    android:visibility="gone"
+    app:cardBackgroundColor="@color/focusdu_primary_dark"
+    app:cardCornerRadius="18dp"
+    app:cardElevation="6dp"
+    app:strokeWidth="0dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="18dp"
+            android:paddingTop="14dp"
+            android:text="@string/calibration_tip_title"
+            android:textColor="@color/focusdu_on_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="18dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="12dp"
+            android:text="@string/calibration_tip_body"
+            android:textColor="@color/focusdu_on_primary"
+            android:textSize="14sp" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:alpha="0.25"
+            android:background="@color/focusdu_on_primary" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/disable_tip"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/calibration_tip_disable"
+                android:textColor="@color/focusdu_on_primary" />
+            <View
+                android:layout_width="1dp"
+                android:layout_height="22dp"
+                android:alpha="0.3"
+                android:background="@color/focusdu_on_primary" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/view_advice"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.25"
+                android:minHeight="48dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/calibration_tip_advice"
+                android:textColor="@color/focusdu_on_primary"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -61,7 +61,9 @@ class CalibrationSessionTest {
     fun leavingDuringWriteDoesNotCancelSaveOrAllowEarlySuccess() = runBlocking {
         val clock = FakeMonotonicClock()
         val session = CalibrationSession(clock)
-        val gate = CalibrationPromptGate().apply { onChooseCalibrate() }
+        val tip = com.focusdu.app.ui.common.CalibrationTip(clock)
+        tip.onStarted(true)
+        tip.dismiss()
         collectRound(session, clock)
         val writing = CompletableDeferred<Unit>()
         val resume = CompletableDeferred<Unit>()
@@ -75,7 +77,6 @@ class CalibrationSessionTest {
             }) {
                 assertEquals(CalibrationState.Saving, session.state.value)
                 applied = it
-                gate.onCalibrated()
             }
         }
         kotlinx.coroutines.withTimeout(3000) { writing.await() }
@@ -90,8 +91,8 @@ class CalibrationSessionTest {
         assertEquals(150, result.baseline.sampleCount)
         assertTrue(result.activeValidMs >= 5000L)
         assertEquals(3, result.baseline.primaryIdentity?.sampleCount)
-        assertTrue(!gate.onRequestStart())
-        assertTrue(gate.onRequestStart())
+        tip.onStarted(true)
+        assertEquals(5_000L, tip.remainingMs())
         session.invalidateCompleted()
         assertEquals(CalibrationState.Idle, session.state.value)
     }

@@ -195,6 +195,18 @@ class P11PersonaThemePage : BasePageFragment() {
             setPadding(0, 0, 0, dp(8))
         }
         binding.pageBody.addView(calibrationStatusText)
+        val calibrationSwitch = com.google.android.material.materialswitch.MaterialSwitch(requireContext()).apply {
+            setText(R.string.p11_calibration_tip)
+            isChecked = vm.calibrationTipEnabled.value
+            minimumHeight = dp(48)
+            setOnCheckedChangeListener { _, enabled ->
+                if (enabled != vm.calibrationTipEnabled.value) vm.setCalibrationTipEnabled(enabled)
+            }
+        }
+        binding.pageBody.addView(calibrationSwitch)
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.calibrationTipEnabled.collect { calibrationSwitch.isChecked = it }
+        }
         addButton(getString(R.string.p11_open_positioning)) { navigateTo(R.id.p02PositioningPage) }
         addButton(getString(R.string.p11_open_reminders)) { navigateTo(R.id.p08ReminderCenterPage) }
         addButton(getString(R.string.p11_open_guard)) { navigateTo(R.id.p10GuardInterceptPage) }
