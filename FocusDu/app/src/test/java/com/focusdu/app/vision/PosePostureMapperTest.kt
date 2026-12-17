@@ -86,7 +86,28 @@ class PosePostureMapperTest {
         assertEquals("partial", body.quality)
         assertEquals(false, body.hipVisible)
         assertEquals(0.4f, body.upperBody!!.shoulderWidthMeters, 0.01f)
-        assertEquals(-0.4f, body.upperBody!!.earShoulder.y, 0.01f)
+        assertEquals(-0.4f, body.upperBody!!.earShoulder!!.y, 0.01f)
+    }
+
+    @Test
+    fun `一只耳朵不可见时仍提供三维肩轴`() {
+        val body = PosePostureMapper.measure(
+            pose(
+                leftShoulder = landmark(-0.2f, 0f, 0f),
+                rightShoulder = landmark(0.2f, 0f, 0f),
+                leftHip = landmark(-0.15f, 1f, 0f, visibility = 0.1f),
+                rightHip = landmark(0.15f, 1f, 0f, visibility = 0.1f),
+                leftEar = landmark(-0.08f, -0.4f, 0.4f),
+                rightEar = landmark(0.08f, -0.4f, 0.4f, visibility = 0.1f),
+            )
+        )
+
+        assertNotNull(body)
+        val upperBody = body!!.upperBody
+        assertNotNull(upperBody)
+        assertNull(upperBody!!.earShoulder)
+        assertEquals(0.4f, upperBody.shoulderAxis.x, 0.001f)
+        assertEquals(0.4f, upperBody.shoulderWidthMeters, 0.01f)
     }
 
     @Test

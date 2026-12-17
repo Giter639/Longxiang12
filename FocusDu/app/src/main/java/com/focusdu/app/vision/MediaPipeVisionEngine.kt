@@ -697,11 +697,17 @@ class MediaPipeVisionEngine(
         )
         val band = distanceMonitor?.update(tsMs, scale, cfg.confidence)
             ?: DistanceMonitor.BAND_NORMAL // 无基线不判距离（上层引导校准）
+        val upperBodyForwardValid = upperBodyLean?.forwardValid == true
+        val upperBodyShoulderTiltValid = upperBodyLean?.shoulderTiltValid == true
         val directPostureEvent = postureDetector.update(
             tsMs,
             angles.pitchDeg,
-            upperBodyLean?.takeIf { it.valid }?.forwardDeg ?: 0f,
-            kotlin.math.abs(upperBodyLean?.takeIf { it.valid }?.shoulderTiltDeg ?: 0f),
+            if (upperBodyForwardValid && upperBodyLean != null) upperBodyLean.forwardDeg else 0f,
+            if (upperBodyShoulderTiltValid && upperBodyLean != null) {
+                kotlin.math.abs(upperBodyLean.shoulderTiltDeg)
+            } else {
+                0f
+            },
             cfg.confidence,
         )
         val faceLossHeadDownActive = faceLossHeadDown.update(
@@ -870,7 +876,8 @@ class MediaPipeVisionEngine(
                 upperBodySideDeg = upperBodyLean?.sideDeg ?: 0f,
                 upperBodyVectorAngleDeg = upperBodyLean?.vectorAngleDeg ?: 0f,
                 upperBodyShoulderTiltDeg = upperBodyLean?.shoulderTiltDeg ?: 0f,
-                upperBodyLeanValid = upperBodyLean?.valid == true,
+                upperBodyForwardValid = upperBodyForwardValid,
+                upperBodyShoulderTiltValid = upperBodyShoulderTiltValid,
                 upperBodyGeometry = body?.upperBody,
                 attentionState = attentionState.name.lowercase(),
                 unknownReason = unknownReason,

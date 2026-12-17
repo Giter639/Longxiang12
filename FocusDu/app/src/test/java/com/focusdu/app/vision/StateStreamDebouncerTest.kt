@@ -42,7 +42,8 @@ class StateStreamDebouncerTest {
         upperBodySide: Float = 0f,
         upperBodyVectorAngle: Float = 0f,
         upperBodyShoulderTilt: Float = 0f,
-        upperBodyLeanValid: Boolean = false,
+        upperBodyForwardValid: Boolean = false,
+        upperBodyShoulderTiltValid: Boolean = false,
         unknownReason: UnknownReason? = null,
     ) = VisionSample(
         tsMs = ts, seq = 0, facePresent = true, conf = conf,
@@ -55,7 +56,8 @@ class StateStreamDebouncerTest {
         upperBodySideDeg = upperBodySide,
         upperBodyVectorAngleDeg = upperBodyVectorAngle,
         upperBodyShoulderTiltDeg = upperBodyShoulderTilt,
-        upperBodyLeanValid = upperBodyLeanValid,
+        upperBodyForwardValid = upperBodyForwardValid,
+        upperBodyShoulderTiltValid = upperBodyShoulderTiltValid,
         unknownReason = unknownReason,
         shoulderTiltDeg = 2f, eyeOpenRatio = 0.9f, blinkRatePerMin = 16f, mouthOpenRatio = 0.05f,
         lumFace = 128f, lumDesktop = 96f, lumBackground = 110f, overexposureRatio = 0.02f,
@@ -219,7 +221,8 @@ class StateStreamDebouncerTest {
                 upperBodySide = 2f,
                 upperBodyVectorAngle = 16.1f,
                 upperBodyShoulderTilt = -9f,
-                upperBodyLeanValid = true,
+                upperBodyForwardValid = true,
+                upperBodyShoulderTiltValid = true,
             ),
         )
         runCurrent()
@@ -236,7 +239,29 @@ class StateStreamDebouncerTest {
         assertEquals(16f, live.upperBodyForwardDeg, 0.001f)
         assertEquals(2f, live.upperBodySideDeg, 0.001f)
         assertEquals(-9f, live.upperBodyShoulderTiltDeg, 0.001f)
-        assertTrue(live.upperBodyLeanValid)
+        assertTrue(live.upperBodyForwardValid)
+        assertTrue(live.upperBodyShoulderTiltValid)
+    }
+
+    @Test
+    fun `shoulder tilt validity is independent from forward lean validity`() = runTest {
+        val clock = FakeMonotonicClock(1_000L)
+        val d = StateStreamDebouncer(backgroundScope, clock)
+
+        d.onSample(
+            sample(
+                FusionState.SHOULDER_TILT,
+                upperBodyForwardValid = false,
+                upperBodyShoulderTiltValid = true,
+                upperBodyShoulderTilt = 8f,
+            ),
+        )
+        runCurrent()
+
+        val live = d.ui.value as StateStreamDebouncer.UiState.Live
+        assertTrue(live.upperBodyShoulderTiltValid)
+        assertEquals(false, live.upperBodyForwardValid)
+        assertEquals(8f, live.upperBodyShoulderTiltDeg, 0.001f)
     }
 
     @Test

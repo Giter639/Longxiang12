@@ -22,7 +22,8 @@ class UpperBodyLeanAnalyzerTest {
         val baseline = UpperBodyLeanAnalyzer.createBaseline(listOf(baselineGeometry))!!
         val result = UpperBodyLeanAnalyzer.measure(baselineGeometry, baseline)
 
-        assertTrue(result.valid)
+        assertTrue(result.forwardValid)
+        assertTrue(result.shoulderTiltValid)
         assertEquals(0f, result.forwardDeg, 0.01f)
         assertEquals(0f, result.sideDeg, 0.01f)
         assertEquals(0f, result.shoulderTiltDeg, 0.01f)
@@ -42,7 +43,8 @@ class UpperBodyLeanAnalyzerTest {
 
         val result = UpperBodyLeanAnalyzer.measure(current, baseline)
 
-        assertTrue(result.valid)
+        assertTrue(result.forwardValid)
+        assertTrue(result.shoulderTiltValid)
         assertEquals(20f, result.forwardDeg, 0.5f)
         assertEquals(0f, result.sideDeg, 0.5f)
     }
@@ -68,6 +70,22 @@ class UpperBodyLeanAnalyzerTest {
 
         val result = UpperBodyLeanAnalyzer.measure(current, baseline)
 
+        assertTrue(result.shoulderTiltValid)
+        assertEquals(14f, result.shoulderTiltDeg, 0.5f)
+    }
+
+    @Test
+    fun `shoulder tilt remains valid when ears are unavailable`() {
+        val baseline = UpperBodyLeanAnalyzer.createBaseline(listOf(baselineGeometry))!!
+        val current = baselineGeometry.copy(
+            earShoulder = null,
+            shoulderAxis = PoseVector3(0.4f, -0.1f, 0f),
+        )
+
+        val result = UpperBodyLeanAnalyzer.measure(current, baseline)
+
+        assertFalse(result.forwardValid)
+        assertTrue(result.shoulderTiltValid)
         assertEquals(14f, result.shoulderTiltDeg, 0.5f)
     }
 
@@ -75,7 +93,9 @@ class UpperBodyLeanAnalyzerTest {
     fun `missing baseline is invalid`() {
         val result = UpperBodyLeanAnalyzer.measure(baselineGeometry, null)
 
-        assertFalse(result.valid)
+        assertFalse(result.forwardValid)
+        assertFalse(result.shoulderTiltValid)
         assertEquals(0f, result.forwardDeg, 0.001f)
+        assertEquals(0f, result.shoulderTiltDeg, 0.001f)
     }
 }
