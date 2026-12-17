@@ -1,9 +1,15 @@
 package com.focusdu.app.vision
 
 import com.focusdu.app.core.FakeMonotonicClock
+import com.focusdu.app.vision.identity.PrimaryIdentityCodec
+import com.focusdu.app.vision.identity.PrimaryIdentityMath
+import com.focusdu.app.vision.identity.PrimaryIdentityObservation
 import com.focusdu.app.vision.protocol.FusionState
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionSample
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,7 +17,7 @@ import org.junit.Test
 class CalibrationSessionTest {
 
     @Test
-    fun completesAfter150ValidFramesAndFiveSeconds() {
+    fun frameThresholdAloneCannotCompleteWithoutIdentity() = runBlocking {
         val clock = FakeMonotonicClock()
         val session = CalibrationSession(clock)
         session.start(clock.nowMs())
@@ -25,9 +31,124 @@ class CalibrationSessionTest {
             session.tick(clock.nowMs())
         }
 
-        val state = session.state.value as CalibrationState.Completed
-        assertTrue(state.frameCount >= 150)
-        assertTrue(state.activeValidMs >= 5_000)
+        assertEquals(CalibrationState.Saving, session.state.value)
+        session.savePending("desk", 1L, { error("unexpected write") }) { error("unexpected apply") }
+        assertEquals(CalibrationIssue.MISSING_IDENTITY, (session.state.value as CalibrationState.Failed).reason)
+    }
+
+    private fun collectRound(session: CalibrationSession, clock: FakeMonotonicClock, observations: Int = 3) {
+        session.start()
+        repeat(150) { index ->
+            clock.advance(40)
+            val now = clock.nowMs()
+            if (index % 40 == 10 && index / 40 < observations) {
+                val observation = PrimaryIdentityObservation(
+                    tsMs = now - 1, faceCenterX = 0.5f, faceCenterY = 0.4f, faceScale = 0.3f,
+                    faceEmbedding = FloatArray(PrimaryIdentityMath.FACE_DIM).also { it[0] = 1f },
+                    personCount = 1,
+                )
+                // 一次身份推理重复送达，下一张相机帧之前又被普通分析样本覆盖。
+                repeat(3) { session.onVisionSample(sample(now - 1).copy(primaryIdentityObservation = observation)) }
+            }
+            session.onVisionSample(sample(now))
+            session.onFrame(frame(now))
+            session.tick()
+        }
+        assertEquals(CalibrationState.Saving, session.state.value)
+    }
+
+    @Test
+    fun leavingDuringWriteDoesNotCancelSaveOrAllowEarlySuccess() = runBlocking {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        val gate = CalibrationPromptGate().apply { onChooseCalibrate() }
+        collectRound(session, clock)
+        val writing = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        var applied: PersonalBaseline? = null
+        val job = launch {
+            session.savePending("desk", 42L, { baseline ->
+                writing.complete(Unit)
+                resume.await()
+                val json = PrimaryIdentityCodec.encode(requireNotNull(baseline.primaryIdentity))
+                baseline.copy(primaryIdentity = PrimaryIdentityCodec.decode(json))
+            }) {
+                assertEquals(CalibrationState.Saving, session.state.value)
+                applied = it
+                gate.onCalibrated()
+            }
+        }
+        kotlinx.coroutines.withTimeout(3000) { writing.await() }
+        session.cancel()
+        session.start()
+        assertEquals(CalibrationState.Saving, session.state.value)
+        assertEquals(null, applied)
+        resume.complete(Unit)
+        job.join()
+        val result = session.state.value as CalibrationState.Completed
+        assertTrue(result.baseline === applied)
+        assertEquals(150, result.baseline.sampleCount)
+        assertTrue(result.activeValidMs >= 5000L)
+        assertEquals(3, result.baseline.primaryIdentity?.sampleCount)
+        assertTrue(!gate.onRequestStart())
+        assertTrue(gate.onRequestStart())
+        session.invalidateCompleted()
+        assertEquals(CalibrationState.Idle, session.state.value)
+    }
+
+    @Test
+    fun retryDoesNotReusePreviousTemplateOrCountDuplicateObservations() = runBlocking {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        var writes = 0
+        var appliedAt = 0L
+        suspend fun commit(at: Long) = session.savePending("desk", at, { writes++; it }) { appliedAt = it.createdAtWall }
+        collectRound(session, clock)
+        commit(10L)
+        commit(10L)
+        collectRound(session, clock, observations = 2)
+        commit(20L)
+        assertEquals(CalibrationIssue.MISSING_IDENTITY, (session.state.value as CalibrationState.Failed).reason)
+        assertEquals(1, writes)
+        assertEquals(10L, appliedAt)
+        collectRound(session, clock)
+        commit(30L)
+        assertEquals(2, writes)
+        assertEquals(30L, appliedAt)
+    }
+
+    @Test
+    fun storageErrorOrUnreadableTemplateKeepsWarningAndAllowsRetry() = runBlocking {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        var warning = true
+        repeat(2) { attempt ->
+            collectRound(session, clock)
+            session.savePending("desk", 1L, {
+                if (attempt == 0) throw java.io.IOException("write failed")
+                it.copy(primaryIdentity = null)
+            }) { warning = false }
+            assertEquals(CalibrationIssue.SAVE_FAILED, (session.state.value as CalibrationState.Failed).reason)
+            assertTrue(warning)
+        }
+        collectRound(session, clock)
+        session.savePending("desk", 2L, { it }) { warning = false }
+        assertTrue(!warning)
+        assertTrue(session.state.value is CalibrationState.Completed)
+    }
+
+    @Test
+    fun invalidFaceScaleAndSamplesFromBeforeStartDoNotAdvanceProgress() {
+        val clock = FakeMonotonicClock(1000L)
+        val session = CalibrationSession(clock)
+        session.start()
+        session.onVisionSample(sample(999L))
+        session.onFrame(frame(1000L))
+        session.onVisionSample(sample(1010L).copy(faceScale = 0f))
+        session.onFrame(frame(1020L))
+        assertEquals(0, (session.state.value as CalibrationState.Running).frameCount)
+        session.cancel()
+        assertEquals(CalibrationState.Idle, session.state.value)
     }
 
     @Test

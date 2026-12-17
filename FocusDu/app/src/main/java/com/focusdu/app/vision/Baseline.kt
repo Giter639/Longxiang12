@@ -1,5 +1,6 @@
 package com.focusdu.app.vision
 
+import androidx.room.withTransaction
 import com.focusdu.app.data.db.AppDatabase
 import com.focusdu.app.data.db.BaselineEntity
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
@@ -24,7 +25,7 @@ data class PersonalBaseline(
 )
 
 /**
- * 基线读写入口。算法侧（R4）在 P04 校准完成后 save()，
+ * 基线读写入口。P03 在显示校准成功前提交基线和身份模板，
  * 距离/姿态判定时 current() 取用；无基线时上层应引导重新校准。
  */
 class BaselineStore(private val db: AppDatabase) {
@@ -32,8 +33,22 @@ class BaselineStore(private val db: AppDatabase) {
     suspend fun current(): PersonalBaseline? =
         db.baselineDao().load()?.toModel()
 
-    suspend fun save(b: PersonalBaseline) {
-        db.baselineDao().upsert(b.toEntity())
+    suspend fun saveCalibration(b: PersonalBaseline): PersonalBaseline = db.withTransaction {
+        requireNotNull(b.primaryIdentity)
+        val entity = b.toEntity()
+        val dao = db.baselineDao()
+        dao.upsert(entity)
+        val stored = checkNotNull(dao.load())
+        // 比对实际写入的 JSON，避免 FloatArray 按引用比较；解码失败也必须回滚。
+        check(stored.createdAtWall == entity.createdAtWall && stored.primaryIdentityJson == entity.primaryIdentityJson)
+        stored.toModel().also { checkNotNull(it.primaryIdentity) }
+    }
+
+    suspend fun saveDemoIfEmpty(b: PersonalBaseline): Boolean = db.withTransaction {
+        val dao = db.baselineDao()
+        if (dao.load() != null) return@withTransaction false
+        dao.upsert(b.toEntity())
+        true
     }
 
     private fun BaselineEntity.toModel() = PersonalBaseline(

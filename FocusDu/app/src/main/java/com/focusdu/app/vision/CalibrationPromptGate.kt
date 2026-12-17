@@ -37,7 +37,7 @@ class CalibrationPromptGate {
         awaitingCalibration = true
     }
 
-    /** 一次基线写入成功（P03 采集完成或演示基线）；只有此前选过「去校准」才豁免下一次询问 */
+    /** P03 的真实模板已保存并生效；只有此前选过「去校准」才豁免下一次询问 */
     fun onCalibrated() {
         if (!awaitingCalibration) return
         awaitingCalibration = false

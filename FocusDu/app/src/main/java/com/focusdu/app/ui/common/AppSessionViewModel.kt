@@ -34,18 +34,13 @@ import com.focusdu.app.reminder.ReminderPersona
 import com.focusdu.app.reminder.ReminderScenario
 import com.focusdu.app.report.ReportDashboardData
 import com.focusdu.app.vision.CalibrationIssue
-import com.focusdu.app.vision.CalibrationPromptGate
 import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.PersonalBaseline
 import com.focusdu.app.vision.TrainingScene
 import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.protocol.VisionSample
-import com.focusdu.app.vision.algo.BaselineCalculator
-import com.focusdu.app.vision.algo.CalibrationFrameFeatures
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
-import com.focusdu.app.vision.identity.PrimaryIdentityAccumulator
 import com.focusdu.app.vision.identity.PrimaryIdentityProfile
-import com.focusdu.app.vision.toCalibrationFeatures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -109,7 +104,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     )
 
     // ---- X54：开始专注前提示固定机位与坐姿校准 ----
-    private val calibrationPromptGate = CalibrationPromptGate()
+    private val calibrationPromptGate = container.calibrationPromptGate
 
     /** 页面每次「开始专注」前调用：true = 先弹窗询问是否校准 */
     fun shouldPromptCalibrationBeforeStart(): Boolean = calibrationPromptGate.onRequestStart()
@@ -345,19 +340,8 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---- 相机校准（X11 / T1-02 / T1-03）与个人基线（T1-04） ----
     private var calibrationJob: Job? = null
-    private var calibrationFrames = mutableListOf<CalibrationFrameFeatures>()
-    private var calibrationIdentityAccumulator = PrimaryIdentityAccumulator()
-
-    private val _baselineOutcome = MutableStateFlow<BaselineOutcome>(BaselineOutcome.None)
-    val baselineOutcome: StateFlow<BaselineOutcome> = _baselineOutcome.asStateFlow()
 
     init {
-        // 每计入一个有效采集帧，就用该帧时刻的分析样本作为基线特征：基线与校准的帧数口径一致，
-        // 校准一旦完成，基线所需的 150 帧就一定齐（相机帧率通常高于算法吞吐，只按分析样本数会不够）。
-        container.calibrationSession.onValidFrame = { sample ->
-            sample.toCalibrationFeatures()?.let { calibrationFrames.add(it) }
-            sample.primaryIdentityObservation?.let { calibrationIdentityAccumulator.add(it) }
-        }
         viewModelScope.launch {
             pomodoro.collect { state ->
                 val taskId = state.taskId ?: return@collect
@@ -369,10 +353,12 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun prepareCalibration() = container.calibrationSession.invalidateCompleted()
+
     fun startCalibration(owner: LifecycleOwner, previewView: PreviewView) {
+        if (calibration.value is CalibrationState.Saving) return
         calibrationJob?.cancel()
-        calibrationFrames = mutableListOf()
-        calibrationIdentityAccumulator = PrimaryIdentityAccumulator()
+        container.visionEngine.setTemporaryPrimaryIdentity(null)
         container.visionEngine.setIdentityEnrollmentEnabled(true)
         container.calibrationSession.start()
         calibrationJob = viewModelScope.launch {
@@ -387,7 +373,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
             } catch (_: Exception) {
                 container.calibrationSession.fail(CalibrationIssue.CAMERA_UNAVAILABLE)
             }
-            finalizeBaseline()
+            container.visionEngine.setIdentityEnrollmentEnabled(false)
         }
     }
 
@@ -397,40 +383,6 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         container.visionEngine.setIdentityEnrollmentEnabled(false)
         container.calibrationSession.cancel()
         container.sessionCamera.endCalibration()   // 番茄仍在进行则自动恢复无预览取流
-    }
-
-    /** 校准循环自然结束后调用。保存放在独立协程里：校准一完成就离开页面也不会丢基线 */
-    private fun finalizeBaseline() {
-        if (container.calibrationSession.state.value !is CalibrationState.Completed) {
-            container.visionEngine.setIdentityEnrollmentEnabled(false)
-            return
-        }
-        val frames = calibrationFrames.toList()
-        val identityProfile = calibrationIdentityAccumulator.buildProfile()
-        container.visionEngine.setIdentityEnrollmentEnabled(false)
-        viewModelScope.launch {
-            val baseline = BaselineCalculator.compute(
-                frames,
-                trainingScene.value.storageValue,
-                System.currentTimeMillis(),
-                identityProfile,
-            )
-            if (baseline == null) {
-                // 正常不会发生（有效帧已满 150）；万一发生要能解释，且不写残缺基线
-                _baselineOutcome.value = BaselineOutcome.InsufficientFrames(
-                    frames.size, BaselineCalculator.MIN_VALID_FRAMES,
-                )
-                return@launch
-            }
-            if (identityProfile == null) {
-                _baselineOutcome.value = BaselineOutcome.MissingIdentity
-                return@launch
-            }
-            container.baselineStore.save(baseline)
-            container.onBaselineUpdated(baseline)
-            calibrationPromptGate.onCalibrated()
-            _baselineOutcome.value = BaselineOutcome.Ready(baseline)
-        }
     }
 
     // ---- 专注守护（T4-01/T4-03/T4-05） ----
@@ -608,8 +560,8 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     // ---- 基线（T1-04） ----
     suspend fun currentBaseline(): PersonalBaseline? = container.baselineStore.current()
 
-    /** 演示用：写入一组固定基线（仅无相机联调）。真机使用请走 P03 校准，真实基线在采集完成时自动生成 */
-    suspend fun saveDemoBaseline() {
+    /** 仅供空库联调；演示数据不能替代主用户模板，也不能解除重校准提醒。 */
+    suspend fun saveDemoBaseline(): Boolean {
         val baseline = PersonalBaseline(
             faceScale = 0.30f, pitchDeg = 8f, yawDeg = 3f, forwardDeg = 4f,
             shoulderTiltDeg = 2f, lumFace = 128f, lumBackground = 110f,
@@ -630,10 +582,10 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
                 shoulderTiltDeg = 0f,
             ),
         )
-        container.baselineStore.save(baseline)
-        container.onBaselineUpdated(baseline)
-        calibrationPromptGate.onCalibrated()
-        _baselineOutcome.value = BaselineOutcome.Ready(baseline)
+        if (!container.baselineStore.saveDemoIfEmpty(baseline)) return false
+        container.visionEngine.setBaseline(baseline)
+        container.cameraCalibrationState.setBaselineLoaded(present = true, identityReady = false)
+        return true
     }
 
     private fun calendarDayStart(): Long {
@@ -657,12 +609,4 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         const val CALIBRATION_TICK_MS = 250L
 
     }
-}
-
-/** 校准对个人基线的结果，P04 据此展示 */
-sealed interface BaselineOutcome {
-    data object None : BaselineOutcome
-    data object MissingIdentity : BaselineOutcome
-    data class Ready(val baseline: PersonalBaseline) : BaselineOutcome
-    data class InsufficientFrames(val validFrames: Int, val required: Int) : BaselineOutcome
 }

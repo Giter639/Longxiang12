@@ -17,7 +17,6 @@ import com.focusdu.app.guard.GuardPermission
 import com.focusdu.app.guard.GuardPermissionState
 import com.focusdu.app.ui.common.AppSessionViewModel
 import com.focusdu.app.ui.common.BasePageFragment
-import com.focusdu.app.ui.common.BaselineOutcome
 import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.PlacementDiagramView
 import com.focusdu.app.vision.CalibrationIssue
@@ -467,7 +466,8 @@ class P03CalibrationPage : BasePageFragment() {
         binding.pageBody.removeView(previewCard)     // addCard 默认挂到末尾，预览卡要置顶：先摘再插回首位
         binding.pageBody.addView(previewCard, 0)
 
-        addButton(getString(R.string.p03_start)) {
+        vm.prepareCalibration()
+        val startButton = addButton(getString(R.string.p03_start)) {
             if (hasCameraPermission()) {
                 startCalibration()
             } else {
@@ -475,16 +475,18 @@ class P03CalibrationPage : BasePageFragment() {
             }
         }
         nextButton = addButton(getString(R.string.p03_next)) {
-            navigateTo(R.id.p04BaselinePage)
+            if (vm.calibration.value is CalibrationState.Completed) navigateTo(R.id.p04BaselinePage)
         }.also { it.isEnabled = false }
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.calibration.collect { state ->
+                startButton.isEnabled = state !is CalibrationState.Saving
+                nextButton?.isEnabled = state is CalibrationState.Completed
                 binding.pageStatus.text = when (state) {
                     CalibrationState.Idle -> getString(R.string.p03_idle)
                     is CalibrationState.Running -> runningText(state)
+                    CalibrationState.Saving -> getString(R.string.p03_saving)
                     is CalibrationState.Completed -> {
-                        nextButton?.isEnabled = true
                         getString(
                             R.string.p03_completed,
                             state.frameCount,
@@ -492,7 +494,6 @@ class P03CalibrationPage : BasePageFragment() {
                         )
                     }
                     is CalibrationState.Failed -> {
-                        nextButton?.isEnabled = false
                         getString(R.string.p03_failed, issueText(state.reason))
                     }
                 }
@@ -557,6 +558,8 @@ class P03CalibrationPage : BasePageFragment() {
             CalibrationIssue.CAMERA_MOVING -> R.string.p03_issue_moving
             CalibrationIssue.STREAM_INTERRUPTED -> R.string.p03_issue_interrupted
             CalibrationIssue.INSUFFICIENT_FRAMES -> R.string.p03_issue_frames
+            CalibrationIssue.MISSING_IDENTITY -> R.string.p03_issue_identity
+            CalibrationIssue.SAVE_FAILED -> R.string.p03_issue_save
             CalibrationIssue.CAMERA_UNAVAILABLE -> R.string.p03_issue_camera
         }
     )
@@ -573,36 +576,36 @@ class P04BaselinePage : BasePageFragment() {
         get() = getString(R.string.p04_hint)
 
     override fun onPageReady(view: android.view.View) {
-        addButton(getString(R.string.p04_demo_baseline)) {
+        val demoButton = addButton(getString(R.string.p04_demo_baseline)) {
             viewLifecycleOwner.lifecycleScope.launch {
-                vm.saveDemoBaseline()
-                binding.pageStatus.text = getString(R.string.p04_demo_written)
+                binding.pageStatus.text = getString(
+                    if (vm.saveDemoBaseline()) R.string.p04_demo_written else R.string.p04_demo_skipped,
+                )
             }
         }
         addButton(getString(R.string.p04_go_focus)) { navigateTo(R.id.p06PomodoroPage) }
 
         viewLifecycleOwner.lifecycleScope.launch {
-            binding.pageStatus.text = statusText()
+            vm.calibration.collect { state ->
+                demoButton.visibility = if (state is CalibrationState.Idle) android.view.View.VISIBLE else android.view.View.GONE
+                binding.pageStatus.text = statusText(state)
+            }
         }
     }
 
-    private suspend fun statusText(): String {
-        vm.currentBaseline()?.let {
+    private fun statusText(state: CalibrationState): String {
+        if (state is CalibrationState.Saving) return getString(R.string.p03_saving)
+        if (state is CalibrationState.Completed) {
+            val baseline = state.baseline
             return getString(
                 R.string.p04_ready,
-                it.faceScale,
-                it.pitchDeg,
-                it.yawDeg,
-                it.sampleCount,
-                vm.sceneLabel(it.sceneTag),
+                baseline.faceScale,
+                baseline.pitchDeg,
+                baseline.yawDeg,
+                baseline.sampleCount,
+                vm.sceneLabel(baseline.sceneTag),
             )
         }
-        val outcome = vm.baselineOutcome.value
-        return when (outcome) {
-            is BaselineOutcome.InsufficientFrames ->
-                getString(R.string.p04_insufficient, outcome.validFrames, outcome.required)
-            BaselineOutcome.MissingIdentity -> getString(R.string.p04_missing_identity)
-            else -> getString(R.string.p04_none)
-        }
+        return getString(R.string.p04_none)
     }
 }

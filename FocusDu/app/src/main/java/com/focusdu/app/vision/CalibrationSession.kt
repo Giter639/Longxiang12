@@ -1,7 +1,11 @@
 package com.focusdu.app.vision
 
 import com.focusdu.app.core.MonotonicClock
+import com.focusdu.app.vision.algo.BaselineCalculator
+import com.focusdu.app.vision.algo.CalibrationFrameFeatures
+import com.focusdu.app.vision.identity.PrimaryIdentityAccumulator
 import com.focusdu.app.vision.protocol.VisionSample
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +18,8 @@ enum class CalibrationIssue {
     CAMERA_MOVING,
     STREAM_INTERRUPTED,
     INSUFFICIENT_FRAMES,
+    MISSING_IDENTITY,
+    SAVE_FAILED,
     CAMERA_UNAVAILABLE,
 }
 
@@ -29,9 +35,12 @@ sealed interface CalibrationState {
         val issue: CalibrationIssue?,
     ) : CalibrationState
 
+    data object Saving : CalibrationState
+
     data class Completed(
         val frameCount: Int,
         val activeValidMs: Long,
+        val baseline: PersonalBaseline,
     ) : CalibrationState
 
     data class Failed(
@@ -55,7 +64,7 @@ class CalibrationSession(
     private val config: Config = Config(),
 ) {
     data class Config(
-        val requiredFrames: Int = 150,
+        val requiredFrames: Int = BaselineCalculator.MIN_VALID_FRAMES,
         val requiredActiveMs: Long = 5_000,
         val maxActiveMs: Long = 10_000,
         val frameTimeoutMs: Long = 1_000,
@@ -67,7 +76,11 @@ class CalibrationSession(
     val state: StateFlow<CalibrationState> = _state.asStateFlow()
 
     private var running = false
-    private var validFrames = 0
+    private val frames = mutableListOf<CalibrationFrameFeatures>()
+    private val validFrames get() = frames.size
+    private var identity = PrimaryIdentityAccumulator()
+    private var lastIdentityAtMs = Long.MIN_VALUE
+    private var startedAtMs = 0L
     private var activeValidMs = 0L
     private var lastTickMs = 0L
     private var lastFrameAtMs = 0L
@@ -78,8 +91,13 @@ class CalibrationSession(
     private var visibleIssue: CalibrationIssue? = null
 
     fun start(nowMs: Long = clock.nowMs()) {
+        if (_state.value is CalibrationState.Saving) return
         running = true
-        validFrames = 0
+        startedAtMs = nowMs
+        latestFrameMoving = false
+        frames.clear()
+        identity = PrimaryIdentityAccumulator()
+        lastIdentityAtMs = Long.MIN_VALUE
         activeValidMs = 0L
         lastTickMs = nowMs
         lastFrameAtMs = nowMs
@@ -91,31 +109,32 @@ class CalibrationSession(
         publish(nowMs)
     }
 
-    /**
-     * 每计入一个有效帧时回调，参数是该帧时刻最近一次分析样本（有效帧的前提是已有分析样本，故非空）。
-     * 接线方据此收集基线特征：基线按「采集帧」计数，与这里的帧数口径保持一致。
-     */
-    var onValidFrame: ((VisionSample) -> Unit)? = null
-
     fun onFrame(frame: CameraFrame) {
-        if (!running) return
+        if (!running || frame.tsMs < startedAtMs) return
         lastFrameAtMs = frame.tsMs
         val issue = currentRawIssue(frame.tsMs, frame.isDeviceMoving)
         updateIssue(issue, frame.tsMs)
         if (issue == null) {
-            validFrames++
-            latestSample?.let { onValidFrame?.invoke(it) }
+            latestSample?.toCalibrationFeatures()?.let { frames.add(it) }
         }
         publish(frame.tsMs)
     }
 
     fun onVisionSample(sample: VisionSample) {
-        if (!running) return
+        if (!running || sample.tsMs < startedAtMs || sample.tsMs < lastVisionSampleAtMs) return
         latestSample = sample
         lastVisionSampleAtMs = sample.tsMs
         val cameraMoving = latestFrameMoving
         val issue = currentRawIssue(sample.tsMs, cameraMoving)
         updateIssue(issue, sample.tsMs)
+        // 身份推理是低频的，等下一张相机帧再读可能已被普通分析样本覆盖。
+        val observation = sample.primaryIdentityObservation
+        if (issue == null && observation != null && observation.tsMs in startedAtMs..sample.tsMs &&
+            observation.tsMs > lastIdentityAtMs
+        ) {
+            identity.add(observation)
+            lastIdentityAtMs = observation.tsMs
+        }
         publish(sample.tsMs)
     }
 
@@ -138,6 +157,39 @@ class CalibrationSession(
         _state.value = CalibrationState.Failed(reason, validFrames)
     }
 
+    /** 仅由应用级单个串行收集器调用。保存和应用都完成后才允许进入 P04。 */
+    internal suspend fun savePending(
+        sceneTag: String,
+        createdAtWall: Long,
+        save: suspend (PersonalBaseline) -> PersonalBaseline,
+        applySaved: (PersonalBaseline) -> Unit,
+    ) {
+        if (_state.value !is CalibrationState.Saving) return
+        fun reject(issue: CalibrationIssue) {
+            _state.value = CalibrationState.Failed(issue, validFrames)
+        }
+        try {
+            if (validFrames < BaselineCalculator.MIN_VALID_FRAMES) return reject(CalibrationIssue.INSUFFICIENT_FRAMES)
+            val profile = identity.buildProfile()?.takeIf { p -> p.faceEmbedding.any { it != 0f } }
+                ?: return reject(CalibrationIssue.MISSING_IDENTITY)
+            val baseline = BaselineCalculator.compute(frames, sceneTag, createdAtWall, profile)
+                ?: return reject(CalibrationIssue.INSUFFICIENT_FRAMES)
+            val saved = save(baseline)
+            checkNotNull(saved.primaryIdentity)
+            applySaved(saved)
+            _state.value = CalibrationState.Completed(validFrames, activeValidMs, saved)
+        } catch (cancelled: CancellationException) {
+            _state.value = CalibrationState.Idle
+            throw cancelled
+        } catch (_: Exception) {
+            reject(CalibrationIssue.SAVE_FAILED)
+        }
+    }
+
+    fun invalidateCompleted() {
+        if (_state.value is CalibrationState.Completed) _state.value = CalibrationState.Idle
+    }
+
     /** 离开 P03 时取消进行中的校准；已经完成的结果保留给 P04 使用。 */
     fun cancel() {
         if (_state.value is CalibrationState.Running) {
@@ -152,10 +204,12 @@ class CalibrationSession(
         latestFrameMoving = cameraMoving
         val sample = latestSample ?: return CalibrationIssue.STREAM_INTERRUPTED
         return when {
-            sample.objects.count { it.label.equals("person", ignoreCase = true) } > 1 ->
+            (sample.primaryIdentityObservation?.personCount ?: 0) > 1 ||
+                sample.objects.count { it.label.equals("person", ignoreCase = true) } > 1 ->
                 CalibrationIssue.MULTIPLE_PEOPLE
             !sample.facePresent -> CalibrationIssue.OCCLUDED
-            sample.conf < LOW_CONFIDENCE_THRESHOLD -> CalibrationIssue.LOW_CONFIDENCE
+            !sample.conf.isFinite() || sample.conf < BaselineCalculator.MIN_VALID_CONF ||
+                !sample.faceScale.isFinite() || sample.faceScale <= 0f -> CalibrationIssue.LOW_CONFIDENCE
             cameraMoving -> CalibrationIssue.CAMERA_MOVING
             nowMs - lastFrameAtMs > config.frameTimeoutMs ||
                 nowMs - lastVisionSampleAtMs > config.sampleTimeoutMs ->
@@ -184,7 +238,7 @@ class CalibrationSession(
             validFrames >= config.requiredFrames &&
                 activeValidMs >= config.requiredActiveMs -> {
                 running = false
-                _state.value = CalibrationState.Completed(validFrames, activeValidMs)
+                _state.value = CalibrationState.Saving
             }
             activeValidMs >= config.maxActiveMs &&
                 validFrames < config.requiredFrames -> {
@@ -215,7 +269,6 @@ class CalibrationSession(
     }
 
     private companion object {
-        const val LOW_CONFIDENCE_THRESHOLD = 0.5f
         const val MAX_TICK_STEP_MS = 500L
     }
 }

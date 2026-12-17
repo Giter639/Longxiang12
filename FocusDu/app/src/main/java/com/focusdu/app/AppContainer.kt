@@ -53,7 +53,8 @@ import com.focusdu.app.vision.ScenePreferences
 import com.focusdu.app.vision.VisionEngine
 import com.focusdu.app.vision.VisionEngineFactory
 import com.focusdu.app.vision.VisionEngineMode
-import com.focusdu.app.vision.identity.AnchorStatus
+import com.focusdu.app.vision.CalibrationPromptGate
+import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.VisionSampleRecorder
 import com.focusdu.app.vision.algo.CameraMoveTracker
 import kotlinx.coroutines.CoroutineScope
@@ -117,6 +118,7 @@ class AppContainer(context: Context) {
 
     val cameraStreamer: CameraStreamer = CameraXStreamer(appContext, clock) // ← R3 接入点
     val calibrationSession = CalibrationSession(clock)
+    val calibrationPromptGate = CalibrationPromptGate()
     val scenePreferences = ScenePreferences(appContext)
     val performanceMonitor = DevicePerformanceMonitor(
         context = appContext,
@@ -206,11 +208,6 @@ class AppContainer(context: Context) {
         // X26：双源进仲裁器，仲裁后的单一状态流驱动主防抖 → 埋点/提醒/休息校验照常工作
         appScope.launch {
             visionEngine.samples().collect { sample ->
-                if (sample.identityFilter.enabled &&
-                    sample.identityFilter.anchorStatus == AnchorStatus.SHIFTED
-                ) {
-                    cameraCalibrationState.markMovementDetected()
-                }
                 stateArbiter.onVisionSample(sample)
             }
         }
@@ -235,6 +232,21 @@ class AppContainer(context: Context) {
         }
         appScope.launch { visionEngine.samples().collect { calibrationSession.onVisionSample(it) } }
         appScope.launch { cameraStreamer.frames().collect { calibrationSession.onFrame(it) } }
+        // 采集由页面控制，已采满的这一轮由应用负责提交，不受 P03 销毁影响。
+        appScope.launch {
+            calibrationSession.state.collect { state ->
+                if (state !is CalibrationState.Saving) return@collect
+                visionEngine.setIdentityEnrollmentEnabled(false)
+                calibrationSession.savePending(
+                    scenePreferences.scene.value.storageValue,
+                    System.currentTimeMillis(),
+                    baselineStore::saveCalibration,
+                ) { saved ->
+                    onBaselineUpdated(saved)
+                    calibrationPromptGate.onCalibrated()
+                }
+            }
+        }
         appScope.launch {
             cameraStreamer.frames().collect { frame ->
                 // X55：提醒只认「机位确实变了」，轻点屏幕产生的瞬时晃动不算（校准采集仍用瞬时晃动暂停）
@@ -245,6 +257,7 @@ class AppContainer(context: Context) {
                     hasBaseline = cameraCalibrationState.status.value.hasBaseline,
                 )
                 if (moved && cameraCalibrationState.markMovementDetected()) {
+                    calibrationSession.invalidateCompleted()
                     cameraMoveNotifier.notifyMovement()
                 }
             }
@@ -265,7 +278,7 @@ class AppContainer(context: Context) {
         }
     }
 
-    fun onBaselineUpdated(baseline: com.focusdu.app.vision.PersonalBaseline) {
+    private fun onBaselineUpdated(baseline: com.focusdu.app.vision.PersonalBaseline) {
         visionEngine.setBaseline(baseline)
         cameraCalibrationState.markCalibrated()
         cameraMoveTracker.reset()

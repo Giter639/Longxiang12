@@ -33,11 +33,12 @@
     <string name="p03_owner">R3 采集 X11 · T1-02 · T1-03</string>
     <string name="p03_hint">请保持平时学习的自然坐姿，画面中只能有主用户一人，脸和双肩尽量完整可见。系统会保存本机的主用户特征和角度零点，不保存照片或视频。</string>
     <string name="p03_start">开始校准采集</string>
-    <string name="p03_next">下一步：校准完成</string>
+    <string name="p03_next">下一步：查看校准结果</string>
     <string name="p03_idle">点击开始校准采集</string>
     <string name="p03_running">校准中：%1$d / %2$d 帧，有效时长 %3$.1f 秒</string>
     <string name="p03_running_issue">校准已暂停：已采集 %1$d / %2$d 帧\n%3$s</string>
-    <string name="p03_completed">校准采集完成：%1$d 帧，有效时长 %2$.1f 秒</string>
+    <string name="p03_saving">正在保存个人基线和主用户特征，请稍候…</string>
+    <string name="p03_completed">校准完成，个人基线和主用户特征已保存：%1$d 帧，有效时长 %2$.1f 秒</string>
     <string name="p03_failed">校准未完成：%1$s</string>
     <string name="p03_permission_denied">未获得相机权限，无法采集校准数据</string>
     <string name="p03_issue_occluded">画面中未检测到完整人脸，请调整机位</string>
@@ -46,16 +47,17 @@
     <string name="p03_issue_moving">检测到手机移动，请固定设备后继续</string>
     <string name="p03_issue_interrupted">相机或检测数据中断，恢复后会自动继续</string>
     <string name="p03_issue_frames">有效帧不足，请固定设备后重试</string>
+    <string name="p03_issue_identity">主用户特征不足，请确保只有你一人入镜，保持脸部清晰后重新采集</string>
+    <string name="p03_issue_save">无法保存或应用本次校准结果，请重新采集</string>
     <string name="p03_issue_camera">当前设备没有可用相机</string>
 
     <!-- P04 个人基线（T1-04）：P03 校准完成后自动生成 -->
     <string name="p04_owner">R4 基线 T1-04 · 已接通：校准完成即自动生成并生效</string>
     <string name="p04_hint">基线记录的是你在 P03 校准时的自然坐姿、距离和头部角度零点。之后用相对变化判断姿态，因此手机可以放在脸部正面或侧面；换了机位或座位后请重新校准。</string>
     <string name="p04_ready">个人基线已就绪\n脸部尺度 %1$.3f｜俯仰 %2$.1f°｜偏航 %3$.1f°\n样本 %4$d 帧｜场景 %5$s</string>
-    <string name="p04_none">还没有个人基线：请先在 P03 完成坐姿校准。没有基线时不会判断用眼距离。</string>
-    <string name="p04_insufficient">校准已结束，但可用于生成基线的有效帧不足（%1$d / %2$d），请回到 P03 重新校准。</string>
-    <string name="p04_missing_identity">校准已结束，但没有获得完整的主用户身份特征。请回到 P03，正对镜头并让双肩完整入镜后重新校准。</string>
-    <string name="p04_demo_baseline">写入演示基线（仅无相机调试用，会覆盖真实校准结果）</string>
+    <string name="p04_none">本次没有可确认的校准结果，请返回校准页重新采集。</string>
+    <string name="p04_demo_baseline">写入演示基线（仅限无基线时调试）</string>
+    <string name="p04_demo_skipped">已有个人基线，未写入演示数据。</string>
     <string name="p04_demo_written">已写入演示基线。它是一组固定数值，只适合没有相机时联调；真机使用请重新做 P03 校准。</string>
     <string name="p04_go_focus">去开一轮番茄</string>
 
