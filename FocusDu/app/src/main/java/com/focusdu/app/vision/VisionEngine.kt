@@ -39,6 +39,9 @@ interface VisionEngine {
 
     /** X68：新专注会话开始时丢弃会话内上半身模板自适应结果。 */
     fun resetSessionIdentityAdaptation() {}
+
+    /** X71：校准期间临时指定机位方向；null 表示使用当前基线保存的机位模式。 */
+    fun setCameraPlacementOverride(placement: CameraPlacement?) {}
 }
 
 /**

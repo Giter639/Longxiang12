@@ -18,6 +18,7 @@ enum class CalibrationIssue {
     CAMERA_MOVING,
     STREAM_INTERRUPTED,
     INSUFFICIENT_FRAMES,
+    INSUFFICIENT_UPPER_BODY,
     MISSING_IDENTITY,
     SAVE_FAILED,
     CAMERA_UNAVAILABLE,
@@ -159,7 +160,7 @@ class CalibrationSession(
 
     /** 仅由应用级单个串行收集器调用。保存和应用都完成后才允许进入 P04。 */
     internal suspend fun savePending(
-        sceneTag: String,
+        cameraPlacementTag: String,
         createdAtWall: Long,
         save: suspend (PersonalBaseline) -> PersonalBaseline,
         applySaved: (PersonalBaseline) -> Unit,
@@ -172,8 +173,11 @@ class CalibrationSession(
             if (validFrames < BaselineCalculator.MIN_VALID_FRAMES) return reject(CalibrationIssue.INSUFFICIENT_FRAMES)
             val profile = identity.buildProfile()?.takeIf { p -> p.faceEmbedding.any { it != 0f } }
                 ?: return reject(CalibrationIssue.MISSING_IDENTITY)
-            val baseline = BaselineCalculator.compute(frames, sceneTag, createdAtWall, profile)
+            val baseline = BaselineCalculator.compute(frames, cameraPlacementTag, createdAtWall, profile)
                 ?: return reject(CalibrationIssue.INSUFFICIENT_FRAMES)
+            if (baseline.upperBodyLean == null) {
+                return reject(CalibrationIssue.INSUFFICIENT_UPPER_BODY)
+            }
             val saved = save(baseline)
             checkNotNull(saved.primaryIdentity)
             applySaved(saved)

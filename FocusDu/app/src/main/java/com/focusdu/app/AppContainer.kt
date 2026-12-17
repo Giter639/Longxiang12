@@ -35,10 +35,15 @@ import com.focusdu.app.reminder.RiskEventWire
 import com.focusdu.app.report.ReportGenerator
 import com.focusdu.app.report.RestValidator
 import com.focusdu.app.track.RoomTracker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 import com.focusdu.app.vision.BaselineStore
+import com.focusdu.app.vision.CameraPlacement
+import com.focusdu.app.vision.CameraPlacementPreferences
 import com.focusdu.app.vision.CameraCalibrationStateStore
 import com.focusdu.app.vision.CalibrationSession
 import com.focusdu.app.vision.CameraStreamer
@@ -49,7 +54,6 @@ import com.focusdu.app.vision.MediaPipeVisionEngine
 import com.focusdu.app.vision.SessionCameraGate
 import com.focusdu.app.vision.StateSpanLogger
 import com.focusdu.app.vision.StateStreamDebouncer
-import com.focusdu.app.vision.ScenePreferences
 import com.focusdu.app.vision.VisionEngine
 import com.focusdu.app.vision.VisionEngineFactory
 import com.focusdu.app.vision.VisionEngineMode
@@ -117,7 +121,7 @@ class AppContainer(context: Context) {
 
     val cameraStreamer: CameraStreamer = CameraXStreamer(appContext, clock) // ← R3 接入点
     val calibrationSession = CalibrationSession(clock)
-    val scenePreferences = ScenePreferences(appContext)
+    val cameraPlacementPreferences = CameraPlacementPreferences(appContext)
     val performanceMonitor = DevicePerformanceMonitor(
         context = appContext,
         scope = appScope,
@@ -158,6 +162,8 @@ class AppContainer(context: Context) {
     val stateArbiter = VisionImuArbiter(clock)
     val baselineStore = BaselineStore(db)
     val cameraCalibrationState = CameraCalibrationStateStore(appContext)
+    private val _activeCameraPlacement = MutableStateFlow(CameraPlacement.FRONT)
+    val activeCameraPlacement: StateFlow<CameraPlacement> = _activeCameraPlacement.asStateFlow()
     private val cameraMoveTracker = CameraMoveTracker()
     private val cameraMoveNotifier = CameraMoveNotifier(
         appContext,
@@ -196,6 +202,7 @@ class AppContainer(context: Context) {
                 present = baseline != null,
                 identityReady = baseline?.primaryIdentity != null,
             )
+            _activeCameraPlacement.value = CameraPlacement.fromStorage(baseline?.sceneTag)
             visionEngine.setBaseline(baseline)
         }
         appScope.launch {
@@ -236,7 +243,7 @@ class AppContainer(context: Context) {
                 if (state !is CalibrationState.Saving) return@collect
                 visionEngine.setIdentityEnrollmentEnabled(false)
                 calibrationSession.savePending(
-                    scenePreferences.scene.value.storageValue,
+                    cameraPlacementPreferences.placement.value.storageValue,
                     System.currentTimeMillis(),
                     baselineStore::saveCalibration,
                 ) { saved ->
@@ -276,6 +283,7 @@ class AppContainer(context: Context) {
     }
 
     private fun onBaselineUpdated(baseline: com.focusdu.app.vision.PersonalBaseline) {
+        _activeCameraPlacement.value = CameraPlacement.fromStorage(baseline.sceneTag)
         visionEngine.setBaseline(baseline)
         cameraCalibrationState.markCalibrated()
         cameraMoveTracker.reset()

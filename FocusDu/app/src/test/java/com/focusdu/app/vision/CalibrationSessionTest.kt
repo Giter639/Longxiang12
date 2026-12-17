@@ -5,6 +5,8 @@ import com.focusdu.app.vision.identity.PrimaryIdentityCodec
 import com.focusdu.app.vision.identity.PrimaryIdentityMath
 import com.focusdu.app.vision.identity.PrimaryIdentityObservation
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.PoseVector3
+import com.focusdu.app.vision.protocol.UpperBodyGeometry
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionSample
 import kotlinx.coroutines.CompletableDeferred
@@ -32,7 +34,7 @@ class CalibrationSessionTest {
         }
 
         assertEquals(CalibrationState.Saving, session.state.value)
-        session.savePending("desk", 1L, { error("unexpected write") }) { error("unexpected apply") }
+        session.savePending("front", 1L, { error("unexpected write") }) { error("unexpected apply") }
         assertEquals(CalibrationIssue.MISSING_IDENTITY, (session.state.value as CalibrationState.Failed).reason)
     }
 
@@ -69,7 +71,7 @@ class CalibrationSessionTest {
         val resume = CompletableDeferred<Unit>()
         var applied: PersonalBaseline? = null
         val job = launch {
-            session.savePending("desk", 42L, { baseline ->
+            session.savePending("front", 42L, { baseline ->
                 writing.complete(Unit)
                 resume.await()
                 val json = PrimaryIdentityCodec.encode(requireNotNull(baseline.primaryIdentity))
@@ -103,7 +105,7 @@ class CalibrationSessionTest {
         val session = CalibrationSession(clock)
         var writes = 0
         var appliedAt = 0L
-        suspend fun commit(at: Long) = session.savePending("desk", at, { writes++; it }) { appliedAt = it.createdAtWall }
+        suspend fun commit(at: Long) = session.savePending("front", at, { writes++; it }) { appliedAt = it.createdAtWall }
         collectRound(session, clock)
         commit(10L)
         commit(10L)
@@ -125,7 +127,7 @@ class CalibrationSessionTest {
         var warning = true
         repeat(2) { attempt ->
             collectRound(session, clock)
-            session.savePending("desk", 1L, {
+            session.savePending("front", 1L, {
                 if (attempt == 0) throw java.io.IOException("write failed")
                 it.copy(primaryIdentity = null)
             }) { warning = false }
@@ -133,7 +135,7 @@ class CalibrationSessionTest {
             assertTrue(warning)
         }
         collectRound(session, clock)
-        session.savePending("desk", 2L, { it }) { warning = false }
+        session.savePending("front", 2L, { it }) { warning = false }
         assertTrue(!warning)
         assertTrue(session.state.value is CalibrationState.Completed)
     }
@@ -271,6 +273,45 @@ class CalibrationSessionTest {
         assertEquals(CalibrationIssue.INSUFFICIENT_FRAMES, state.reason)
     }
 
+    @Test
+    fun insufficientUpperBodyFramesFailsCalibrationWithoutWriting() = runBlocking {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        session.start(clock.nowMs())
+
+        repeat(150) { index ->
+            clock.advance(40)
+            val now = clock.nowMs()
+            if (index % 40 == 10) {
+                val observation = PrimaryIdentityObservation(
+                    tsMs = now - 1,
+                    faceCenterX = 0.5f,
+                    faceCenterY = 0.4f,
+                    faceScale = 0.3f,
+                    faceEmbedding = FloatArray(PrimaryIdentityMath.FACE_DIM).also { it[0] = 1f },
+                    personCount = 1,
+                )
+                session.onVisionSample(sample(now - 1).copy(
+                    upperBodyGeometry = null,
+                    primaryIdentityObservation = observation,
+                ))
+            }
+            session.onVisionSample(sample(now).copy(upperBodyGeometry = null))
+            session.onFrame(frame(now))
+            session.tick()
+        }
+        assertEquals(CalibrationState.Saving, session.state.value)
+
+        var writes = 0
+        session.savePending("front", 1L, { writes++; it }) {}
+
+        assertEquals(
+            CalibrationIssue.INSUFFICIENT_UPPER_BODY,
+            (session.state.value as CalibrationState.Failed).reason,
+        )
+        assertEquals(0, writes)
+    }
+
     private fun frame(now: Long, moving: Boolean = false) = CameraFrame(
         tsMs = now,
         seq = now,
@@ -309,6 +350,11 @@ class CalibrationSessionTest {
         offScreenRatio = 0.05f,
         headStability = 0.93f,
         distanceBand = "normal",
+        upperBodyGeometry = UpperBodyGeometry(
+            earShoulder = PoseVector3(0f, -0.4f, 0f),
+            shoulderAxis = PoseVector3(0.4f, 0f, 0f),
+            shoulderWidthMeters = 0.4f,
+        ),
         postureEvent = "none",
         drowsiness = "none",
         state = FusionState.NORMAL,

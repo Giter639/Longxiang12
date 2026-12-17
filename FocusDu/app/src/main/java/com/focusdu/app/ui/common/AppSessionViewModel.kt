@@ -36,7 +36,7 @@ import com.focusdu.app.report.ReportDashboardData
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.PersonalBaseline
-import com.focusdu.app.vision.TrainingScene
+import com.focusdu.app.vision.CameraPlacement
 import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
@@ -79,7 +79,8 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     val restrictedPackages = container.guardSettings.restrictedPackages
     val reminderPersona = container.reminderPreferences.persona
     val voiceReminderEnabled = container.reminderPreferences.voiceEnabled
-    val trainingScene = container.scenePreferences.scene
+    val cameraPlacement = container.cameraPlacementPreferences.placement
+    val activeCameraPlacement = container.activeCameraPlacement
     val customFocusMinutes = container.pomodoroPreferences.customFocusMinutes
     val trainingSamples: Flow<VisionSample> = container.visionEngine.samples()
 
@@ -344,6 +345,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     fun startCalibration(owner: LifecycleOwner, previewView: PreviewView) {
         if (calibration.value is CalibrationState.Saving) return
         calibrationJob?.cancel()
+        container.visionEngine.setCameraPlacementOverride(container.cameraPlacementPreferences.placement.value)
         container.visionEngine.setTemporaryPrimaryIdentity(null)
         container.visionEngine.setIdentityEnrollmentEnabled(true)
         container.calibrationSession.start()
@@ -367,6 +369,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         calibrationJob?.cancel()
         calibrationJob = null
         container.visionEngine.setIdentityEnrollmentEnabled(false)
+        container.visionEngine.setCameraPlacementOverride(null)
         container.calibrationSession.cancel()
         container.sessionCamera.endCalibration()   // 番茄仍在进行则自动恢复无预览取流
     }
@@ -399,10 +402,11 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun setTrainingScene(scene: TrainingScene) = container.scenePreferences.setScene(scene)
+    fun setCameraPlacement(placement: CameraPlacement) =
+        container.cameraPlacementPreferences.setPlacement(placement)
 
-    fun sceneLabel(storageValue: String): String =
-        container.appContext.getString(TrainingScene.fromStorage(storageValue).labelRes)
+    fun cameraPlacementLabel(storageValue: String): String =
+        container.appContext.getString(CameraPlacement.fromStorage(storageValue).labelRes)
 
     // ---- 报告（T6-01/02/03） ----
     suspend fun generateReport(): ReportEntity? {
@@ -555,7 +559,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
             shoulderTiltDeg = 2f, lumFace = 128f, lumBackground = 110f,
             confidence = 0.95f, sampleCount = 160,
             createdAtWall = System.currentTimeMillis(),
-            sceneTag = trainingScene.value.storageValue,
+            sceneTag = cameraPlacement.value.storageValue,
             upperBodyLean = UpperBodyLeanAnalyzer.Baseline(
                 upX = 0f,
                 upY = -1f,

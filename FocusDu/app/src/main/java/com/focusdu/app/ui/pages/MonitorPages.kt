@@ -64,6 +64,7 @@ class P06PomodoroPage : BasePageFragment() {
     private lateinit var selectedTaskName: TextView
     private lateinit var selectedTaskCaption: TextView
     private lateinit var atmosphereCaption: TextView
+    private lateinit var cameraModeCaption: TextView
     private lateinit var focusSessionLabel: TextView
     private val handler = Handler(Looper.getMainLooper())
 
@@ -102,8 +103,18 @@ class P06PomodoroPage : BasePageFragment() {
             setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_primary_dark))
             setPadding(0, dp(5), 0, 0)
         }
+        cameraModeCaption = TextView(requireContext()).apply {
+            text = getString(
+                R.string.focus_camera_placement_fmt,
+                getString(vm.activeCameraPlacement.value.labelRes),
+            )
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary))
+            setPadding(0, dp(4), 0, 0)
+        }
         taskCard.addView(selectedTaskName)
         taskCard.addView(atmosphereCaption)
+        taskCard.addView(cameraModeCaption)
         taskCard.addView(selectedTaskCaption)
         taskCard.addView(com.google.android.material.button.MaterialButton(requireContext()).apply {
             setText(R.string.p06_edit_task)
@@ -296,6 +307,14 @@ class P06PomodoroPage : BasePageFragment() {
                 atmosphereCaption.text = getString(
                     R.string.p06_atmosphere_fmt,
                     FocusAtmosphereDialog.label(requireContext(), atmosphere),
+                )
+            }
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            vm.activeCameraPlacement.collect { placement ->
+                cameraModeCaption.text = getString(
+                    R.string.focus_camera_placement_fmt,
+                    getString(placement.labelRes),
                 )
             }
         }
@@ -741,9 +760,14 @@ class P07VisionMonitorPage : BasePageFragment() {
         calibration: com.focusdu.app.vision.CameraCalibrationStatus,
     ): String {
         val modeText = getString(R.string.p07_runtime_mode, modeLabel(mode))
+        val placementText = getString(
+            R.string.focus_camera_placement_fmt,
+            getString(vm.activeCameraPlacement.value.labelRes),
+        )
+        val runtimeInfo = "$modeText\n$placementText"
         val unknownReason = resolveUnknownReason(ui, camera, calibration)
         if (unknownReason != null) {
-            return "${unknownStateLabel(requireContext(), unknownReason)}\n$modeText"
+            return "${unknownStateLabel(requireContext(), unknownReason)}\n$runtimeInfo"
         }
         if (camera.state != CameraState.STREAMING) {
             val base = when (camera.state) {
@@ -752,7 +776,7 @@ class P07VisionMonitorPage : BasePageFragment() {
                 CameraState.ERROR -> getString(R.string.p07_camera_error, camera.errorCode ?: "-")
                 else -> getString(R.string.p07_camera_idle)
             }
-            return "$base\n$modeText"
+            return "$base\n$runtimeInfo"
         }
         val base = when (ui) {
             is StateStreamDebouncer.UiState.Live -> getString(
@@ -763,7 +787,7 @@ class P07VisionMonitorPage : BasePageFragment() {
             )
             StateStreamDebouncer.UiState.Idle -> getString(R.string.p07_camera_waiting)
         }
-        return "$base\n$modeText"
+        return "$base\n$runtimeInfo"
     }
 
     private fun modeLabel(mode: VisionEngineMode): String = getString(
