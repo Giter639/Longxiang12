@@ -4,7 +4,12 @@ import android.view.Gravity
 import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.focusdu.app.databinding.CalibrationTipCardBinding
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import com.focusdu.app.R
 import com.focusdu.app.ai.FocusCoachReasoner
 import com.focusdu.app.ai.LiveCoachExplanation
@@ -193,20 +198,22 @@ class P06PomodoroPage : BasePageFragment() {
         binding.pageStatus.visibility = android.view.View.GONE   // P06 状态由环形倒计时承载，空状态卡会留白
         binding.pageBody.addView(cameraCard, 3)
 
-        // 三种模式并排选择（次级样式，等宽）；X54：开始前先问一次是否校准
+        bindCalibrationTip()
+
+        // 三种模式并排选择（次级样式，等宽）
         val modeRow = addButtonRow()
         addRowButton(modeRow, getString(R.string.p06_mode_standard)) {
-            startWithCalibrationPrompt { vm.startPomodoro(PomodoroMode.STANDARD) }
+            vm.startPomodoro(PomodoroMode.STANDARD)
         }
         addRowButton(modeRow, getString(R.string.p06_mode_deep)) {
-            startWithCalibrationPrompt { vm.startPomodoro(PomodoroMode.DEEP) }
+            vm.startPomodoro(PomodoroMode.DEEP)
         }
         addRowButton(modeRow, getString(R.string.p06_mode_health)) {
-            startWithCalibrationPrompt { vm.startPomodoro(PomodoroMode.HEALTH_FIRST) }
+            vm.startPomodoro(PomodoroMode.HEALTH_FIRST)
         }
         customModeButton = addButton(
             getString(R.string.p06_mode_custom, vm.customFocusMinutes.value)
-        ) { startWithCalibrationPrompt { vm.startCustomPomodoro() } }
+        ) { vm.startPomodoro(PomodoroMode.CUSTOM) }
         addButton(getString(R.string.p06_edit_custom_duration)) {
             FocusDurationDialog.show(
                 this,
@@ -310,6 +317,7 @@ class P06PomodoroPage : BasePageFragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             vm.pomodoro.collect { s ->
+                if (s.phase != Phase.FOCUS) vm.dismissCalibrationTip()
                 focusSessionLabel.text = getString(
                     when (s.phase) {
                         Phase.FOCUS -> R.string.p06_focus_session_active
@@ -402,6 +410,30 @@ class P06PomodoroPage : BasePageFragment() {
             intArrayOf(atmosphere.startColor, atmosphere.endColor),
         ).apply {
             cornerRadius = 0f
+        }
+    }
+
+    private fun bindCalibrationTip() {
+        val card = CalibrationTipCardBinding.inflate(layoutInflater, binding.root, true)
+        card.disableTip.setOnClickListener { vm.setCalibrationTipEnabled(false) }
+        card.viewAdvice.setOnClickListener {
+            vm.dismissCalibrationTip()
+            navigateTo(R.id.p02PositioningPage)
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.calibrationTipDeadline.collectLatest {
+                    val remaining = vm.calibrationTipRemainingMs()
+                    if (remaining > 0) {
+                        card.root.visibility = android.view.View.VISIBLE
+                        try {
+                            delay(remaining)
+                        } finally {
+                            card.root.visibility = android.view.View.GONE
+                        }
+                    }
+                }
+            }
         }
     }
 

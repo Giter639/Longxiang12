@@ -103,27 +103,29 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         val offerClearDemoData: Boolean,
     )
 
-    // ---- X54：开始专注前提示固定机位与坐姿校准 ----
-    private val calibrationPromptGate = container.calibrationPromptGate
+    val calibrationTipEnabled = container.pomodoroPreferences.calibrationTipEnabled
+    private val calibrationTip = CalibrationTip(container.clock)
+    val calibrationTipDeadline = calibrationTip.deadline
 
-    /** 页面每次「开始专注」前调用：true = 先弹窗询问是否校准 */
-    fun shouldPromptCalibrationBeforeStart(): Boolean = calibrationPromptGate.onRequestStart()
-
-    /** 用户在弹窗里选了「去校准」；这次提示之后基线写入成功，下一次开始不再询问 */
-    fun onStartCalibrationChosen() = calibrationPromptGate.onChooseCalibrate()
-
-    // ---- 番茄（T3-01/T3-02） ----
-    fun startPomodoro(mode: PomodoroMode) = launchPomodoro(mode, _selectedPlanTask.value?.id)
-
-    fun startPomodoroWithTask(mode: PomodoroMode, taskId: Long) = viewModelScope.launch {
-        val task = container.planTaskRepository.byId(taskId)?.item
-        _selectedPlanTask.value = task
-        startPomodoroInternal(mode, task)
+    fun setCalibrationTipEnabled(enabled: Boolean) {
+        container.pomodoroPreferences.setCalibrationTipEnabled(enabled)
+        if (!enabled) dismissCalibrationTip()
     }
 
-    private fun launchPomodoro(mode: PomodoroMode, taskId: Long?) = viewModelScope.launch {
-        val task = taskId?.let { container.planTaskRepository.byId(it)?.item }
-        startPomodoroInternal(mode, task)
+    fun dismissCalibrationTip() = calibrationTip.dismiss()
+    fun calibrationTipRemainingMs() = calibrationTip.remainingMs()
+
+    // 启动会异步查任务、写入轮次。只在启动尚未完成时忽略重复点击。
+    private var startingRound: Job? = null
+
+    fun startPomodoro(mode: PomodoroMode, taskId: Long? = null) {
+        if (startingRound?.isActive == true) return
+        startingRound = viewModelScope.launch {
+            val id = taskId ?: _selectedPlanTask.value?.id
+            val task = id?.let { container.planTaskRepository.byId(it)?.item }
+            if (taskId != null) _selectedPlanTask.value = task
+            startPomodoroInternal(mode, task)
+        }
     }
 
     private suspend fun startPomodoroInternal(mode: PomodoroMode, task: PlanItemEntity?) {
@@ -138,34 +140,17 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         }
         val todayStart = calendarDayStart()
         val round = container.pomodoroStore.recentSessions(50).count { it.startedAtWall >= todayStart } + 1
-        container.pomodoroEngine.start(
-            mode = mode,
-            roundIndex = round,
-            taskId = task?.id,
-            taskTitle = task?.title,
-        )
-        ContextCompat.startForegroundService(
-            container.appContext,
-            Intent(container.appContext, PomodoroService::class.java),
-        )
-    }
-
-    fun startCustomPomodoro() = viewModelScope.launch {
-        val task = _selectedPlanTask.value
-        container.visionEngine.resetSessionIdentityAdaptation()
-        container.reminderEngine.resetForNewRound()
-        if (container.pomodoroEngine.state.value.phase !in listOf(Phase.IDLE, Phase.FINISHED)) {
-            container.pomodoroEngine.giveUp()
+        if (mode == PomodoroMode.CUSTOM) {
+            container.pomodoroEngine.startCustom(
+                roundIndex = round,
+                focusMinutes = customFocusMinutes.value,
+                taskId = task?.id,
+                taskTitle = task?.title,
+            )
+        } else {
+            container.pomodoroEngine.start(mode, round, taskId = task?.id, taskTitle = task?.title)
         }
-        val todayStart = calendarDayStart()
-        val round = container.pomodoroStore.recentSessions(50)
-            .count { it.startedAtWall >= todayStart } + 1
-        container.pomodoroEngine.startCustom(
-            roundIndex = round,
-            focusMinutes = customFocusMinutes.value,
-            taskId = task?.id,
-            taskTitle = task?.title,
-        )
+        calibrationTip.onStarted(calibrationTipEnabled.value)
         ContextCompat.startForegroundService(
             container.appContext,
             Intent(container.appContext, PomodoroService::class.java),

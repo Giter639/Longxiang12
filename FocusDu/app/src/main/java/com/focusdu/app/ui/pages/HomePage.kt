@@ -199,17 +199,8 @@ class P05HomePage : BasePageFragment() {
                 backgroundTintList = ContextCompat.getColorStateList(requireContext(), R.color.focusdu_primary)
                 setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_on_primary))
                 setOnClickListener {
-                    startWithCalibrationPrompt(
-                        onStart = {
-                            vm.startPomodoroWithTask(PomodoroMode.STANDARD, task.id)
-                            navigateTo(R.id.p06PomodoroPage)
-                        },
-                        onCalibrate = {
-                            // 先记住这个任务：校准完回到番茄页点开始时仍然带着它
-                            vm.selectPlanTask(task.id)
-                            navigateTo(R.id.p02PositioningPage)
-                        },
-                    )
+                    vm.startPomodoro(PomodoroMode.STANDARD, task.id)
+                    navigateTo(R.id.p06PomodoroPage)
                 }
             })
         })

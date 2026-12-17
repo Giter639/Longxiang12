@@ -53,7 +53,6 @@ import com.focusdu.app.vision.ScenePreferences
 import com.focusdu.app.vision.VisionEngine
 import com.focusdu.app.vision.VisionEngineFactory
 import com.focusdu.app.vision.VisionEngineMode
-import com.focusdu.app.vision.CalibrationPromptGate
 import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.VisionSampleRecorder
 import com.focusdu.app.vision.algo.CameraMoveTracker
@@ -118,7 +117,6 @@ class AppContainer(context: Context) {
 
     val cameraStreamer: CameraStreamer = CameraXStreamer(appContext, clock) // ← R3 接入点
     val calibrationSession = CalibrationSession(clock)
-    val calibrationPromptGate = CalibrationPromptGate()
     val scenePreferences = ScenePreferences(appContext)
     val performanceMonitor = DevicePerformanceMonitor(
         context = appContext,
@@ -243,7 +241,6 @@ class AppContainer(context: Context) {
                     baselineStore::saveCalibration,
                 ) { saved ->
                     onBaselineUpdated(saved)
-                    calibrationPromptGate.onCalibrated()
                 }
             }
         }
