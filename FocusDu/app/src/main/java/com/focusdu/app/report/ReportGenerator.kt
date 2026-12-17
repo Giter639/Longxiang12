@@ -68,6 +68,8 @@ class ReportGenerator(
 
     suspend fun recent(n: Int): List<ReportEntity> = db.reportDao().recent(n)
 
+    suspend fun report(sessionId: Long): ReportEntity? = db.reportDao().bySession(sessionId)
+
     /** P12 数据可视化页所需的同口径结构化数据；不从展示字符串反解析。 */
     suspend fun dashboard(sessionId: Long): ReportDashboardData? {
         val report = db.reportDao().bySession(sessionId) ?: return null

@@ -27,7 +27,6 @@
     <string name="btn_pause">暂停</string>
     <string name="btn_resume">继续</string>
     <string name="btn_give_up">放弃本轮</string>
-    <string name="btn_generate_report">生成本轮报告</string>
 
     <!-- R3 校准采集（T1-02/T1-03） -->
     <string name="p03_owner">R3 采集 X11 · T1-02 · T1-03</string>
@@ -404,7 +403,7 @@
     <string name="p12_ai_qa_empty">生成报告后，可以继续追问本轮指标。</string>
     <string name="p12_ai_qa_question_fmt">你问：%1$s</string>
     <string name="p12_ai_qa_answer_fmt">AI：%1$s</string>
-    <string name="p12_ai_need_report">本轮报告还没有生成，请先完成一轮专注并生成本轮报告。</string>
+    <string name="p12_ai_need_report">本轮报告还没有生成，请先完成一轮专注。</string>
     <string name="p12_ai_error_not_configured">尚未配置 DeepSeek API Key，请先完成本机配置。</string>
     <string name="p12_ai_error_auth">DeepSeek 鉴权失败，请检查 API Key 是否有效。</string>
     <string name="p12_ai_error_bad_request">请求配置无效，请检查 API 地址和模型名称，或缩短追问内容后重试。</string>
@@ -645,6 +644,18 @@
     <string name="p13_refresh">刷新数据</string>
     <string name="p13_growth_compare">查看前后对比</string>
     <string name="p13_subtitle">成长档案 · 根据本地已生成的专注报告汇总</string>
+    <string name="p13_open_round_reports">近 7 轮报告</string>
+    <string name="p13_report_list_title">近 7 轮报告</string>
+    <string name="p13_report_list_loading">正在读取最近报告…</string>
+    <string name="p13_report_list_count_fmt">最近 %1$d 轮 · 按时间从新到旧</string>
+    <string name="p13_report_list_empty">还没有已保存的本轮报告</string>
+    <string name="p13_report_list_empty_title">暂无历史报告</string>
+    <string name="p13_report_list_empty_body">完成一轮专注后会自动生成报告，并在这里保留最近 7 轮供查看和比较。</string>
+    <string name="p13_report_insufficient">数据不足</string>
+    <string name="p13_report_item_meta_fmt">有效学习 %1$d 分钟 · 高风险 %2$d%%</string>
+    <string name="p13_report_item_action">查看报告 ›</string>
+    <string name="p13_report_item_accessibility_fmt">%1$s，%2$s，%3$s，点击查看报告</string>
+    <string name="p13_report_time_pattern">M月d日 HH:mm</string>
 
     <!-- ============================================================
          X56 按原因区分的普通话语音提醒
@@ -798,6 +809,9 @@
     <string name="p12_dashboard_no_report">还没有可展示的本轮报告。请先完成一轮专注。</string>
     <string name="p12_dashboard_insufficient_title">本轮数据不足</string>
     <string name="p12_dashboard_insufficient_body_fmt">有效样本 %1$d/%2$d，完整度 %3$d%%。为避免误导，本轮不展示具体统计图。</string>
+    <string name="p12_loading_report">正在生成本轮报告…</string>
+    <string name="p12_history_banner_fmt">历史报告 · %1$s</string>
+    <string name="p12_history_page_status">历史报告数据已从本地埋点重算</string>
     <string name="p12_dashboard_ai_expand">展开 AI 解读与本地建议</string>
     <string name="p12_dashboard_ai_collapse">收起 AI 解读与本地建议</string>
     <string name="p12_dashboard_local_suggestion_title">本地建议</string>

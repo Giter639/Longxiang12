@@ -124,8 +124,9 @@ class ReportDonutView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val size = min(width, height).toFloat()
-        val stroke = 23f * density
-        val radius = (size - stroke) / 2f - 3f * density
+        val stroke = 20f * density
+        val selectedStroke = stroke + 5f * density
+        val radius = (size - selectedStroke) / 2f - 4f * density
         val cx = width / 2f
         val cy = height / 2f
         val box = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
@@ -135,7 +136,7 @@ class ReportDonutView @JvmOverloads constructor(
         var start = -90f
         segments.forEach { segment ->
             val sweep = segment.value.toFloat() / total * 360f
-            paint.strokeWidth = if (segment.key == selectedKey) stroke + 6f * density else stroke
+            paint.strokeWidth = if (segment.key == selectedKey) selectedStroke else stroke
             paint.strokeCap = Paint.Cap.BUTT
             paint.color = segment.color
             paint.alpha = if (selectedKey == null || segment.key == selectedKey) 255 else 118
