@@ -113,6 +113,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun dismissCalibrationTip() = calibrationTip.dismiss()
+    fun pauseForCalibrationAdvice() = calibrationTip.requestAdvice(::pause)
     fun calibrationTipRemainingMs() = calibrationTip.remainingMs()
 
     // 启动会异步查任务、写入轮次。只在启动尚未完成时忽略重复点击。

@@ -15,6 +15,14 @@ internal class CalibrationTip(private val clock: MonotonicClock) {
 
     fun remainingMs(): Long = expiresAt.value?.let { (it - clock.nowMs()).coerceAtLeast(0L) } ?: 0L
 
+    /** 只处理一次有效点击。离开专注页前暂停，返回时由用户决定是否继续。 */
+    fun requestAdvice(pauseFocus: () -> Unit): Boolean {
+        if (remainingMs() == 0L) return false
+        dismiss()
+        pauseFocus()
+        return true
+    }
+
     fun dismiss() {
         expiresAt.value = null
     }
