@@ -411,6 +411,8 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     suspend fun latestReport(): ReportEntity? = container.reportGenerator.latest()
+    suspend fun reportBySession(sessionId: Long): ReportEntity? =
+        container.reportGenerator.report(sessionId)
     suspend fun recentReports(n: Int): List<ReportEntity> = container.reportGenerator.recent(n)
     suspend fun reportSections(sessionId: Long) = container.reportGenerator.buildSections(sessionId)
     suspend fun reportDashboard(sessionId: Long): ReportDashboardData? =

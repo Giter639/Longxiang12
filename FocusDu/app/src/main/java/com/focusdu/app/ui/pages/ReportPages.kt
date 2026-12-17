@@ -59,16 +59,6 @@ class P12RoundReportPage : BasePageFragment() {
     private var aiExpanded = false
 
     override fun onPageReady(view: View) {
-        addPrimaryButton(getString(R.string.btn_generate_report)) {
-            viewLifecycleOwner.lifecycleScope.launch {
-                val report = vm.generateReport()
-                if (report == null) {
-                    renderNoReport()
-                } else {
-                    loadReport(report)
-                }
-            }
-        }
         dashboardRoot = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -80,22 +70,45 @@ class P12RoundReportPage : BasePageFragment() {
         addAiCoachCard()
 
         viewLifecycleOwner.lifecycleScope.launch {
-            val report = vm.latestReport()
-            if (report == null) renderNoReport() else loadReport(report)
+            binding.pageStatus.text = getString(R.string.p12_loading_report)
+            val historicalSessionId = arguments?.getLong(ARG_SESSION_ID, 0L) ?: 0L
+            val historical = historicalSessionId > 0L
+            val report = if (historical) {
+                vm.reportBySession(historicalSessionId)
+            } else {
+                vm.generateReport()
+            }
+            if (report == null) {
+                renderNoReport()
+            } else {
+                loadReport(report, historical)
+            }
         }
         viewLifecycleOwner.lifecycleScope.launch {
             vm.aiCoachUi.collect(::renderAiState)
         }
     }
 
-    private suspend fun loadReport(report: ReportEntity) {
+    private suspend fun loadReport(report: ReportEntity, historical: Boolean) {
         currentReport = report
+        if (historical) {
+            binding.pageHint.visibility = View.VISIBLE
+            binding.pageHint.text = getString(
+                R.string.p12_history_banner_fmt,
+                formatReportDate(report.generatedAtWall),
+            )
+        } else {
+            binding.pageHint.visibility = View.GONE
+        }
         vm.openAiReport(report.sessionId)
         val dashboard = vm.reportDashboard(report.sessionId)
         if (dashboard == null) {
             renderNoReport()
         } else {
             renderDashboard(dashboard)
+            if (historical) {
+                binding.pageStatus.text = getString(R.string.p12_history_page_status)
+            }
         }
         renderAiState(vm.aiCoachUi.value)
     }
@@ -263,15 +276,19 @@ class P12RoundReportPage : BasePageFragment() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val chartFrame = FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(180), 0.92f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(180), 1.08f)
         }
         val donut = ReportDonutView(ctx).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(168), dp(168), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            )
         }
         val center = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(dp(92), dp(92), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER)
         }
         val centerValue = TextView(ctx).apply {
             gravity = Gravity.CENTER
@@ -290,8 +307,8 @@ class P12RoundReportPage : BasePageFragment() {
         chartFrame.addView(center)
         val legend = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.08f)
-                .apply { marginStart = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.92f)
+                .apply { marginStart = dp(6) }
         }
         val detail = bodyText("", 11f, R.color.focusdu_ink_secondary)
         detail.setPadding(dp(10), dp(9), dp(10), dp(9))
@@ -1169,6 +1186,10 @@ class P12RoundReportPage : BasePageFragment() {
     private fun clockAt(startedAtWall: Long, offsetMs: Long): String =
         SimpleDateFormat("HH:mm", Locale.SIMPLIFIED_CHINESE).format(Date(startedAtWall + offsetMs))
 
+    private fun formatReportDate(wallMs: Long): String =
+        SimpleDateFormat(getString(R.string.p13_report_time_pattern), Locale.SIMPLIFIED_CHINESE)
+            .format(Date(wallMs))
+
     private fun roundedBackground(colorRes: Int, radiusDp: Int): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -1183,6 +1204,10 @@ class P12RoundReportPage : BasePageFragment() {
             setSize(dp(8), dp(8))
             setBounds(0, 0, dp(8), dp(8))
         }
+
+    companion object {
+        const val ARG_SESSION_ID = "report_session_id"
+    }
 }
 
 /** P13 历史趋势 —— R1 存储（T7-03 离线可用）：近 7 次折线（有效学习时长 / 风险率），零依赖自绘 */
