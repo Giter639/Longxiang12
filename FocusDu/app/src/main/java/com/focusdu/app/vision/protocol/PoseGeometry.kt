@@ -9,11 +9,12 @@ data class PoseVector3(
 /**
  * Upper-body geometry estimated by MediaPipe Pose world landmarks.
  *
- * [earShoulder] points from the shoulder midpoint toward the ear midpoint.
+ * [earShoulder] points from the shoulder midpoint toward the ear midpoint; null when both ears
+ * are not visible. Shoulder-axis geometry remains available independently of ear visibility.
  * [shoulderAxis] points from the user's left shoulder toward the right shoulder.
  */
 data class UpperBodyGeometry(
-    val earShoulder: PoseVector3,
+    val earShoulder: PoseVector3?,
     val shoulderAxis: PoseVector3,
     val shoulderWidthMeters: Float,
     val earMid: PoseVector3? = null,

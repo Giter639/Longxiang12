@@ -619,8 +619,8 @@ class P07VisionMonitorPage : BasePageFragment() {
                     state = ui.state,
                     pitchDeg = if (ui.baselineCalibrated) ui.relativeHeadPitchDeg else ui.headPitchDeg,
                     yawDeg = if (ui.baselineCalibrated) ui.relativeHeadYawDeg else ui.headYawDeg,
-                    forwardDeg = if (ui.upperBodyLeanValid) ui.upperBodyForwardDeg else 0f,
-                    shoulderTiltDeg = if (ui.upperBodyLeanValid) {
+                    forwardDeg = if (ui.upperBodyForwardValid) ui.upperBodyForwardDeg else 0f,
+                    shoulderTiltDeg = if (ui.upperBodyShoulderTiltValid) {
                         kotlin.math.abs(ui.upperBodyShoulderTiltDeg)
                     } else {
                         ui.shoulderTiltDeg

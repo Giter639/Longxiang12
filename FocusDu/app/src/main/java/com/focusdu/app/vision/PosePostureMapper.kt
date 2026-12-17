@@ -50,6 +50,7 @@ object PosePostureMapper {
         val shoulderDy = (rightShoulder.y() - leftShoulder.y()).toDouble()
         val shoulderTilt = Math.toDegrees(atan2(abs(shoulderDy), abs(shoulderDx))).toFloat()
 
+        val shoulderMidX = (leftShoulder.x() + rightShoulder.x()) / 2f
         val shoulderMidY = (leftShoulder.y() + rightShoulder.y()) / 2f
         val shoulderMidZ = (leftShoulder.z() + rightShoulder.z()) / 2f
         val shoulderWidth = sqrt(shoulderDx * shoulderDx + shoulderDy * shoulderDy).toFloat()
@@ -98,38 +99,49 @@ object PosePostureMapper {
             torsoLean != null || neckLean != null -> "partial"
             else -> "invalid"
         }
-        val upperBody = if (worldLandmarks.size > IDX_RIGHT_EAR) {
+        val shoulderMid = PoseVector3(
+            x = shoulderMidX,
+            y = shoulderMidY,
+            z = shoulderMidZ,
+        )
+        val shoulderAxis = if (shoulderWidth != null) {
+            PoseVector3(
+                x = (rightShoulder.x() - leftShoulder.x()).toFloat(),
+                y = (rightShoulder.y() - leftShoulder.y()).toFloat(),
+                z = (rightShoulder.z() - leftShoulder.z()).toFloat(),
+            )
+        } else {
+            null
+        }
+        val earMid = if (worldLandmarks.size > IDX_RIGHT_EAR) {
             val leftEar = worldLandmarks[IDX_LEFT_EAR]
             val rightEar = worldLandmarks[IDX_RIGHT_EAR]
-            if (minOf(landmarkConfidence(leftEar), landmarkConfidence(rightEar)) >= minConfidence &&
-                shoulderWidth != null
-            ) {
-                UpperBodyGeometry(
-                    earShoulder = PoseVector3(
-                        x = (leftEar.x() + rightEar.x()) / 2f - (leftShoulder.x() + rightShoulder.x()) / 2f,
-                        y = (leftEar.y() + rightEar.y()) / 2f - shoulderMidY,
-                        z = (leftEar.z() + rightEar.z()) / 2f - shoulderMidZ,
-                    ),
-                    shoulderAxis = PoseVector3(
-                        x = (rightShoulder.x() - leftShoulder.x()).toFloat(),
-                        y = (rightShoulder.y() - leftShoulder.y()).toFloat(),
-                        z = (rightShoulder.z() - leftShoulder.z()).toFloat(),
-                    ),
-                    shoulderWidthMeters = shoulderWidth,
-                    earMid = PoseVector3(
-                        x = (leftEar.x() + rightEar.x()) / 2f,
-                        y = (leftEar.y() + rightEar.y()) / 2f,
-                        z = (leftEar.z() + rightEar.z()) / 2f,
-                    ),
-                    shoulderMid = PoseVector3(
-                        x = (leftShoulder.x() + rightShoulder.x()) / 2f,
-                        y = shoulderMidY,
-                        z = shoulderMidZ,
-                    ),
+            if (minOf(landmarkConfidence(leftEar), landmarkConfidence(rightEar)) >= minConfidence) {
+                PoseVector3(
+                    x = (leftEar.x() + rightEar.x()) / 2f,
+                    y = (leftEar.y() + rightEar.y()) / 2f,
+                    z = (leftEar.z() + rightEar.z()) / 2f,
                 )
             } else {
                 null
             }
+        } else {
+            null
+        }
+        val upperBody = if (shoulderAxis != null && shoulderWidth != null) {
+            UpperBodyGeometry(
+                earShoulder = earMid?.let { ear ->
+                    PoseVector3(
+                        x = ear.x - shoulderMid.x,
+                        y = ear.y - shoulderMid.y,
+                        z = ear.z - shoulderMid.z,
+                    )
+                },
+                shoulderAxis = shoulderAxis,
+                shoulderWidthMeters = shoulderWidth,
+                earMid = earMid,
+                shoulderMid = shoulderMid,
+            )
         } else {
             null
         }

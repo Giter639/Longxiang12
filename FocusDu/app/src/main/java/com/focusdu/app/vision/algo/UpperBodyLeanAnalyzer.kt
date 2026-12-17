@@ -28,24 +28,25 @@ object UpperBodyLeanAnalyzer {
     )
 
     data class Result(
-        val forwardDeg: Float,
-        val sideDeg: Float,
-        val vectorAngleDeg: Float,
-        val shoulderTiltDeg: Float,
-        val valid: Boolean,
+        val forwardDeg: Float = 0f,
+        val sideDeg: Float = 0f,
+        val vectorAngleDeg: Float = 0f,
+        val shoulderTiltDeg: Float = 0f,
+        val forwardValid: Boolean = false,
+        val shoulderTiltValid: Boolean = false,
     )
 
     fun createBaseline(samples: List<UpperBodyGeometry>): Baseline? {
         val valid = samples.filter { geometry ->
-            length(geometry.earShoulder) > EPSILON &&
+            geometry.earShoulder?.let(::length)?.let { it > EPSILON } == true &&
                 length(geometry.shoulderAxis) > EPSILON &&
                 geometry.shoulderWidthMeters > EPSILON
         }
         if (valid.isEmpty()) return null
         val up = PoseVector3(
-            median(valid.map { it.earShoulder.x }),
-            median(valid.map { it.earShoulder.y }),
-            median(valid.map { it.earShoulder.z }),
+            median(valid.mapNotNull { it.earShoulder?.x }),
+            median(valid.mapNotNull { it.earShoulder?.y }),
+            median(valid.mapNotNull { it.earShoulder?.z }),
         ).normalized() ?: return null
         val rawSide = PoseVector3(
             median(valid.map { it.shoulderAxis.x }),
@@ -74,36 +75,38 @@ object UpperBodyLeanAnalyzer {
         current: UpperBodyGeometry,
         baseline: Baseline?,
     ): Result {
-        if (baseline == null) return Result(0f, 0f, 0f, 0f, false)
-        val currentUp = current.earShoulder.normalized() ?: return Result(0f, 0f, 0f, 0f, false)
-        val currentShoulderAxis = current.shoulderAxis.normalized()
-            ?: return Result(0f, 0f, 0f, 0f, false)
+        if (baseline == null) return Result()
         val baselineUp = PoseVector3(baseline.upX, baseline.upY, baseline.upZ)
         val side = PoseVector3(baseline.sideX, baseline.sideY, baseline.sideZ)
         val forward = PoseVector3(baseline.forwardX, baseline.forwardY, baseline.forwardZ)
-        val upComponent = currentUp.dot(baselineUp)
-        if (upComponent <= 0f) return Result(0f, 0f, 180f, 0f, false)
-        val forwardDeg = Math.toDegrees(
-            atan2(-currentUp.dot(forward), upComponent).toDouble(),
-        ).toFloat()
-        val sideDeg = Math.toDegrees(
-            atan2(currentUp.dot(side), upComponent).toDouble(),
-        ).toFloat()
-        val vectorAngle = Math.toDegrees(
-            acos(currentUp.dot(baselineUp).coerceIn(-1f, 1f).toDouble()),
-        ).toFloat()
-        val shoulderTiltDeg = signedShoulderTiltDeg(
-            currentShoulderAxis,
-            baselineUp,
-            side,
-            forward,
-        ) - baseline.shoulderTiltDeg
+        val shoulderTiltDeg = current.shoulderAxis.normalized()?.let { currentShoulderAxis ->
+            signedShoulderTiltDeg(
+                currentShoulderAxis,
+                baselineUp,
+                side,
+                forward,
+            ) - baseline.shoulderTiltDeg
+        }
+        val currentUp = current.earShoulder?.normalized()
+        val upComponent = currentUp?.dot(baselineUp) ?: 0f
+        val forwardUp = currentUp?.takeIf { upComponent > 0f }
+        val forwardDeg = forwardUp?.let { up ->
+            Math.toDegrees(atan2(-up.dot(forward), upComponent).toDouble()).toFloat()
+        } ?: 0f
+        val sideDeg = forwardUp?.let { up ->
+            Math.toDegrees(atan2(up.dot(side), upComponent).toDouble()).toFloat()
+        } ?: 0f
+        val vectorAngle = forwardUp?.let { up ->
+            Math.toDegrees(acos(up.dot(baselineUp).coerceIn(-1f, 1f).toDouble())).toFloat()
+        } ?: 0f
+        val forwardValid = forwardUp != null
         return Result(
             forwardDeg = forwardDeg,
             sideDeg = sideDeg,
             vectorAngleDeg = vectorAngle,
-            shoulderTiltDeg = shoulderTiltDeg,
-            valid = true,
+            shoulderTiltDeg = shoulderTiltDeg ?: 0f,
+            forwardValid = forwardValid,
+            shoulderTiltValid = shoulderTiltDeg != null,
         )
     }
 

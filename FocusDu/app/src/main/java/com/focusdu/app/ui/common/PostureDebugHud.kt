@@ -290,7 +290,7 @@ class PostureDebugHud(private val activity: Activity) {
                 ui.headPitchDeg,
                 ui.headYawDeg,
             )
-            if (ui.upperBodyLeanValid) {
+            if (ui.upperBodyForwardValid) {
                 lines += activity.getString(
                     R.string.debug_hud_forward_fmt,
                     ui.upperBodyForwardDeg,
@@ -305,7 +305,7 @@ class PostureDebugHud(private val activity: Activity) {
             } else {
                 lines += activity.getString(R.string.debug_hud_upperbody_unavailable)
             }
-            if (ui.upperBodyLeanValid) {
+            if (ui.upperBodyShoulderTiltValid) {
                 lines += activity.getString(
                     R.string.debug_hud_shoulder_fmt,
                     kotlin.math.abs(ui.upperBodyShoulderTiltDeg),
