@@ -82,4 +82,56 @@ class RestValidatorTest {
         assertTrue(v.lastCheck() == null)
         assertTrue(tracker.events.none { it.type == EventTypes.REST_VALIDATED })
     }
+
+    @Test
+    fun `休息期间息屏或切后台 也计入离开屏幕时长`() {
+        val clock = FakeMonotonicClock()
+        val tracker = FakeTracker()
+        val v = RestValidator(clock, tracker)
+
+        v.onPhase(Phase.BREAK, sessionId = 5L)
+        clock.advance(5_000L)
+        v.onScreenActive(false)                      // 息屏/切后台：相机停流，收不到视觉状态
+        clock.advance(65_000L)
+        v.onScreenActive(true)                       // 回到前台
+        clock.advance(5_000L)                        // 坐在屏幕前
+        v.onPhase(Phase.FINISHED, sessionId = 5L)
+
+        val r = v.lastCheck()!!
+        assertEquals(65_000L, r.awayMs)
+        assertTrue(r.effective)
+    }
+
+    @Test
+    fun `息屏与视觉离开重叠时不重复计时`() {
+        val clock = FakeMonotonicClock()
+        val tracker = FakeTracker()
+        val v = RestValidator(clock, tracker)
+
+        v.onPhase(Phase.BREAK, sessionId = 6L)
+        v.onVisionState(FusionState.AWAY)            // 离开画面 30 秒
+        clock.advance(30_000L)
+        v.onScreenActive(false)                      // 接着息屏 40 秒（同一段离屏）
+        clock.advance(40_000L)
+        v.onScreenActive(true)
+        v.onPhase(Phase.FINISHED, sessionId = 6L)
+
+        assertTrue(v.lastCheck()!!.awayMs in 69_000L..71_000L)
+    }
+
+    @Test
+    fun `休息中实时离屏时长随息屏增长`() {
+        val clock = FakeMonotonicClock()
+        val tracker = FakeTracker()
+        val v = RestValidator(clock, tracker)
+
+        v.onPhase(Phase.BREAK, sessionId = 7L)
+        v.onScreenActive(false)
+        clock.advance(42_000L)
+        assertEquals(42_000L, v.currentAwayMs())
+
+        v.onScreenActive(true)
+        clock.advance(10_000L)
+        assertEquals(42_000L, v.currentAwayMs())
+    }
 }

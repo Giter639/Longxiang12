@@ -147,6 +147,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // 休息期间回到前台：停止按“不在前台”累计离屏时长，改由视觉状态判定
+        (application as FocusDuApp).container.restValidator.onScreenActive(true)
+    }
+
+    override fun onStop() {
+        // 休息期间息屏/切后台：相机停流收不到视觉 AWAY，用“不在前台”计为离开屏幕
+        (application as FocusDuApp).container.restValidator.onScreenActive(false)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleNavExtra(intent)   // 通知点击的热启动跳转（singleTask 单实例）
