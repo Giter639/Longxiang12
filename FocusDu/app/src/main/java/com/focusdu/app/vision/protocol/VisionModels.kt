@@ -49,11 +49,23 @@ data class PoseKeyPointState(
     val available: Boolean,
 )
 
-/** X78：调试小窗/校准页用，仅记录上半身关键点可用性，不参与状态判定。 */
+/** X78/X80：Pose 诊断状态，仅用于调试小窗和 P03 提示，不参与状态判定。 */
+enum class PoseDiagnosticStatus {
+    NO_RESULT,
+    PERSON_DETECTED,
+    HOLDING_LAST,
+    NO_PERSON,
+    SCENE_NO_PERSON,
+}
+
 data class PoseDiagnostics(
-    val personDetected: Boolean = false,
+    val status: PoseDiagnosticStatus = PoseDiagnosticStatus.NO_RESULT,
     val keyPoints: List<PoseKeyPointState> = emptyList(),
 ) {
+    val personDetected: Boolean
+        get() = status == PoseDiagnosticStatus.PERSON_DETECTED ||
+            status == PoseDiagnosticStatus.HOLDING_LAST
+
     val missingPoints: List<PoseKeyPointState>
         get() = keyPoints.filter { !it.available }
 }

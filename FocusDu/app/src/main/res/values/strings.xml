@@ -490,7 +490,10 @@
     <string name="pose_diag_point_fmt">%1$s[%2$d] %3$.2f</string>
     <string name="pose_diag_missing_item_fmt">%1$s[%2$d](%3$.2f)</string>
     <string name="pose_diag_none">无</string>
-    <string name="pose_diag_no_person">未检测到人体</string>
+    <string name="pose_diag_no_result">Pose 暂无新结果</string>
+    <string name="pose_diag_holding_last">Pose 单帧未检出，沿用上一帧</string>
+    <string name="pose_diag_no_person">Pose 持续未检出人体</string>
+    <string name="pose_diag_scene_no_person">画面未检测到人体</string>
     <string name="pose_diag_unavailable">Pose 模型不可用</string>
     <string name="pose_diag_mock">Mock 模式无真实 Pose 关键点</string>
     <string name="pose_diag_point_nose">鼻</string>

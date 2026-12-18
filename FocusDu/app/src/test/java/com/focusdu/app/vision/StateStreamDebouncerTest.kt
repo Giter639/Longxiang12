@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.core.FakeMonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.PoseDiagnosticStatus
 import com.focusdu.app.vision.protocol.PoseDiagnostics
 import com.focusdu.app.vision.protocol.PoseKeyPoint
 import com.focusdu.app.vision.protocol.PoseKeyPointState
@@ -214,7 +215,7 @@ class StateStreamDebouncerTest {
         val clock = FakeMonotonicClock(1_000L)
         val d = StateStreamDebouncer(backgroundScope, clock)
         val diagnostics = PoseDiagnostics(
-            personDetected = true,
+            status = PoseDiagnosticStatus.PERSON_DETECTED,
             keyPoints = listOf(
                 PoseKeyPointState(PoseKeyPoint.RIGHT_SHOULDER, 0.2f, available = false),
             ),

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 class MainActivity : AppCompatActivity() {
 
     private var lastPhase: Phase? = null
+    private var pendingPhaseNavigation: Int? = null
     private lateinit var nav: androidx.navigation.NavController
     private lateinit var postureDebugHud: PostureDebugHud
 
@@ -137,20 +138,43 @@ class MainActivity : AppCompatActivity() {
 
                 when {
                     s.phase == Phase.BREAK && prev == Phase.FOCUS ->
-                        nav.navigate(R.id.p09RestPage)
+                        navigateForPhase(R.id.p09RestPage)
                     s.phase == Phase.FINISHED && prev == Phase.BREAK ->
-                        if (nav.currentDestination?.id != R.id.p12RoundReportPage) {
-                            nav.navigate(R.id.p12RoundReportPage)
-                        }
+                        navigateForPhase(R.id.p12RoundReportPage)
                 }
             }
         }
     }
 
+    /** 相位切换导航：退到后台/息屏时先记下，回到 onStart 再执行，避免在不可见状态直接操作导航。 */
+    private fun navigateForPhase(destinationId: Int) {
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            pendingPhaseNavigation = destinationId
+            return
+        }
+        navigateIfNeeded(destinationId)
+    }
+
+    private fun navigateIfNeeded(destinationId: Int) {
+        if (nav.currentDestination?.id == destinationId) return
+        nav.navigate(destinationId)
+    }
+
     override fun onStart() {
         super.onStart()
         // 休息期间回到前台：停止按“不在前台”累计离屏时长，改由视觉状态判定
-        (application as FocusDuApp).container.restValidator.onScreenActive(true)
+        val container = (application as FocusDuApp).container
+        container.restValidator.onScreenActive(true)
+        pendingPhaseNavigation?.let { dest ->
+            pendingPhaseNavigation = null
+            navigateIfNeeded(dest)
+        }
+        // 息屏/后台期间休息结束（进程被回收或 Activity 重建）：恢复后停在休息页时自动带到本轮报告
+        if (container.pomodoroEngine.state.value.phase == Phase.FINISHED &&
+            nav.currentDestination?.id == R.id.p09RestPage
+        ) {
+            navigateForPhase(R.id.p12RoundReportPage)
+        }
     }
 
     override fun onStop() {

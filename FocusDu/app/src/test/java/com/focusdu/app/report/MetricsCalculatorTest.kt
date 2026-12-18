@@ -93,4 +93,35 @@ class MetricsCalculatorTest {
         val m = MetricsCalculator.calculate(fixture(), sampleCount = 600)   // 一半样本
         assertEquals(0.5, m.completeness, 1e-9)
     }
+
+    @Test
+    fun `有休息校验结论时以校验的离屏时长为准且不重复计数`() {
+        val events = listOf(
+            event(0, EventTypes.FOCUS_START),
+            event(100_000, EventTypes.FOCUS_END, metricMs = 100_000),
+            event(100_001, EventTypes.BREAK_START),
+            event(163_000, EventTypes.STATE_SPAN, refId = "BREAK", metricMs = 63_000, detail = "AWAY"),
+            event(236_000, EventTypes.BREAK_END, metricMs = 136_000),
+            event(236_001, EventTypes.REST_VALIDATED, metricMs = 136_000, detail = "有效休息：离开屏幕 136 秒"),
+        )
+        val m = MetricsCalculator.calculate(events, sampleCount = 100)
+
+        assertEquals(136_000L, m.effectiveRestMs)
+        assertEquals(1, m.effectiveRestCount)
+    }
+
+    @Test
+    fun `休息校验未达有效时长时不计有效休息次数`() {
+        val events = listOf(
+            event(0, EventTypes.FOCUS_START),
+            event(100_000, EventTypes.FOCUS_END, metricMs = 100_000),
+            event(100_001, EventTypes.BREAK_START),
+            event(136_000, EventTypes.BREAK_END, metricMs = 36_000),
+            event(136_001, EventTypes.REST_VALIDATED, metricMs = 36_000, detail = "休息期间基本未离开屏幕"),
+        )
+        val m = MetricsCalculator.calculate(events, sampleCount = 100)
+
+        assertEquals(36_000L, m.effectiveRestMs)
+        assertEquals(0, m.effectiveRestCount)
+    }
 }

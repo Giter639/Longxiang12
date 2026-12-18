@@ -1,6 +1,7 @@
 package com.focusdu.app.vision
 
 import com.google.mediapipe.tasks.components.containers.Landmark
+import com.focusdu.app.vision.protocol.PoseDiagnosticStatus
 import com.focusdu.app.vision.protocol.PoseDiagnostics
 import com.focusdu.app.vision.protocol.PoseKeyPoint
 import com.focusdu.app.vision.protocol.PoseKeyPointState
@@ -152,9 +153,11 @@ object PosePostureMapper {
         worldLandmarks: List<Landmark>,
         minConfidence: Float = MIN_LANDMARK_CONFIDENCE,
     ): PoseDiagnostics {
-        if (worldLandmarks.isEmpty()) return PoseDiagnostics(personDetected = false)
+        if (worldLandmarks.isEmpty()) {
+            return PoseDiagnostics(status = PoseDiagnosticStatus.NO_PERSON)
+        }
         return PoseDiagnostics(
-            personDetected = true,
+            status = PoseDiagnosticStatus.PERSON_DETECTED,
             keyPoints = PoseKeyPoint.entries.map { keyPoint ->
                 val landmark = worldLandmarks.getOrNull(keyPoint.index)
                 val confidence = landmark?.let(::landmarkConfidence) ?: 0f
