@@ -45,6 +45,7 @@ import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionObjectMapper
 import com.focusdu.app.vision.protocol.UnknownReason
+import com.focusdu.app.vision.protocol.PoseDiagnosticStatus
 import com.focusdu.app.vision.protocol.PoseDiagnostics
 import com.focusdu.app.vision.protocol.FusionState
 import com.focusdu.app.vision.protocol.HybridRawFeatures
@@ -211,8 +212,7 @@ class MediaPipeVisionEngine(
     @Volatile private var latestFaceFps = 0f
     @Volatile private var cameraPlacementOverride: CameraPlacement? = null
 
-    private data class TimedPoseCandidate(
-        val tsMs: Long,
+    private data class PoseCandidate(
         val index: Int,
         val value: PosePostureMapper.BodyPosture,
         val points: List<KeyPoint>,
@@ -244,7 +244,7 @@ class MediaPipeVisionEngine(
     )
 
     private data class BodyCandidateEvaluation(
-        val raw: TimedPoseCandidate,
+        val raw: PoseCandidate,
         val embedding: FloatArray,
         val match: PrimaryIdentityGate.Match,
         val similarity: Float?,
@@ -254,16 +254,11 @@ class MediaPipeVisionEngine(
 
     private data class CandidateFrameChoice(
         val face: RawFaceCandidate?,
-        val body: TimedPoseCandidate?,
+        val body: PoseCandidate?,
         val pairing: PairStatus = PairStatus.OFF,
     )
 
-    @Volatile
-    private var latestPoseCandidates: List<TimedPoseCandidate> = emptyList()
-    @Volatile
-    private var latestPoseDiagnostics: PoseDiagnostics = PoseDiagnostics()
-    @Volatile
-    private var latestPoseDiagnosticsAtMs = -1L
+    private val poseResultTracker = PoseResultTracker<PoseCandidate>()
     private var lastPoseDetectAtMs = -1L
     private val poseRateWindow = FrameRateWindow()
 
@@ -272,6 +267,8 @@ class MediaPipeVisionEngine(
 
     @Volatile
     private var latestObjects: List<VisionObject> = emptyList()
+    @Volatile
+    private var latestObjectsReceivedAtMs = -1L
 
     @Volatile
     private var latestInputWidth = 0
@@ -437,8 +434,8 @@ class MediaPipeVisionEngine(
         sceneRiskEvidence.reset()
         poseRateWindow.reset()
         latestPoseFps = 0f
-        latestPoseDiagnostics = PoseDiagnostics()
-        latestPoseDiagnosticsAtMs = -1L
+        poseResultTracker.reset()
+        latestObjectsReceivedAtMs = -1L
     }
 
     // —— 帧处理：NV21 → Bitmap → FaceLandmarker
@@ -474,15 +471,16 @@ class MediaPipeVisionEngine(
     }
 
     private fun onPoseResult(result: PoseLandmarkerResult) {
+        val receivedAtMs = clock.nowMs()
         val resultTsMs = result.timestampMs()
         latestPoseFps = poseRateWindow.record(resultTsMs)
         val worlds = result.worldLandmarks()
         val normalized = result.landmarks()
         val placement = cameraPlacementOverride ?: CameraPlacement.fromStorage(baseline?.sceneTag)
         val diagnostics = worlds.take(cfg.maxPoseCandidates).map(PosePostureMapper::diagnose)
-        latestPoseDiagnostics = diagnostics.firstOrNull() ?: PoseDiagnostics(personDetected = false)
-        latestPoseDiagnosticsAtMs = resultTsMs
-        latestPoseCandidates = buildList {
+        val resultDiagnostics = diagnostics.firstOrNull()
+            ?: PoseDiagnostics(status = PoseDiagnosticStatus.NO_PERSON)
+        val candidates = buildList {
             worlds.forEachIndexed { index, world ->
                 if (index >= cfg.maxPoseCandidates) return@forEachIndexed
                 val body = PosePostureMapper.measure(
@@ -501,17 +499,23 @@ class MediaPipeVisionEngine(
                 }
                 val bodyAnchor = BodyAnchorMapper.measure(points, latestInputWidth, latestInputHeight)
                 add(
-                    TimedPoseCandidate(
-                        tsMs = resultTsMs,
+                    PoseCandidate(
                         index = index,
                         value = body,
                         points = points,
                         bodyAnchor = bodyAnchor,
-                        diagnostics = diagnostics.getOrElse(index) { PoseDiagnostics() },
+                        diagnostics = diagnostics.getOrElse(index) {
+                            PoseDiagnostics(status = PoseDiagnosticStatus.NO_PERSON)
+                        },
                     ),
                 )
             }
         }
+        poseResultTracker.onPoseResult(
+            receivedAtMs = receivedAtMs,
+            diagnostics = resultDiagnostics,
+            candidates = candidates,
+        )
     }
 
     private fun onObjectResult(result: ObjectDetectorResult) {
@@ -533,6 +537,7 @@ class MediaPipeVisionEngine(
                 atMs = result.timestampMs(),
             )
         })
+        latestObjectsReceivedAtMs = clock.nowMs()
     }
 
     private fun nv21ToBitmap(frame: CameraFrame): Bitmap? = try {
@@ -558,14 +563,7 @@ class MediaPipeVisionEngine(
         val tsMs = result.timestampMs()
         latestFaceFps = faceRateWindow.record(tsMs)
         val faceCandidates = buildFaceCandidates(result)
-        val poseCandidates = latestPoseCandidates.filter {
-            tsMs - it.tsMs in 0..BODY_POSTURE_FRESH_MS
-        }
-        val freshPoseDiagnostics = if (tsMs - latestPoseDiagnosticsAtMs in 0..BODY_POSTURE_FRESH_MS) {
-            latestPoseDiagnostics
-        } else {
-            PoseDiagnostics()
-        }
+        val nowMs = clock.nowMs()
         val objectFreshMs = maxOf(
             OBJECT_FRESH_MS,
             (if (calibrationModeEnabled) cfg.calibrationObjectIntervalMs else cfg.objectIntervalMs) * 2L,
@@ -574,6 +572,22 @@ class MediaPipeVisionEngine(
         val personObjects = freshObjects.filter { it.label == "person" }
         val personCount = personObjects.size
         val objectsAtMs = personObjects.maxOfOrNull { it.atMs } ?: 0L
+        val scenePersonCount = if (
+            latestObjectsReceivedAtMs >= 0 &&
+            nowMs - latestObjectsReceivedAtMs <= objectFreshMs
+        ) {
+            latestObjects.count { it.label == "person" }
+        } else {
+            0
+        }
+        val resolvedPose = poseResultTracker.resolve(
+            nowMs = nowMs,
+            allowHold = !calibrationModeEnabled && !identityEnrollmentEnabled,
+            sceneHasPerson = faceCandidates.isNotEmpty() || scenePersonCount > 0,
+        )
+        val poseCandidates = resolvedPose.candidates
+        val framePoseDiagnostics = resolvedPose.diagnostics
+        val usingHeldPoseCandidates = resolvedPose.usingHeldCandidates
 
         val baselineSnapshot = baseline
         val baseProfile = if (identityEnrollmentEnabled) {
@@ -641,7 +655,11 @@ class MediaPipeVisionEngine(
                     noseShoulderDropRatio = body?.noseShoulderDropRatio,
                     shoulderWidthMeters = body?.shoulderWidthMeters,
                     poseQuality = body?.quality ?: "invalid",
-                    poseDiagnostics = selectedBody?.diagnostics ?: freshPoseDiagnostics,
+                    poseDiagnostics = if (usingHeldPoseCandidates) {
+                        framePoseDiagnostics
+                    } else {
+                        selectedBody?.diagnostics ?: framePoseDiagnostics
+                    },
                     objects = personObjects,
                     objectDetectorAvailable = objectDetector != null,
                     primaryIdentityObservation = identityObservation,
@@ -997,7 +1015,11 @@ class MediaPipeVisionEngine(
                 noseShoulderDropRatio = body?.noseShoulderDropRatio,
                 shoulderWidthMeters = body?.shoulderWidthMeters,
                 poseQuality = body?.quality ?: "invalid",
-                poseDiagnostics = selectedBody?.diagnostics ?: freshPoseDiagnostics,
+                poseDiagnostics = if (usingHeldPoseCandidates) {
+                    framePoseDiagnostics
+                } else {
+                    selectedBody?.diagnostics ?: framePoseDiagnostics
+                },
                 objects = debugObjects,
                 objectDetectorAvailable = objectDetector != null,
                 phoneRiskEvidence = phoneRiskEvidence,
@@ -1076,7 +1098,7 @@ class MediaPipeVisionEngine(
     private fun buildEnrollmentObservation(
         tsMs: Long,
         face: RawFaceCandidate?,
-        body: TimedPoseCandidate?,
+        body: PoseCandidate?,
         personCount: Int,
         objectsAtMs: Long,
     ): PrimaryIdentityObservation {
@@ -1143,9 +1165,9 @@ class MediaPipeVisionEngine(
     // Recheck geometry even between embedding updates and in low-FPS mode.
     private fun pairCandidates(
         face: RawFaceCandidate?,
-        bodyWhenFaceMissing: TimedPoseCandidate?,
+        bodyWhenFaceMissing: PoseCandidate?,
         faces: List<RawFaceCandidate>,
-        poses: List<TimedPoseCandidate>,
+        poses: List<PoseCandidate>,
     ): CandidateFrameChoice {
         if (face == null) return CandidateFrameChoice(null, bodyWhenFaceMissing, PairStatus.NO_FACE)
         if (poses.isEmpty()) return CandidateFrameChoice(face, null, PairStatus.NO_POSE)
@@ -1167,11 +1189,11 @@ class MediaPipeVisionEngine(
     private fun evaluateAndSelectCandidates(
         tsMs: Long,
         faceCandidates: List<RawFaceCandidate>,
-        poseCandidates: List<TimedPoseCandidate>,
+        poseCandidates: List<PoseCandidate>,
         profile: PrimaryIdentityProfile,
         allowSecondCandidate: Boolean,
         fallbackFace: RawFaceCandidate?,
-        fallbackBody: TimedPoseCandidate?,
+        fallbackBody: PoseCandidate?,
     ): CandidateFrameChoice {
         val bitmap = latestInputBitmap
         val faceLimit = if (allowSecondCandidate) cfg.maxFaceCandidates else 1
@@ -1384,14 +1406,14 @@ class MediaPipeVisionEngine(
     }
 
     private fun chooseBodyByPosition(
-        candidates: List<TimedPoseCandidate>,
+        candidates: List<PoseCandidate>,
         profile: PrimaryIdentityProfile?,
-    ): TimedPoseCandidate? = orderBodyCandidates(candidates, profile).firstOrNull()
+    ): PoseCandidate? = orderBodyCandidates(candidates, profile).firstOrNull()
 
     private fun orderBodyCandidates(
-        candidates: List<TimedPoseCandidate>,
+        candidates: List<PoseCandidate>,
         profile: PrimaryIdentityProfile?,
-    ): List<TimedPoseCandidate> {
+    ): List<PoseCandidate> {
         if (candidates.size <= 1) return candidates
         val reference = lastPrimaryBodyCenter ?: profile?.bodyAnchor?.let {
             Point2(it.centerX, it.centerY)
@@ -1655,7 +1677,6 @@ class MediaPipeVisionEngine(
 
     private companion object {
         const val FACE_GRACE_MS = 10_000L // 人脸短暂丢失时保持在场，防离座误判（遮挡/低头出画）
-        const val BODY_POSTURE_FRESH_MS = 1_000L
         const val POSE_INTERVAL_MS = 250L
         const val OBJECT_FRESH_MS = 1_000L
         const val TAG = "FocusDuVision"
