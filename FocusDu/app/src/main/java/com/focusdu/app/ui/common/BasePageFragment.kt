@@ -163,6 +163,8 @@ abstract class BasePageFragment : Fragment(R.layout.fragment_page) {
     protected fun addButtonRow(into: LinearLayout = binding.pageBody): LinearLayout {
         val row = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
+            // 关闭默认的文字基线对齐：不同行数的按钮按各自顶边/高度对齐，不被基线上下错开
+            isBaselineAligned = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
