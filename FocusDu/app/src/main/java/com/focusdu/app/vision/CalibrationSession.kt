@@ -67,7 +67,7 @@ class CalibrationSession(
     data class Config(
         val requiredFrames: Int = BaselineCalculator.MIN_VALID_FRAMES,
         val requiredActiveMs: Long = 5_000,
-        val maxActiveMs: Long = 10_000,
+        val maxActiveMs: Long = 15_000, // X79：12.5fps 设备采满 150 帧约需 12 秒
         val startupGraceMs: Long = 1_500,
         val frameTimeoutMs: Long = 1_000,
         val sampleTimeoutMs: Long = 1_500,

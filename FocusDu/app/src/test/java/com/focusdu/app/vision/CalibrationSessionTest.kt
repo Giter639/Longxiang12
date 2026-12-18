@@ -299,12 +299,12 @@ class CalibrationSessionTest {
     }
 
     @Test
-    fun insufficientFramesFailsAfterTenActiveSeconds() {
+    fun insufficientFramesFailsAfterFifteenActiveSeconds() {
         val clock = FakeMonotonicClock()
         val session = CalibrationSession(clock)
         session.start(clock.nowMs())
 
-        repeat(80) { index ->
+        repeat(120) { index ->
             clock.advance(125)
             if (index % 4 == 0) {
                 session.onVisionSample(sample(clock.nowMs()))
@@ -315,6 +315,22 @@ class CalibrationSessionTest {
 
         val state = session.state.value as CalibrationState.Failed
         assertEquals(CalibrationIssue.INSUFFICIENT_FRAMES, state.reason)
+    }
+
+    @Test
+    fun calibrationAtTwelvePointFiveFpsCompletesWithinFifteenSeconds() {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        session.start(clock.nowMs())
+
+        repeat(150) {
+            clock.advance(80)
+            session.onVisionSample(sample(clock.nowMs()))
+            session.onFrame(frame(clock.nowMs()))
+            session.tick()
+        }
+
+        assertEquals(CalibrationState.Saving, session.state.value)
     }
 
     @Test

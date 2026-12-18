@@ -599,7 +599,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private companion object {
-        /** 校准取流帧率。20fps 下 150 帧约 7.5 秒，落在 5–10 秒窗口并留出模型处理余量。 */
+        /** 校准取流帧率。20fps 下 150 帧约 7.5 秒；低帧率设备最长允许 15 秒完成。 */
         const val CALIBRATION_TARGET_FPS = 20
         const val CALIBRATION_TICK_MS = 250L
 

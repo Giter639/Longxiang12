@@ -37,6 +37,7 @@ import com.focusdu.app.vision.CameraStatus
 import com.focusdu.app.vision.PersonalBaseline
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.VisionEngineMode
+import com.focusdu.app.vision.protocol.UnknownReason
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import android.os.Handler
@@ -764,8 +765,15 @@ class P07VisionMonitorPage : BasePageFragment() {
             R.string.focus_camera_placement_fmt,
             getString(vm.activeCameraPlacement.value.labelRes),
         )
-        val runtimeInfo = "$modeText\n$placementText"
         val unknownReason = resolveUnknownReason(ui, camera, calibration)
+        val calibrationText = if (
+            calibration.needsRecalibration && unknownReason != UnknownReason.STALE_CALIBRATION
+        ) {
+            "\n" + getString(R.string.camera_calibration_status_moved)
+        } else {
+            ""
+        }
+        val runtimeInfo = "$modeText\n$placementText$calibrationText"
         if (unknownReason != null) {
             return "${unknownStateLabel(requireContext(), unknownReason)}\n$runtimeInfo"
         }
