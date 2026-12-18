@@ -2,6 +2,7 @@ package com.focusdu.app.ui.common
 
 import android.content.Context
 import com.focusdu.app.R
+import com.focusdu.app.vision.protocol.PoseDiagnosticStatus
 import com.focusdu.app.vision.protocol.PoseDiagnostics
 import com.focusdu.app.vision.protocol.PoseKeyPoint
 
@@ -11,37 +12,50 @@ internal fun poseDiagnosticLines(
     diagnostics: PoseDiagnostics,
 ): List<String> {
     when (backend.lowercase()) {
-        "unavailable" -> return listOf(
-            context.getString(
-                R.string.pose_diag_missing_fmt,
-                context.getString(R.string.pose_diag_unavailable),
-            ),
+        "unavailable" -> return listOf(context.getString(R.string.pose_diag_unavailable))
+        "mock" -> return listOf(context.getString(R.string.pose_diag_mock))
+    }
+    return when (diagnostics.status) {
+        PoseDiagnosticStatus.NO_RESULT -> listOf(context.getString(R.string.pose_diag_no_result))
+        PoseDiagnosticStatus.NO_PERSON -> listOf(context.getString(R.string.pose_diag_no_person))
+        PoseDiagnosticStatus.SCENE_NO_PERSON -> listOf(
+            context.getString(R.string.pose_diag_scene_no_person),
         )
 
-        "mock" -> return listOf(
+        PoseDiagnosticStatus.HOLDING_LAST -> buildList {
+            if (diagnostics.keyPoints.isNotEmpty()) add(posePointsLine(context, diagnostics))
+            add(context.getString(R.string.pose_diag_holding_last))
+        }
+
+        PoseDiagnosticStatus.PERSON_DETECTED -> if (diagnostics.keyPoints.isEmpty()) {
+            listOf(context.getString(R.string.pose_diag_no_result))
+        } else {
+            listOf(
+                posePointsLine(context, diagnostics),
+                context.getString(
+                    R.string.pose_diag_missing_fmt,
+                    poseMissingPointsText(context, diagnostics),
+                ),
+            )
+        }
+    }
+}
+
+private fun posePointsLine(context: Context, diagnostics: PoseDiagnostics): String =
+    context.getString(
+        R.string.pose_diag_points_fmt,
+        diagnostics.keyPoints.joinToString(" · ") { state ->
             context.getString(
-                R.string.pose_diag_missing_fmt,
-                context.getString(R.string.pose_diag_mock),
-            ),
-        )
-    }
-    if (!diagnostics.personDetected || diagnostics.keyPoints.isEmpty()) {
-        return listOf(
-            context.getString(
-                R.string.pose_diag_missing_fmt,
-                context.getString(R.string.pose_diag_no_person),
-            ),
-        )
-    }
-    val points = diagnostics.keyPoints.joinToString(" · ") { state ->
-        context.getString(
-            R.string.pose_diag_point_fmt,
-            poseKeyPointLabel(context, state.keyPoint),
-            state.keyPoint.index,
-            state.confidence,
-        )
-    }
-    val missing = diagnostics.missingPoints.takeIf { it.isNotEmpty() }
+                R.string.pose_diag_point_fmt,
+                poseKeyPointLabel(context, state.keyPoint),
+                state.keyPoint.index,
+                state.confidence,
+            )
+        },
+    )
+
+private fun poseMissingPointsText(context: Context, diagnostics: PoseDiagnostics): String =
+    diagnostics.missingPoints.takeIf { it.isNotEmpty() }
         ?.joinToString("、") { state ->
             context.getString(
                 R.string.pose_diag_missing_item_fmt,
@@ -51,11 +65,6 @@ internal fun poseDiagnosticLines(
             )
         }
         ?: context.getString(R.string.pose_diag_none)
-    return listOf(
-        context.getString(R.string.pose_diag_points_fmt, points),
-        context.getString(R.string.pose_diag_missing_fmt, missing),
-    )
-}
 
 private fun poseKeyPointLabel(context: Context, point: PoseKeyPoint): String = context.getString(
     when (point) {

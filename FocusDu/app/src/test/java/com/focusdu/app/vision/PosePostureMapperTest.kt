@@ -1,6 +1,7 @@
 package com.focusdu.app.vision
 
 import com.google.mediapipe.tasks.components.containers.Landmark
+import com.focusdu.app.vision.protocol.PoseDiagnosticStatus
 import com.focusdu.app.vision.protocol.PoseKeyPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -190,6 +191,7 @@ class PosePostureMapperTest {
         val diagnostics = PosePostureMapper.diagnose(points)
 
         assertTrue(diagnostics.personDetected)
+        assertEquals(PoseDiagnosticStatus.PERSON_DETECTED, diagnostics.status)
         assertEquals(
             listOf(PoseKeyPoint.RIGHT_EAR, PoseKeyPoint.RIGHT_SHOULDER),
             diagnostics.missingPoints.map { it.keyPoint },
@@ -212,6 +214,7 @@ class PosePostureMapperTest {
         val diagnostics = PosePostureMapper.diagnose(points)
 
         assertTrue(diagnostics.personDetected)
+        assertEquals(PoseDiagnosticStatus.PERSON_DETECTED, diagnostics.status)
         assertEquals(7, diagnostics.keyPoints.size)
         assertTrue(diagnostics.missingPoints.isEmpty())
     }
@@ -221,6 +224,7 @@ class PosePostureMapperTest {
         val diagnostics = PosePostureMapper.diagnose(emptyList())
 
         assertFalse(diagnostics.personDetected)
+        assertEquals(PoseDiagnosticStatus.NO_PERSON, diagnostics.status)
         assertTrue(diagnostics.missingPoints.isEmpty())
     }
 
