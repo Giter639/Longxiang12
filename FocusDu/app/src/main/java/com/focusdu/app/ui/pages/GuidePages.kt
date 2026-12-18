@@ -19,6 +19,7 @@ import com.focusdu.app.ui.common.AppSessionViewModel
 import com.focusdu.app.ui.common.BasePageFragment
 import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.PlacementDiagramView
+import com.focusdu.app.ui.common.poseDiagnosticLines
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.StateStreamDebouncer
@@ -479,10 +480,12 @@ class P03CalibrationPage : BasePageFragment() {
         }.also { it.isEnabled = false }
 
         viewLifecycleOwner.lifecycleScope.launch {
-            vm.calibration.collect { state ->
+            kotlinx.coroutines.flow.combine(vm.calibration, vm.visionUi) { state, ui ->
+                state to ui
+            }.collect { (state, ui) ->
                 startButton.isEnabled = state !is CalibrationState.Saving
                 nextButton?.isEnabled = state is CalibrationState.Completed
-                binding.pageStatus.text = when (state) {
+                val statusText = when (state) {
                     CalibrationState.Idle -> getString(R.string.p03_idle)
                     is CalibrationState.Running -> runningText(state)
                     CalibrationState.Saving -> getString(R.string.p03_saving)
@@ -496,6 +499,12 @@ class P03CalibrationPage : BasePageFragment() {
                     is CalibrationState.Failed -> {
                         getString(R.string.p03_failed, issueText(state.reason))
                     }
+                }
+                binding.pageStatus.text = if (state is CalibrationState.Running) {
+                    val poseLine = poseDiagnosticLine(ui)
+                    if (poseLine.isNullOrBlank()) statusText else "$statusText\n$poseLine"
+                } else {
+                    statusText
                 }
             }
         }
@@ -548,6 +557,11 @@ class P03CalibrationPage : BasePageFragment() {
                 issue,
             )
         }
+    }
+
+    private fun poseDiagnosticLine(ui: StateStreamDebouncer.UiState): String? {
+        val live = ui as? StateStreamDebouncer.UiState.Live ?: return null
+        return poseDiagnosticLines(requireContext(), live.poseBackend, live.poseDiagnostics).lastOrNull()
     }
 
     private fun issueText(issue: CalibrationIssue): String = getString(
