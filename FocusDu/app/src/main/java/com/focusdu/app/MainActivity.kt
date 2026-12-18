@@ -148,7 +148,9 @@ class MainActivity : AppCompatActivity() {
 
     /** 相位切换导航：退到后台/息屏时先记下，回到 onStart 再执行，避免在不可见状态直接操作导航。 */
     private fun navigateForPhase(destinationId: Int) {
-        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) ||
+            supportFragmentManager.isStateSaved
+        ) {
             pendingPhaseNavigation = destinationId
             return
         }
@@ -169,11 +171,13 @@ class MainActivity : AppCompatActivity() {
             pendingPhaseNavigation = null
             navigateIfNeeded(dest)
         }
-        // 息屏/后台期间休息结束（进程被回收或 Activity 重建）：恢复后停在休息页时自动带到本轮报告
+        // 息屏/后台期间休息结束（进程被回收或 Activity 重建）：恢复后停在休息页时自动带到本轮报告。
+        // 这里直接导航：Android 10+ 上 ON_START 在 onStart 返回后才派发，
+        // 走 navigateForPhase 会被当成“还没到前台”而永远挂起。
         if (container.pomodoroEngine.state.value.phase == Phase.FINISHED &&
             nav.currentDestination?.id == R.id.p09RestPage
         ) {
-            navigateForPhase(R.id.p12RoundReportPage)
+            navigateIfNeeded(R.id.p12RoundReportPage)
         }
     }
 
