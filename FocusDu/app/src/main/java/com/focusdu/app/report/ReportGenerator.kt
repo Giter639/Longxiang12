@@ -34,13 +34,11 @@ class ReportGenerator(
         val session = db.sessionDao().byId(sessionId) ?: return null
         if (session.outcome == null) return null
         val t0 = clock.nowMs()
-        val events = db.trackEventDao().bySession(sessionId)
+        val events = sessionEvents(sessionId)
         if (events.isEmpty()) return null
         val sampleCount = db.visionSampleDao().countForSession(sessionId)
 
-        val m = MetricsCalculator.calculate(events.map {
-            TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
-        }, sampleCount)
+        val m = MetricsCalculator.calculate(events, sampleCount)
 
         val entity = ReportEntity(
             sessionId = sessionId,
@@ -70,15 +68,26 @@ class ReportGenerator(
 
     suspend fun report(sessionId: Long): ReportEntity? = db.reportDao().bySession(sessionId)
 
+    /**
+     * 本轮埋点 = 已落盘事件 ∪ 进程内镜像。休息结束时 REST_VALIDATED 刚 log、可能还没落盘，
+     * 而报告由前台服务在 FINISHED 瞬间触发生成，只读库会漏掉它。
+     */
+    private suspend fun sessionEvents(sessionId: Long): List<TrackEvent> {
+        val fromDb = db.trackEventDao().bySession(sessionId).map {
+            TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
+        }
+        return mergeSessionEvents(fromDb, inMemoryEvents(sessionId))
+    }
+
+    private fun inMemoryEvents(sessionId: Long): List<TrackEvent> =
+        runCatching { tracker.sessionEvents(sessionId) }.getOrDefault(emptyList())
+
     /** P12 数据可视化页所需的同口径结构化数据；不从展示字符串反解析。 */
     suspend fun dashboard(sessionId: Long): ReportDashboardData? {
         val report = db.reportDao().bySession(sessionId) ?: return null
         val session = db.sessionDao().byId(sessionId) ?: return null
-        val eventEntities = db.trackEventDao().bySession(sessionId)
-        if (eventEntities.isEmpty()) return null
-        val events = eventEntities.map {
-            TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
-        }
+        val events = sessionEvents(sessionId)
+        if (events.isEmpty()) return null
         val sampleCount = db.visionSampleDao().countForSession(sessionId)
         val metrics = MetricsCalculator.calculate(events, sampleCount).withStoredReliability(report)
         val history = db.reportDao().recent(8).filter {
@@ -99,11 +108,8 @@ class ReportGenerator(
     /** Minimal, de-identified report context for the opt-in DeepSeek report action. */
     suspend fun coachContext(sessionId: Long): CoachReportContext? {
         val report = db.reportDao().bySession(sessionId) ?: return null
-        val eventEntities = db.trackEventDao().bySession(sessionId)
-        if (eventEntities.isEmpty()) return null
-        val events = eventEntities.map {
-            TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
-        }
+        val events = sessionEvents(sessionId)
+        if (events.isEmpty()) return null
         val sampleCount = db.visionSampleDao().countForSession(sessionId)
         val calculated = MetricsCalculator.calculate(events, sampleCount)
         val metrics = calculated.withStoredReliability(report)
@@ -120,9 +126,7 @@ class ReportGenerator(
 
     suspend fun buildSections(sessionId: Long): List<ReportSection> {
         val session = db.sessionDao().byId(sessionId)
-        val events = db.trackEventDao().bySession(sessionId).map {
-            TrackEvent(it.sessionId, it.atMs, it.type, it.refId, it.metricMs, it.detail)
-        }
+        val events = sessionEvents(sessionId)
         val sampleCount = db.visionSampleDao().countForSession(sessionId)
         val calculated = MetricsCalculator.calculate(events, sampleCount)
         val stored = db.reportDao().bySession(sessionId)
@@ -168,8 +172,7 @@ class ReportGenerator(
             "60 秒内恢复 ${m.improvementCount} 次（改善率 ${(m.improvementRate * 100).roundToInt()}%）",
         ))
 
-        val restCheck = tracker.sessionEvents(sessionId)
-            .lastOrNull { it.type == EventTypes.REST_VALIDATED }?.detail
+        val restCheck = events.lastOrNull { it.type == EventTypes.REST_VALIDATED }?.detail
         sections += ReportSection("休息恢复", buildList {
             add("休息 ${fmtMin(m.breakMs)}，有效休息 ${m.effectiveRestCount} 次")
             restCheck?.let { add("恢复校验：$it") }
@@ -247,3 +250,7 @@ class ReportGenerator(
         }
     }
 }
+
+/** 已落盘事件在前，补上只存在于内存镜像的事件（刚 log 还没落盘）；同一事件不重复。 */
+internal fun mergeSessionEvents(fromDb: List<TrackEvent>, inMemory: List<TrackEvent>): List<TrackEvent> =
+    (fromDb + inMemory).distinct()

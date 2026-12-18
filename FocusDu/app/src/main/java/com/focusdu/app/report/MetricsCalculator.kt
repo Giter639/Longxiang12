@@ -55,8 +55,11 @@ object MetricsCalculator {
         var awayMs = 0L
         var highRiskMs = 0L
         var breakMs = 0L
-        var effectiveRestCount = 0
-        var effectiveRestMs = 0L
+        var breakSpanRestMs = 0L
+        var breakSpanRestCount = 0
+        var validatedRestMs = 0L
+        var validatedRestCount = 0
+        var hasRestValidated = false
         var reminderCount = 0
         var improvementCount = 0
         val missing = mutableListOf<String>()
@@ -89,20 +92,28 @@ object MetricsCalculator {
                         }
                         "BREAK" -> {
                             if (state in MetricDefs.REST_AWAY_STATES && e.metricMs >= MetricDefs.EFFECTIVE_REST_MIN_MS) {
-                                effectiveRestCount++
-                                effectiveRestMs += e.metricMs
+                                breakSpanRestCount++
+                                breakSpanRestMs += e.metricMs
                             }
                         }
                     }
                 }
                 EventTypes.REMINDER_SHOWN -> reminderCount++
                 EventTypes.RISK_CLEARED -> if (e.metricMs in 0..MetricDefs.IMPROVE_WINDOW_MS) improvementCount++
-                EventTypes.REST_VALIDATED -> effectiveRestCount++
+                EventTypes.REST_VALIDATED -> {
+                    // X76 起休息离屏时长还包含息屏/切后台，由 RestValidator 结算后写入 REST_VALIDATED；
+                    // 该事件存在时以它为准，避免与 BREAK 视觉段重复计数或口径不一致。
+                    hasRestValidated = true
+                    val away = e.metricMs.coerceAtLeast(0)
+                    validatedRestMs += away
+                    if (away >= MetricDefs.EFFECTIVE_REST_MIN_MS) validatedRestCount++
+                }
                 EventTypes.PERMISSION_STATE -> if (e.detail?.endsWith("拒绝") == true) missing += e.detail!!
             }
         }
 
-        // 休息段内起身（离屏/离开）也是有效休息证据，前面已按 BREAK 段统计；补上 FOCUS 段的 SEDENTARY 无需计入休息
+        val effectiveRestMs = if (hasRestValidated) validatedRestMs else breakSpanRestMs
+        val effectiveRestCount = if (hasRestValidated) validatedRestCount else breakSpanRestCount
         val effectiveStudy = (focusMs - highRiskMs).coerceAtLeast(0)
         val riskRate = if (focusMs > 0) highRiskMs.toDouble() / focusMs else 0.0
         val improvementRate = if (reminderCount > 0) improvementCount.toDouble() / reminderCount else -1.0
