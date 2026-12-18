@@ -35,9 +35,31 @@ class UnknownReasonUiTest {
     }
 
     @Test
-    fun `stale calibration overrides a live state`() {
+    fun `stale calibration does not override a defined live state`() {
         val reason = resolveUnknownReason(
             ui = live(FusionState.NORMAL),
+            camera = CameraStatus(CameraState.STREAMING),
+            calibration = CameraCalibrationStatus(hasBaseline = true, needsRecalibration = true),
+        )
+
+        assertNull(reason)
+    }
+
+    @Test
+    fun `specific unknown reason has priority over stale calibration`() {
+        val reason = resolveUnknownReason(
+            ui = live(FusionState.UNKNOWN, UnknownReason.FACE_OCCLUDED),
+            camera = CameraStatus(CameraState.STREAMING),
+            calibration = CameraCalibrationStatus(hasBaseline = true, needsRecalibration = true),
+        )
+
+        assertEquals(UnknownReason.FACE_OCCLUDED, reason)
+    }
+
+    @Test
+    fun `stale calibration remains fallback when unknown state has no specific reason`() {
+        val reason = resolveUnknownReason(
+            ui = live(FusionState.UNKNOWN),
             camera = CameraStatus(CameraState.STREAMING),
             calibration = CameraCalibrationStatus(hasBaseline = true, needsRecalibration = true),
         )
@@ -56,7 +78,10 @@ class UnknownReasonUiTest {
         assertNull(reason)
     }
 
-    private fun live(state: FusionState) = StateStreamDebouncer.UiState.Live(
+    private fun live(
+        state: FusionState,
+        unknownReason: UnknownReason? = null,
+    ) = StateStreamDebouncer.UiState.Live(
         state = state,
         stateLabel = state.label,
         conf = 0.95f,
@@ -71,5 +96,6 @@ class UnknownReasonUiTest {
         offScreenRatio = 0f,
         sinceMs = 0L,
         updatedAtMs = 1L,
+        unknownReason = unknownReason,
     )
 }

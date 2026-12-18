@@ -239,7 +239,7 @@ class PostureDebugHud(private val activity: Activity) {
             pairing.visibility = View.GONE
             collapsedObjects.text = activity.getString(R.string.debug_hud_scene_waiting)
         }
-        details.text = buildDetails(ui, camera, sourceText, performance, mode, unknownReason)
+        details.text = buildDetails(ui, camera, sourceText, performance, mode, calibration, unknownReason)
         applyExpandedVisibility()
         if (shown) card.post { clampPosition() }
     }
@@ -289,6 +289,7 @@ class PostureDebugHud(private val activity: Activity) {
         sourceText: String,
         performance: PerformanceSnapshot,
         mode: VisionEngineMode,
+        calibration: CameraCalibrationStatus,
         unknownReason: UnknownReason?,
     ): CharSequence {
         val lines = mutableListOf<String>()
@@ -299,6 +300,9 @@ class PostureDebugHud(private val activity: Activity) {
             )
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
             lines.addAll(poseDiagnosticLines(activity, ui.poseBackend, ui.poseDiagnostics))
+            if (calibration.needsRecalibration && unknownReason != UnknownReason.STALE_CALIBRATION) {
+                lines += activity.getString(R.string.camera_calibration_status_moved)
+            }
             lines += activity.getString(R.string.debug_hud_attention_fmt, ui.attentionState)
             lines += identityFilterLine(ui.identityFilter)
             if (!ui.objectDetectorAvailable) {
@@ -433,6 +437,9 @@ class PostureDebugHud(private val activity: Activity) {
             }
             lines += status
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
+            if (calibration.needsRecalibration && unknownReason != UnknownReason.STALE_CALIBRATION) {
+                lines += activity.getString(R.string.camera_calibration_status_moved)
+            }
             lines += activity.getString(
                 R.string.debug_hud_camera_fmt,
                 cameraLabel(camera.state),

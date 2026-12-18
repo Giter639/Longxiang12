@@ -20,11 +20,13 @@ fun resolveUnknownReason(
     if (ui is StateStreamDebouncer.UiState.Interrupted) {
         return ui.reason
     }
-    if (calibration.needsRecalibration) {
-        return UnknownReason.STALE_CALIBRATION
-    }
     if (ui is StateStreamDebouncer.UiState.Live && ui.state == FusionState.UNKNOWN) {
-        return ui.unknownReason ?: UnknownReason.UNDEFINED_STATE
+        return ui.unknownReason
+            ?: if (calibration.needsRecalibration) {
+                UnknownReason.STALE_CALIBRATION
+            } else {
+                UnknownReason.UNDEFINED_STATE
+            }
     }
     return null
 }

@@ -433,7 +433,7 @@ class P02PositioningPage : BasePageFragment() {
         (value * resources.displayMetrics.density).toInt()
 }
 
-/** P03 校准采集（5–10s） —— R3 实现（T1-02 采集 / T1-03 质量校验，验收采集成功率 ≥95%） */
+/** P03 校准采集（5–15s） —— R3 实现（T1-02 采集 / T1-03 质量校验，验收采集成功率 ≥95%） */
 class P03CalibrationPage : BasePageFragment() {
     override val ownerTag: String
         get() = getString(R.string.p03_owner)
