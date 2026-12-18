@@ -60,6 +60,9 @@ data class IdentityFilterTelemetry(
     val bodySimilarity: Float? = null,
     val anchorStatus: AnchorStatus = AnchorStatus.UNAVAILABLE,
     val reason: String = "off",
+    val faceId: Int? = null,
+    val poseId: Int? = null,
+    val pairing: PairStatus = PairStatus.OFF,
 )
 
 data class SimilarityTransform(

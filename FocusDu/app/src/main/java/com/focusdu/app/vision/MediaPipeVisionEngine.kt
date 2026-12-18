@@ -27,6 +27,9 @@ import com.focusdu.app.vision.identity.AdaptiveBodyTemplate
 import com.focusdu.app.vision.identity.BodyAnchor
 import com.focusdu.app.vision.identity.BodyAnchorMapper
 import com.focusdu.app.vision.identity.FaceAlignment
+import com.focusdu.app.vision.identity.FacePosePairing
+import com.focusdu.app.vision.identity.PairStatus
+import com.focusdu.app.vision.identity.PersonBoxRoles
 import com.focusdu.app.vision.identity.IdentityEmbeddingExtractor
 import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import com.focusdu.app.vision.identity.IdentityTemporalWindow
@@ -213,6 +216,7 @@ class MediaPipeVisionEngine(
         val tsMs: Long,
         val index: Int,
         val value: PosePostureMapper.BodyPosture,
+        val points: List<KeyPoint>,
         val bodyAnchor: BodyAnchor? = null,
     )
 
@@ -251,6 +255,7 @@ class MediaPipeVisionEngine(
     private data class CandidateFrameChoice(
         val face: RawFaceCandidate?,
         val body: TimedPoseCandidate?,
+        val pairing: PairStatus = PairStatus.OFF,
     )
 
     @Volatile
@@ -465,23 +470,18 @@ class MediaPipeVisionEngine(
                     worldLandmarks = world,
                     cameraPlacement = placement,
                 ) ?: return@forEachIndexed
-                val bodyAnchor = normalized.getOrNull(index)?.let { landmarks ->
-                    BodyAnchorMapper.measure(
-                        landmarks.map { landmark ->
-                            KeyPoint(
-                                x = landmark.x(),
-                                y = landmark.y(),
-                                confidence = minOf(
-                                    landmark.visibility().orElse(1f),
-                                    landmark.presence().orElse(1f),
-                                ).coerceIn(0f, 1f),
-                            )
-                        },
-                        latestInputWidth,
-                        latestInputHeight,
+                val points = normalized.getOrNull(index).orEmpty().map { landmark ->
+                    KeyPoint(
+                        x = landmark.x(),
+                        y = landmark.y(),
+                        confidence = minOf(
+                            landmark.visibility().orElse(1f),
+                            landmark.presence().orElse(1f),
+                        ).coerceIn(0f, 1f),
                     )
                 }
-                add(TimedPoseCandidate(resultTsMs, index, body, bodyAnchor))
+                val bodyAnchor = BodyAnchorMapper.measure(points, latestInputWidth, latestInputHeight)
+                add(TimedPoseCandidate(resultTsMs, index, body, points, bodyAnchor))
             }
         }
     }
@@ -608,7 +608,7 @@ class MediaPipeVisionEngine(
                 )
             }
 
-            activeProfile != null -> CandidateFrameChoice(fallbackFace, fallbackBody)
+            activeProfile != null -> pairCandidates(fallbackFace, fallbackBody, faceCandidates, poseCandidates)
             else -> CandidateFrameChoice(faceCandidates.firstOrNull(), poseCandidates.firstOrNull())
         }
 
@@ -652,6 +652,16 @@ class MediaPipeVisionEngine(
             personObjects = personObjects,
             currentFaceMatch = currentFaceIdentityMatch,
             currentBodyMatch = currentBodyIdentityMatch,
+        )
+        val telemetry = identityAcceptance.telemetry.copy(
+            faceId = selectedFace?.index?.plus(1),
+            poseId = selectedBody?.index?.plus(1),
+            pairing = choice.pairing,
+        )
+        val debugObjects = PersonBoxRoles.assign(
+            freshObjects, telemetry,
+            selectedFace?.nose(), selectedBody?.points.orEmpty(),
+            faceCandidates.filter { it !== selectedFace }.mapNotNull { it.nose() },
         )
         val strongPrimaryEvidence = identityAcceptance.faceAccepted ||
             identityAcceptance.bodyAccepted
@@ -902,7 +912,7 @@ class MediaPipeVisionEngine(
                 noseShoulderDropRatio = body?.noseShoulderDropRatio,
                 shoulderWidthMeters = body?.shoulderWidthMeters,
                 poseQuality = body?.quality ?: "invalid",
-                objects = freshObjects,
+                objects = debugObjects,
                 objectDetectorAvailable = objectDetector != null,
                 phoneRiskEvidence = phoneRiskEvidence,
                 hybridFeatures = hybridFeatures,
@@ -912,7 +922,9 @@ class MediaPipeVisionEngine(
                 } else {
                     null
                 },
-                identityFilter = identityAcceptance.telemetry,
+                identityFilter = telemetry.copy(ignoredPeople = debugObjects.count {
+                    it.role == com.focusdu.app.vision.protocol.PersonRole.BACKGROUND
+                }),
             ),
         )
     }
@@ -1039,6 +1051,33 @@ class MediaPipeVisionEngine(
         }
     }
 
+    private fun RawFaceCandidate.nose(): Point2? = landmarks.getOrNull(1)?.let { Point2(it.x(), it.y()) }
+
+    // FaceLandmarker and PoseLandmarker use independent, frame-local indices.
+    // Recheck geometry even between embedding updates and in low-FPS mode.
+    private fun pairCandidates(
+        face: RawFaceCandidate?,
+        bodyWhenFaceMissing: TimedPoseCandidate?,
+        faces: List<RawFaceCandidate>,
+        poses: List<TimedPoseCandidate>,
+    ): CandidateFrameChoice {
+        if (face == null) return CandidateFrameChoice(null, bodyWhenFaceMissing, PairStatus.NO_FACE)
+        if (poses.isEmpty()) return CandidateFrameChoice(face, null, PairStatus.NO_POSE)
+        val geometry = faces.mapNotNull { candidate ->
+            val points = candidate.landmarks
+            if (points.size <= 454) return@mapNotNull null
+            fun point(i: Int) = Point2(points[i].x(), points[i].y())
+            FacePosePairing.Face(
+                candidate.index, point(1), point(234), point(454),
+                points.maxOf { it.x() } - points.minOf { it.x() },
+                points.maxOf { it.y() } - points.minOf { it.y() },
+            )
+        }
+        if (geometry.size != faces.size) return CandidateFrameChoice(face, null, PairStatus.INSUFFICIENT)
+        val result = FacePosePairing.select(face.index, geometry, poses.map { FacePosePairing.Pose(it.index, it.points) })
+        return CandidateFrameChoice(face, poses.firstOrNull { it.index == result.poseIndex }, result.status)
+    }
+
     private fun evaluateAndSelectCandidates(
         tsMs: Long,
         faceCandidates: List<RawFaceCandidate>,
@@ -1052,7 +1091,6 @@ class MediaPipeVisionEngine(
         val faceLimit = if (allowSecondCandidate) cfg.maxFaceCandidates else 1
         val bodyLimit = if (allowSecondCandidate) cfg.maxPoseCandidates else 1
         val facePool = orderFaceCandidates(faceCandidates, profile).take(faceLimit)
-        val bodyPool = orderBodyCandidates(poseCandidates, profile).take(bodyLimit)
 
         val faceEvals = facePool.mapNotNull { candidate ->
             val transform = buildFaceTransform(candidate, bitmap) ?: return@mapNotNull null
@@ -1092,6 +1130,24 @@ class MediaPipeVisionEngine(
                 ),
             )
         }
+        val bestFaceIndex = PrimaryCandidateSelector.choose(
+            faceEvals.map { eval ->
+                PrimaryCandidateSelector.Candidate(
+                    index = eval.raw.index,
+                    match = eval.match,
+                    similarity = eval.similarity,
+                    anchorOk = eval.anchorOk,
+                    continuity = eval.continuity,
+                )
+            },
+        )?.index
+        val selectedFaceEval = faceEvals.firstOrNull { it.raw.index == bestFaceIndex }
+        val choice = pairCandidates(selectedFaceEval?.raw ?: fallbackFace, fallbackBody, faceCandidates, poseCandidates)
+        val bodyPool = if (choice.face == null) {
+            orderBodyCandidates(poseCandidates, profile).take(bodyLimit)
+        } else {
+            listOfNotNull(choice.body)
+        }
         val bodyEvals = bodyPool.mapNotNull { candidate ->
             val anchor = candidate.bodyAnchor ?: return@mapNotNull null
             val embedding = bitmap?.let { identityExtractor.extractBody(it, anchor) }
@@ -1127,17 +1183,6 @@ class MediaPipeVisionEngine(
             )
         }
 
-        val bestFaceIndex = PrimaryCandidateSelector.choose(
-            faceEvals.map { eval ->
-                PrimaryCandidateSelector.Candidate(
-                    index = eval.raw.index,
-                    match = eval.match,
-                    similarity = eval.similarity,
-                    anchorOk = eval.anchorOk,
-                    continuity = eval.continuity,
-                )
-            },
-        )?.index
         val bestBodyIndex = PrimaryCandidateSelector.choose(
             bodyEvals.map { eval ->
                 PrimaryCandidateSelector.Candidate(
@@ -1149,7 +1194,6 @@ class MediaPipeVisionEngine(
                 )
             },
         )?.index
-        val selectedFaceEval = faceEvals.firstOrNull { it.raw.index == bestFaceIndex }
         val selectedBodyEval = bodyEvals.firstOrNull { it.raw.index == bestBodyIndex }
         lastSelectedFaceMatch = selectedFaceEval?.match ?: PrimaryIdentityGate.Match.UNCERTAIN
         lastSelectedFaceCenter = selectedFaceEval?.raw?.let { candidate ->
@@ -1182,12 +1226,10 @@ class MediaPipeVisionEngine(
                 }
             }
         }
-        maybeAdaptBodyTemplate(selectedFaceEval, selectedBodyEval)
-
-        return CandidateFrameChoice(
-            face = selectedFaceEval?.raw ?: fallbackFace,
-            body = selectedBodyEval?.raw ?: fallbackBody,
-        )
+        if (choice.pairing == PairStatus.MATCHED && selectedBodyEval?.match == PrimaryIdentityGate.Match.MATCH) {
+            maybeAdaptBodyTemplate(selectedFaceEval, selectedBodyEval)
+        }
+        return choice.copy(body = selectedBodyEval?.raw ?: choice.body)
     }
 
     private fun maybeAdaptBodyTemplate(
@@ -1292,7 +1334,6 @@ class MediaPipeVisionEngine(
         currentFaceMatch: PrimaryIdentityGate.Match,
         currentBodyMatch: PrimaryIdentityGate.Match,
     ): IdentityAcceptance {
-        val personCount = personObjects.size
         if (profile == null) {
             return IdentityAcceptance(
                 faceAccepted = rawFacePresent,
@@ -1324,7 +1365,7 @@ class MediaPipeVisionEngine(
             )
         val bodyCacheFresh = lastBodyIdentityAtMs >= 0L &&
             tsMs - lastBodyIdentityAtMs <= cfg.identityDecisionFreshMs
-        val bodyAccepted = when {
+        val bodyAccepted = rawBodyPresent && when {
             bodyModelAvailable && profile.bodyEmbedding != null ->
                 bodyCacheFresh &&
                     lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH &&
@@ -1351,8 +1392,6 @@ class MediaPipeVisionEngine(
             identityMatched = faceAccepted || bodyAccepted,
         )
 
-        val primaryAccepted = faceAccepted || bodyAccepted || weakPersonMatched
-        val ignoredPeople = (personCount - if (primaryAccepted) 1 else 0).coerceAtLeast(0)
         val reason = when {
             faceAccepted && bodyAccepted -> "face_body_match"
             faceAccepted -> if (!faceModelAvailable) "face_geometry_fallback" else "face_match"
@@ -1374,9 +1413,8 @@ class MediaPipeVisionEngine(
                 enabled = true,
                 faceAccepted = faceAccepted,
                 bodyAccepted = bodyAccepted,
-                ignoredPeople = ignoredPeople,
-                faceSimilarity = lastFaceIdentitySimilarity.takeIf { faceCacheFresh },
-                bodySimilarity = lastBodyIdentitySimilarity.takeIf { bodyCacheFresh },
+                faceSimilarity = lastFaceIdentitySimilarity.takeIf { faceCacheFresh && rawFacePresent },
+                bodySimilarity = lastBodyIdentitySimilarity.takeIf { bodyCacheFresh && rawBodyPresent },
                 anchorStatus = anchorStatus,
                 reason = reason,
             ),
