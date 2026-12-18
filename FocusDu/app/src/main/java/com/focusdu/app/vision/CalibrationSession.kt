@@ -68,6 +68,7 @@ class CalibrationSession(
         val requiredFrames: Int = BaselineCalculator.MIN_VALID_FRAMES,
         val requiredActiveMs: Long = 5_000,
         val maxActiveMs: Long = 10_000,
+        val startupGraceMs: Long = 1_500,
         val frameTimeoutMs: Long = 1_000,
         val sampleTimeoutMs: Long = 1_500,
         val issueConfirmMs: Long = 400,
@@ -84,8 +85,9 @@ class CalibrationSession(
     private var startedAtMs = 0L
     private var activeValidMs = 0L
     private var lastTickMs = 0L
-    private var lastFrameAtMs = 0L
-    private var lastVisionSampleAtMs = 0L
+    private var lastFrameReceivedAtMs = MISSING_RECEIVED_AT_MS
+    private var lastVisionSampleCapturedAtMs = Long.MIN_VALUE
+    private var lastVisionSampleReceivedAtMs = MISSING_RECEIVED_AT_MS
     private var latestSample: VisionSample? = null
     private var candidateIssue: CalibrationIssue? = null
     private var candidateSinceMs = 0L
@@ -101,8 +103,9 @@ class CalibrationSession(
         lastIdentityAtMs = Long.MIN_VALUE
         activeValidMs = 0L
         lastTickMs = nowMs
-        lastFrameAtMs = nowMs
-        lastVisionSampleAtMs = 0L
+        lastFrameReceivedAtMs = MISSING_RECEIVED_AT_MS
+        lastVisionSampleCapturedAtMs = Long.MIN_VALUE
+        lastVisionSampleReceivedAtMs = MISSING_RECEIVED_AT_MS
         latestSample = null
         candidateIssue = CalibrationIssue.STREAM_INTERRUPTED
         candidateSinceMs = nowMs
@@ -112,22 +115,24 @@ class CalibrationSession(
 
     fun onFrame(frame: CameraFrame) {
         if (!running || frame.tsMs < startedAtMs) return
-        lastFrameAtMs = frame.tsMs
-        val issue = currentRawIssue(frame.tsMs, frame.isDeviceMoving)
-        updateIssue(issue, frame.tsMs)
+        val nowMs = clock.nowMs()
+        lastFrameReceivedAtMs = nowMs
+        val issue = currentRawIssue(nowMs, frame.isDeviceMoving)
+        updateIssue(issue, nowMs)
         if (issue == null) {
             latestSample?.toCalibrationFeatures()?.let { frames.add(it) }
         }
-        publish(frame.tsMs)
+        publish(nowMs)
     }
 
     fun onVisionSample(sample: VisionSample) {
-        if (!running || sample.tsMs < startedAtMs || sample.tsMs < lastVisionSampleAtMs) return
+        if (!running || sample.tsMs < startedAtMs || sample.tsMs < lastVisionSampleCapturedAtMs) return
+        val nowMs = clock.nowMs()
         latestSample = sample
-        lastVisionSampleAtMs = sample.tsMs
-        val cameraMoving = latestFrameMoving
-        val issue = currentRawIssue(sample.tsMs, cameraMoving)
-        updateIssue(issue, sample.tsMs)
+        lastVisionSampleCapturedAtMs = sample.tsMs
+        lastVisionSampleReceivedAtMs = nowMs
+        val issue = currentRawIssue(nowMs, latestFrameMoving)
+        updateIssue(issue, nowMs)
         // 身份推理是低频的，等下一张相机帧再读可能已被普通分析样本覆盖。
         val observation = sample.primaryIdentityObservation
         if (issue == null && observation != null && observation.tsMs in startedAtMs..sample.tsMs &&
@@ -136,7 +141,7 @@ class CalibrationSession(
             identity.add(observation)
             lastIdentityAtMs = observation.tsMs
         }
-        publish(sample.tsMs)
+        publish(nowMs)
     }
 
     /** ViewModel 每 250ms 调用一次，用于识别断流并在异常暂停时停止累计时长。 */
@@ -215,8 +220,10 @@ class CalibrationSession(
             !sample.conf.isFinite() || sample.conf < BaselineCalculator.MIN_VALID_CONF ||
                 !sample.faceScale.isFinite() || sample.faceScale <= 0f -> CalibrationIssue.LOW_CONFIDENCE
             cameraMoving -> CalibrationIssue.CAMERA_MOVING
-            nowMs - lastFrameAtMs > config.frameTimeoutMs ||
-                nowMs - lastVisionSampleAtMs > config.sampleTimeoutMs ->
+            lastFrameReceivedAtMs == MISSING_RECEIVED_AT_MS ||
+                lastVisionSampleReceivedAtMs == MISSING_RECEIVED_AT_MS ||
+                nowMs - lastFrameReceivedAtMs > config.frameTimeoutMs ||
+                nowMs - lastVisionSampleReceivedAtMs > config.sampleTimeoutMs ->
                 CalibrationIssue.STREAM_INTERRUPTED
             else -> null
         }
@@ -227,12 +234,21 @@ class CalibrationSession(
             candidateIssue = issue
             candidateSinceMs = nowMs
         }
+        val startupGraceActive = nowMs - startedAtMs < config.startupGraceMs &&
+            lastVisionSampleReceivedAtMs == MISSING_RECEIVED_AT_MS
+        val visibleCandidate = if (
+            startupGraceActive && issue == CalibrationIssue.STREAM_INTERRUPTED
+        ) {
+            null
+        } else {
+            issue
+        }
         visibleIssue = when {
-            issue == null -> null
-            issue != visibleIssue -> {
-                if (nowMs - candidateSinceMs >= config.issueConfirmMs) issue else visibleIssue
+            visibleCandidate == null -> null
+            visibleCandidate != visibleIssue -> {
+                if (nowMs - candidateSinceMs >= config.issueConfirmMs) visibleCandidate else visibleIssue
             }
-            else -> issue
+            else -> visibleCandidate
         }
     }
 
@@ -274,5 +290,6 @@ class CalibrationSession(
 
     private companion object {
         const val MAX_TICK_STEP_MS = 500L
+        const val MISSING_RECEIVED_AT_MS = Long.MIN_VALUE
     }
 }

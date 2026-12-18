@@ -42,6 +42,12 @@ interface VisionEngine {
 
     /** X71：校准期间临时指定机位方向；null 表示使用当前基线保存的机位模式。 */
     fun setCameraPlacementOverride(placement: CameraPlacement?) {}
+
+    /**
+     * P03 校准专用模式：降低目标检测频率，并跳过眨眼、困倦、注意力、离屏、融合等
+     * 非校准计算；只在采集校准所需的人脸、姿态、身份和多人保护结果时开启。
+     */
+    fun setCalibrationModeEnabled(enabled: Boolean) {}
 }
 
 /**

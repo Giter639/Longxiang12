@@ -99,6 +99,7 @@ class MediaPipeVisionEngine(
         val objectModelAssetPath: String = "efficientdet_lite0.tflite",
         val objectScoreThreshold: Float = 0.4f,
         val objectIntervalMs: Long = 500L,
+        val calibrationObjectIntervalMs: Long = 1_000L,
         val confidence: Float = 0.95f,          // 管线健康即输出高置信，缺席用 facePresent 表达
         val lookAwayYawDeg: Float = 20f,        // 逐帧原始离屏判定（喂 OffScreenTracker 平滑）
         val lookDownPitchDeg: Float = 25f,
@@ -165,6 +166,9 @@ class MediaPipeVisionEngine(
 
     @Volatile
     private var identityEnrollmentEnabled = false
+
+    @Volatile
+    private var calibrationModeEnabled = false
 
     @Volatile
     private var latestInputBitmap: Bitmap? = null
@@ -358,16 +362,24 @@ class MediaPipeVisionEngine(
         baseline = b
         cameraPlacementOverride = null
         distanceMonitor = b?.let { DistanceMonitor(it).also { m -> m.reset() } }
+        resetRuntimeTrackers()
+        resetIdentityTracking()
+        clearAdaptiveProfile()
+    }
+
+    private fun resetRuntimeTrackers() {
         postureDetector.reset()
+        blinkCounter.reset()
         drowsinessDetector.reset()
         faceLossHeadDown.reset()
         offScreenTracker.reset()
+        sittingMonitor.reset()
+        fusion.reset()
+        sceneRiskEvidence.reset()
         attentionTracker.reset()
         headStabilityEma = 1f
         lastHeadPitch = 0f
         lastHeadYaw = 0f
-        resetIdentityTracking()
-        clearAdaptiveProfile()
     }
 
     override fun setIdentityEnrollmentEnabled(enabled: Boolean) {
@@ -375,6 +387,12 @@ class MediaPipeVisionEngine(
         identityEnrollmentEnabled = enabled
         resetIdentityTracking()
         clearAdaptiveProfile()
+    }
+
+    override fun setCalibrationModeEnabled(enabled: Boolean) {
+        if (calibrationModeEnabled == enabled) return
+        calibrationModeEnabled = enabled
+        if (!enabled) resetRuntimeTrackers()
     }
 
     override fun setTemporaryPrimaryIdentity(profile: PrimaryIdentityProfile?) {
@@ -435,7 +453,12 @@ class MediaPipeVisionEngine(
             val poseImage: MPImage = BitmapImageBuilder(bitmap).build()
             pose.detectAsync(poseImage, detectTs)
         }
-        objectDetector?.takeIf { detectTs - lastObjectDetectAtMs >= cfg.objectIntervalMs }?.let { detector ->
+        val objectIntervalMs = if (calibrationModeEnabled) {
+            cfg.calibrationObjectIntervalMs
+        } else {
+            cfg.objectIntervalMs
+        }
+        objectDetector?.takeIf { detectTs - lastObjectDetectAtMs >= objectIntervalMs }?.let { detector ->
             lastObjectDetectAtMs = detectTs
             val objectImage: MPImage = BitmapImageBuilder(bitmap).build()
             detector.detectAsync(objectImage, detectTs)
@@ -518,7 +541,11 @@ class MediaPipeVisionEngine(
         val poseCandidates = latestPoseCandidates.filter {
             tsMs - it.tsMs in 0..BODY_POSTURE_FRESH_MS
         }
-        val freshObjects = latestObjects.filter { tsMs - it.atMs in 0..OBJECT_FRESH_MS }
+        val objectFreshMs = maxOf(
+            OBJECT_FRESH_MS,
+            (if (calibrationModeEnabled) cfg.calibrationObjectIntervalMs else cfg.objectIntervalMs) * 2L,
+        )
+        val freshObjects = latestObjects.filter { tsMs - it.atMs in 0..objectFreshMs }
         val personObjects = freshObjects.filter { it.label == "person" }
         val personCount = personObjects.size
         val objectsAtMs = personObjects.maxOfOrNull { it.atMs } ?: 0L
@@ -530,6 +557,73 @@ class MediaPipeVisionEngine(
             temporaryPrimaryIdentity ?: baselineSnapshot?.primaryIdentity
         }
         val activeProfile = if (identityEnrollmentEnabled) null else effectiveProfile(baseProfile)
+        val shouldInferIdentity = (activeProfile != null || identityEnrollmentEnabled) &&
+            (lastIdentityInferenceAtMs < 0L ||
+                tsMs - lastIdentityInferenceAtMs >= cfg.identityIntervalMs)
+
+        // P03 校准只消费人脸、Pose、身份模板和多人保护，跳过眨眼/困倦/注意力/离屏/融合/影子特征等计算。
+        if (calibrationModeEnabled) {
+            val selectedFace = faceCandidates.firstOrNull()
+            val selectedBody = poseCandidates.firstOrNull()
+            var identityObservation: PrimaryIdentityObservation? = null
+            if (identityEnrollmentEnabled && shouldInferIdentity) {
+                lastIdentityInferenceAtMs = tsMs
+                identityObservation = buildEnrollmentObservation(
+                    tsMs = tsMs,
+                    face = selectedFace,
+                    body = selectedBody,
+                    personCount = personCount,
+                    objectsAtMs = objectsAtMs,
+                )
+            }
+            val facePresent = selectedFace != null
+            val rawLum = selectedFace?.lum ?: currentLumStats(null)
+            val lum = if (facePresent) rawLum else rawLum.copy(lumFace = 0f)
+            val body = selectedBody?.value
+            flow.tryEmit(
+                VisionSample(
+                    tsMs = tsMs,
+                    seq = tsMs,
+                    facePresent = facePresent,
+                    conf = cfg.confidence,
+                    faceScale = if (facePresent) selectedFace?.scale ?: 0f else 0f,
+                    headPitchDeg = if (facePresent) selectedFace?.rawPitch ?: 0f else 0f,
+                    headYawDeg = if (facePresent) selectedFace?.rawYaw ?: 0f else 0f,
+                    headForwardDeg = body?.forwardLeanDeg ?: 0f,
+                    shoulderTiltDeg = body?.shoulderTiltDeg ?: 0f,
+                    eyeOpenRatio = 0f,
+                    blinkRatePerMin = 0f,
+                    mouthOpenRatio = 0f,
+                    lumFace = lum.lumFace,
+                    lumDesktop = lum.lumDesktop,
+                    lumBackground = lum.lumBackground,
+                    overexposureRatio = lum.overexposureRatio,
+                    leftRightDelta = lum.leftRightDelta,
+                    lightClass = "normal",
+                    atDesk = facePresent || body != null,
+                    offScreenRatio = 0f,
+                    headStability = headStabilityEma,
+                    distanceBand = "normal",
+                    postureEvent = "none",
+                    upperBodyGeometry = body?.upperBody,
+                    attentionState = "unknown",
+                    drowsiness = "none",
+                    state = FusionState.UNKNOWN,
+                    postureConfidence = body?.confidence ?: 0f,
+                    poseFps = latestPoseFps,
+                    poseBackend = poseBackend,
+                    earShoulderLeanDeg = body?.earShoulderLeanDeg,
+                    noseShoulderDropRatio = body?.noseShoulderDropRatio,
+                    shoulderWidthMeters = body?.shoulderWidthMeters,
+                    poseQuality = body?.quality ?: "invalid",
+                    objects = personObjects,
+                    objectDetectorAvailable = objectDetector != null,
+                    primaryIdentityObservation = identityObservation,
+                ),
+            )
+            return
+        }
+
         val multiCandidatesPresent = faceCandidates.size > 1 ||
             poseCandidates.size > 1 ||
             personCount > 1
@@ -538,10 +632,6 @@ class MediaPipeVisionEngine(
             effectiveFps = minOf(latestCameraFps, latestFaceFps),
             minFps = cfg.multiCandidateMinCameraFps,
         )
-        val shouldInferIdentity = (activeProfile != null || identityEnrollmentEnabled) &&
-            (lastIdentityInferenceAtMs < 0L ||
-                tsMs - lastIdentityInferenceAtMs >= cfg.identityIntervalMs)
-
         val fallbackFace = chooseFaceByPosition(faceCandidates, activeProfile)
         val fallbackBody = chooseBodyByPosition(poseCandidates, activeProfile)
         var identityObservation: PrimaryIdentityObservation? = null
