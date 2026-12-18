@@ -1,9 +1,12 @@
 package com.focusdu.app.vision
 
 import com.google.mediapipe.tasks.components.containers.Landmark
+import com.focusdu.app.vision.protocol.PoseKeyPoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Optional
 
@@ -171,6 +174,54 @@ class PosePostureMapperTest {
 
         assertEquals("full", body!!.quality)
         assertEquals(true, body.hipVisible)
+    }
+
+    @Test
+    fun `诊断列出低于阈值或缺失的上半身关键点`() {
+        val points = pose(
+            leftShoulder = landmark(-0.2f, 0f, 0f),
+            rightShoulder = landmark(0.2f, 0f, 0f, visibility = 0.2f),
+            leftHip = landmark(-0.15f, 1f, 0f, visibility = 0.1f),
+            rightHip = landmark(0.15f, 1f, 0f, visibility = 0.1f),
+            leftEar = landmark(-0.08f, -0.4f, 0f),
+            rightEar = landmark(0.08f, -0.4f, 0f, visibility = 0.1f),
+        )
+
+        val diagnostics = PosePostureMapper.diagnose(points)
+
+        assertTrue(diagnostics.personDetected)
+        assertEquals(
+            listOf(PoseKeyPoint.RIGHT_EAR, PoseKeyPoint.RIGHT_SHOULDER),
+            diagnostics.missingPoints.map { it.keyPoint },
+        )
+        assertEquals(0.1f, diagnostics.missingPoints[0].confidence, 0.001f)
+        assertEquals(0.2f, diagnostics.missingPoints[1].confidence, 0.001f)
+    }
+
+    @Test
+    fun `七个上半身关键点都有效时不报告缺失`() {
+        val points = pose(
+            leftShoulder = landmark(-0.2f, 0f, 0f),
+            rightShoulder = landmark(0.2f, 0f, 0f),
+            leftHip = landmark(-0.15f, 1f, 0f, visibility = 0.1f),
+            rightHip = landmark(0.15f, 1f, 0f, visibility = 0.1f),
+            leftEar = landmark(-0.08f, -0.4f, 0f),
+            rightEar = landmark(0.08f, -0.4f, 0f),
+        )
+
+        val diagnostics = PosePostureMapper.diagnose(points)
+
+        assertTrue(diagnostics.personDetected)
+        assertEquals(7, diagnostics.keyPoints.size)
+        assertTrue(diagnostics.missingPoints.isEmpty())
+    }
+
+    @Test
+    fun `没有人体关键点时诊断报告未检测到人体`() {
+        val diagnostics = PosePostureMapper.diagnose(emptyList())
+
+        assertFalse(diagnostics.personDetected)
+        assertTrue(diagnostics.missingPoints.isEmpty())
     }
 
     private fun pose(

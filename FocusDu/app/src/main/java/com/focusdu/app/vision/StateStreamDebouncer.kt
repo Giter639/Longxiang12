@@ -2,6 +2,7 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.core.MonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.PoseDiagnostics
 import com.focusdu.app.vision.protocol.UnknownReason
 import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.identity.IdentityFilterTelemetry
@@ -73,6 +74,7 @@ class StateStreamDebouncer(
             val noseShoulderDropRatio: Float? = null,
             val shoulderWidthMeters: Float? = null,
             val poseQuality: String = "unknown",
+            val poseDiagnostics: PoseDiagnostics = PoseDiagnostics(),
             val objects: List<com.focusdu.app.vision.protocol.VisionObject> = emptyList(),
             val objectDetectorAvailable: Boolean = false,
             val phoneRiskEvidence: Boolean = false,
@@ -168,6 +170,7 @@ class StateStreamDebouncer(
             noseShoulderDropRatio = s.noseShoulderDropRatio,
             shoulderWidthMeters = s.shoulderWidthMeters,
             poseQuality = s.poseQuality,
+            poseDiagnostics = s.poseDiagnostics,
             objects = s.objects,
             objectDetectorAvailable = s.objectDetectorAvailable,
             phoneRiskEvidence = s.phoneRiskEvidence,

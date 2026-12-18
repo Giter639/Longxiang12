@@ -1,6 +1,9 @@
 package com.focusdu.app.vision
 
 import com.google.mediapipe.tasks.components.containers.Landmark
+import com.focusdu.app.vision.protocol.PoseDiagnostics
+import com.focusdu.app.vision.protocol.PoseKeyPoint
+import com.focusdu.app.vision.protocol.PoseKeyPointState
 import com.focusdu.app.vision.protocol.PoseVector3
 import com.focusdu.app.vision.protocol.UpperBodyGeometry
 import kotlin.math.abs
@@ -141,6 +144,26 @@ object PosePostureMapper {
             upperBody = upperBody,
             hipVisible = torsoLean != null,
             quality = quality,
+        )
+    }
+
+    /** X78：逐点检查上半身判定依赖的 7 个关键点，供调试小窗和 P03 显示具体缺失项。 */
+    fun diagnose(
+        worldLandmarks: List<Landmark>,
+        minConfidence: Float = MIN_LANDMARK_CONFIDENCE,
+    ): PoseDiagnostics {
+        if (worldLandmarks.isEmpty()) return PoseDiagnostics(personDetected = false)
+        return PoseDiagnostics(
+            personDetected = true,
+            keyPoints = PoseKeyPoint.entries.map { keyPoint ->
+                val landmark = worldLandmarks.getOrNull(keyPoint.index)
+                val confidence = landmark?.let(::landmarkConfidence) ?: 0f
+                PoseKeyPointState(
+                    keyPoint = keyPoint,
+                    confidence = confidence,
+                    available = landmark != null && confidence >= minConfidence,
+                )
+            },
         )
     }
 

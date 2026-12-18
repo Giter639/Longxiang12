@@ -45,6 +45,7 @@ import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionObjectMapper
 import com.focusdu.app.vision.protocol.UnknownReason
+import com.focusdu.app.vision.protocol.PoseDiagnostics
 import com.focusdu.app.vision.protocol.FusionState
 import com.focusdu.app.vision.protocol.HybridRawFeatures
 import com.focusdu.app.vision.protocol.TrainingRawFeatures
@@ -216,6 +217,7 @@ class MediaPipeVisionEngine(
         val value: PosePostureMapper.BodyPosture,
         val points: List<KeyPoint>,
         val bodyAnchor: BodyAnchor? = null,
+        val diagnostics: PoseDiagnostics = PoseDiagnostics(),
     )
 
     private data class RawFaceCandidate(
@@ -258,6 +260,10 @@ class MediaPipeVisionEngine(
 
     @Volatile
     private var latestPoseCandidates: List<TimedPoseCandidate> = emptyList()
+    @Volatile
+    private var latestPoseDiagnostics: PoseDiagnostics = PoseDiagnostics()
+    @Volatile
+    private var latestPoseDiagnosticsAtMs = -1L
     private var lastPoseDetectAtMs = -1L
     private val poseRateWindow = FrameRateWindow()
 
@@ -431,6 +437,8 @@ class MediaPipeVisionEngine(
         sceneRiskEvidence.reset()
         poseRateWindow.reset()
         latestPoseFps = 0f
+        latestPoseDiagnostics = PoseDiagnostics()
+        latestPoseDiagnosticsAtMs = -1L
     }
 
     // —— 帧处理：NV21 → Bitmap → FaceLandmarker
@@ -471,6 +479,9 @@ class MediaPipeVisionEngine(
         val worlds = result.worldLandmarks()
         val normalized = result.landmarks()
         val placement = cameraPlacementOverride ?: CameraPlacement.fromStorage(baseline?.sceneTag)
+        val diagnostics = worlds.take(cfg.maxPoseCandidates).map(PosePostureMapper::diagnose)
+        latestPoseDiagnostics = diagnostics.firstOrNull() ?: PoseDiagnostics(personDetected = false)
+        latestPoseDiagnosticsAtMs = resultTsMs
         latestPoseCandidates = buildList {
             worlds.forEachIndexed { index, world ->
                 if (index >= cfg.maxPoseCandidates) return@forEachIndexed
@@ -489,7 +500,16 @@ class MediaPipeVisionEngine(
                     )
                 }
                 val bodyAnchor = BodyAnchorMapper.measure(points, latestInputWidth, latestInputHeight)
-                add(TimedPoseCandidate(resultTsMs, index, body, points, bodyAnchor))
+                add(
+                    TimedPoseCandidate(
+                        tsMs = resultTsMs,
+                        index = index,
+                        value = body,
+                        points = points,
+                        bodyAnchor = bodyAnchor,
+                        diagnostics = diagnostics.getOrElse(index) { PoseDiagnostics() },
+                    ),
+                )
             }
         }
     }
@@ -540,6 +560,11 @@ class MediaPipeVisionEngine(
         val faceCandidates = buildFaceCandidates(result)
         val poseCandidates = latestPoseCandidates.filter {
             tsMs - it.tsMs in 0..BODY_POSTURE_FRESH_MS
+        }
+        val freshPoseDiagnostics = if (tsMs - latestPoseDiagnosticsAtMs in 0..BODY_POSTURE_FRESH_MS) {
+            latestPoseDiagnostics
+        } else {
+            PoseDiagnostics()
         }
         val objectFreshMs = maxOf(
             OBJECT_FRESH_MS,
@@ -616,6 +641,7 @@ class MediaPipeVisionEngine(
                     noseShoulderDropRatio = body?.noseShoulderDropRatio,
                     shoulderWidthMeters = body?.shoulderWidthMeters,
                     poseQuality = body?.quality ?: "invalid",
+                    poseDiagnostics = selectedBody?.diagnostics ?: freshPoseDiagnostics,
                     objects = personObjects,
                     objectDetectorAvailable = objectDetector != null,
                     primaryIdentityObservation = identityObservation,
@@ -971,6 +997,7 @@ class MediaPipeVisionEngine(
                 noseShoulderDropRatio = body?.noseShoulderDropRatio,
                 shoulderWidthMeters = body?.shoulderWidthMeters,
                 poseQuality = body?.quality ?: "invalid",
+                poseDiagnostics = selectedBody?.diagnostics ?: freshPoseDiagnostics,
                 objects = debugObjects,
                 objectDetectorAvailable = objectDetector != null,
                 phoneRiskEvidence = phoneRiskEvidence,

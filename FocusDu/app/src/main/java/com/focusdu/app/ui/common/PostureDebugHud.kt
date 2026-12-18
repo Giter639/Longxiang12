@@ -298,6 +298,7 @@ class PostureDebugHud(private val activity: Activity) {
                 unknownReason?.let { unknownStateLabel(activity, it) } ?: ui.stateLabel,
             )
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
+            lines.addAll(poseDiagnosticLines(activity, ui.poseBackend, ui.poseDiagnostics))
             lines += activity.getString(R.string.debug_hud_attention_fmt, ui.attentionState)
             lines += identityFilterLine(ui.identityFilter)
             if (!ui.objectDetectorAvailable) {

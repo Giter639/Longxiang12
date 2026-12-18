@@ -32,6 +32,32 @@ enum class UnknownReason {
     STREAM_INTERRUPTED,
 }
 
+/** X78：桌面半身姿态判定实际依赖的 Pose 上半身关键点。 */
+enum class PoseKeyPoint(val index: Int) {
+    NOSE(0),
+    LEFT_EYE(2),
+    RIGHT_EYE(5),
+    LEFT_EAR(7),
+    RIGHT_EAR(8),
+    LEFT_SHOULDER(11),
+    RIGHT_SHOULDER(12),
+}
+
+data class PoseKeyPointState(
+    val keyPoint: PoseKeyPoint,
+    val confidence: Float,
+    val available: Boolean,
+)
+
+/** X78：调试小窗/校准页用，仅记录上半身关键点可用性，不参与状态判定。 */
+data class PoseDiagnostics(
+    val personDetected: Boolean = false,
+    val keyPoints: List<PoseKeyPointState> = emptyList(),
+) {
+    val missingPoints: List<PoseKeyPointState>
+        get() = keyPoints.filter { !it.available }
+}
+
 /**
  * 接口协议 v0（docs/接口协议v0.md）的内存对象。
  * R4 的真引擎（MediaPipe 等）负责产出它；JSON 形态仅用于落盘对齐与复赛文档，进程内传对象即可。
@@ -94,6 +120,7 @@ data class VisionSample(
     val noseShoulderDropRatio: Float? = null,
     val shoulderWidthMeters: Float? = null,
     val poseQuality: String = "unknown",
+    val poseDiagnostics: PoseDiagnostics = PoseDiagnostics(),
     val objects: List<VisionObject> = emptyList(),
     val objectDetectorAvailable: Boolean = false,
     val phoneRiskEvidence: Boolean = false,

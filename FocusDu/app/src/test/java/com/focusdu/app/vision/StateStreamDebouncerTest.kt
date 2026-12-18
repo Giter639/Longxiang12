@@ -2,6 +2,9 @@ package com.focusdu.app.vision
 
 import com.focusdu.app.core.FakeMonotonicClock
 import com.focusdu.app.vision.protocol.FusionState
+import com.focusdu.app.vision.protocol.PoseDiagnostics
+import com.focusdu.app.vision.protocol.PoseKeyPoint
+import com.focusdu.app.vision.protocol.PoseKeyPointState
 import com.focusdu.app.vision.protocol.VisionObject
 import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.protocol.UnknownReason
@@ -29,6 +32,7 @@ class StateStreamDebouncerTest {
         poseFps: Float = 0f,
         poseBackend: String = "full",
         poseQuality: String = "partial",
+        poseDiagnostics: PoseDiagnostics = PoseDiagnostics(),
         objects: List<VisionObject> = emptyList(),
         objectDetectorAvailable: Boolean = false,
         phoneRiskEvidence: Boolean = false,
@@ -72,6 +76,7 @@ class StateStreamDebouncerTest {
         poseFps = poseFps,
         poseBackend = poseBackend,
         poseQuality = poseQuality,
+        poseDiagnostics = poseDiagnostics,
         objects = objects,
         objectDetectorAvailable = objectDetectorAvailable,
         phoneRiskEvidence = phoneRiskEvidence,
@@ -202,6 +207,28 @@ class StateStreamDebouncerTest {
         assertEquals(listOf(phone), live.objects)
         assertTrue(live.objectDetectorAvailable)
         assertTrue(live.phoneRiskEvidence)
+    }
+
+    @Test
+    fun `pose diagnostics reach live ui state`() = runTest {
+        val clock = FakeMonotonicClock(1_000L)
+        val d = StateStreamDebouncer(backgroundScope, clock)
+        val diagnostics = PoseDiagnostics(
+            personDetected = true,
+            keyPoints = listOf(
+                PoseKeyPointState(PoseKeyPoint.RIGHT_SHOULDER, 0.2f, available = false),
+            ),
+        )
+
+        d.onSample(sample(FusionState.NORMAL, poseDiagnostics = diagnostics))
+        runCurrent()
+
+        val live = d.ui.value as StateStreamDebouncer.UiState.Live
+        assertEquals(diagnostics, live.poseDiagnostics)
+        assertEquals(
+            listOf(PoseKeyPoint.RIGHT_SHOULDER),
+            live.poseDiagnostics.missingPoints.map { it.keyPoint },
+        )
     }
 
     @Test
