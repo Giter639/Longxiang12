@@ -14,6 +14,8 @@ import com.focusdu.app.vision.protocol.FusionState
  * 有效判定口径：离开屏幕累计 ≥ MetricDefs.EFFECTIVE_REST_MIN_MS（60s）。
  *
  * 累计方式：状态 enter/exit 结算（内部对重复状态去重，累计结果与采样频率无关）。
+ * 补充：真机上休息时用户常把手机放桌上、屏幕熄灭或切到后台，此时相机停流收不到视觉状态，
+ * 但“屏幕不在前台”本身就代表离开屏幕，同样计入离屏时长（与视觉 AWAY 取并集，不重复计时）。
  * 单线程使用（容器主线程 scope）。
  */
 class RestValidator(
@@ -31,23 +33,50 @@ class RestValidator(
     private var breakStartMs = 0L
     private var awayMs = 0L
     private var lastState: FusionState? = null
-    private var lastStateAtMs = 0L
     private var lastResult: RestCheckResult? = null
+
+    /** 屏幕/应用是否在前台可交互（由 Activity 生命周期驱动）；熄灭或退到后台也算离开屏幕 */
+    private var screenActive = true
+
+    /** 当前是否正在累计一段离屏时间（视觉 AWAY 或屏幕不在前台），以及该段起点 */
+    private var awayCounting = false
+    private var awaySinceMs = 0L
 
     private fun isAway(s: FusionState) = s == FusionState.AWAY
 
+    private fun awayNow(): Boolean =
+        inBreak && (!screenActive || (lastState != null && isAway(lastState!!)))
+
+    /** 按当前是否离屏刷新累计段：进入离屏记起点，退出时把这一段并入 awayMs */
+    private fun refreshAway(now: Long) {
+        val away = awayNow()
+        if (away && !awayCounting) {
+            awayCounting = true
+            awaySinceMs = now
+        } else if (!away && awayCounting) {
+            awayMs += (now - awaySinceMs).coerceAtLeast(0)
+            awayCounting = false
+        }
+    }
+
     /** 容器接线：番茄相位变化（BREAK 开始计时，离开 BREAK 结算） */
     fun onPhase(phase: Phase, sessionId: Long) {
+        val now = clock.nowMs()
         when (phase) {
             Phase.BREAK -> {
                 inBreak = true
-                breakStartMs = clock.nowMs()
+                breakStartMs = now
                 awayMs = 0L
                 lastState = null
+                awayCounting = false
+                refreshAway(now)
             }
             else -> if (inBreak) {
                 inBreak = false
-                settle(sessionId)
+                lastState = null
+                refreshAway(now)   // 离开休息：把仍在进行的一段离屏时长结算掉
+                awayCounting = false
+                settle(sessionId, now)
             }
         }
     }
@@ -60,20 +89,23 @@ class RestValidator(
         }
         if (state == lastState) return
         val now = clock.nowMs()
-        if (lastState != null && isAway(lastState!!)) {
-            awayMs += (now - lastStateAtMs).coerceAtLeast(0)
-        }
         lastState = state
-        lastStateAtMs = now
+        refreshAway(now)
     }
 
-    private fun settle(sessionId: Long) {
-        // 休息结束时若仍处于离屏状态，把最后一段补上
-        if (lastState != null && isAway(lastState!!)) {
-            awayMs += (clock.nowMs() - lastStateAtMs).coerceAtLeast(0)
-        }
+    /**
+     * Activity 前后台变化：休息期间屏幕熄灭/切到后台时相机停流、收不到视觉 AWAY，
+     * 用“不在前台”补上这段离屏时间；回到前台后停止计入。
+     */
+    fun onScreenActive(active: Boolean) {
+        if (screenActive == active) return
+        screenActive = active
+        refreshAway(clock.nowMs())
+    }
+
+    private fun settle(sessionId: Long, now: Long) {
         lastState = null
-        val breakMs = (clock.nowMs() - breakStartMs).coerceAtLeast(0)
+        val breakMs = (now - breakStartMs).coerceAtLeast(0)
         val effective = awayMs >= MetricDefs.EFFECTIVE_REST_MIN_MS
         val summary = if (effective) {
             "有效休息：离开屏幕 ${awayMs / 1000} 秒，距离与姿态可恢复"
@@ -82,7 +114,7 @@ class RestValidator(
         }
         lastResult = RestCheckResult(breakMs, awayMs, effective, summary)
         tracker.log(
-            TrackEvent(sessionId, clock.nowMs(), EventTypes.REST_VALIDATED, metricMs = awayMs, detail = summary)
+            TrackEvent(sessionId, now, EventTypes.REST_VALIDATED, metricMs = awayMs, detail = summary)
         )
     }
 
@@ -92,10 +124,6 @@ class RestValidator(
     /** 休息中实时查看当前累计离屏时长 */
     fun currentAwayMs(): Long {
         if (!inBreak) return awayMs
-        return if (lastState != null && isAway(lastState!!)) {
-            awayMs + (clock.nowMs() - lastStateAtMs).coerceAtLeast(0)
-        } else {
-            awayMs
-        }
+        return awayMs + if (awayCounting) (clock.nowMs() - awaySinceMs).coerceAtLeast(0) else 0L
     }
 }
