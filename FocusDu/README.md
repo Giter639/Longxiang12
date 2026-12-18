@@ -86,7 +86,7 @@ PomodoroEngine(单调时钟+检查点恢复) → 前台服务 → FOCUS→BREAK 
 | X78 | Pose 上半身关键点缺失诊断 | `poseDiagnostics` 记录鼻、双眼、双耳、双肩 7 点的置信度与可用性；调试小窗展开顶部显示逐点置信度和缺失点，P03 校准状态实时追加缺失点（含索引） | ✅ 346 个单测；Debug/Release、Release lintVital 通过；待 OPPO 真机实测 |
 | X79 | 校准时限放宽与重校准提示调整 | 将 P03 最长有效校准时长从 10 秒调整为 15 秒，保留 150 帧与 5 秒下限，兼容约 12.5fps 设备；同时“机位已移动”不再覆盖已定义姿态或具体未知原因，作为独立提示显示 | ✅ 349 个单测；Debug/Release、Release lintVital 通过；待 OPPO 真机复测 |
 | X80 | Pose 到达时间新鲜度与单帧缓存 | 新鲜度改为按 Pose 结果到达时间判断，不再用 Face/Pose 帧时间戳相减；单帧空结果在非校准阶段最多沿用上一帧 800ms，校准/身份采集禁用缓存；诊断拆为暂无新结果、单帧沿用、持续未检出、画面无人四类 | ✅ 356 个单测；Debug/Release、Release lintVital 通过；待 OPPO 真机复测 |
-| X81 | 报告休息口径统一与结束自动跳转 | `MetricsCalculator` 存在 `REST_VALIDATED` 时以 RestValidator 结算的离屏时长为准、不再与 BREAK 视觉段重复计数；`MainActivity` 相位导航在后台时延后到 onStart 执行，息屏/重建后停在休息页且本轮已结束会自动进入本轮报告 | ✅ 358 个单测；真机待验 |
+| X81 | 报告休息口径统一与结束自动跳转 | `MetricsCalculator` 存在 `REST_VALIDATED` 时以 RestValidator 结算的离屏时长为准、不再与 BREAK 视觉段重复计数；`ReportGenerator` 读本轮埋点时合并内存镜像，休息校验结果刚记录未落盘也不漏；`MainActivity` 相位导航在后台时延后到 onStart 执行，息屏/重建后停在休息页且本轮已结束会自动进入本轮报告 | ✅ 360 个单测；模拟器息屏场景已验；真机待验 |
 | T5-01/T7-01 | 提醒人格、机位引导与首次引导文案 | `res/values/strings.xml` | 🟡 文案已完成，待 X19/X20/X21 UI 接入 |
 | T4-03/T4-05 | 限制应用拦截页 + 紧急放行 | `ui/pages/P10GuardInterceptPage` + `guard/` | ✅ 代码已接入，待 OPPO 真机验收 |
 | T2-01~10 | 7 类视觉指标 + 六态融合 | `MediaPipeVisionEngine` + `vision/algo/` | ⚠️ 已接入，精度指标待真机验证 |
