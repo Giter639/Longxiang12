@@ -96,12 +96,9 @@ class MediaPipeVisionEngine(
     data class Config(
         val modelAssetPath: String = "face_landmarker.task",
         val poseFullModelAssetPath: String = "pose_landmarker_full.task",
-        val poseLiteModelAssetPath: String = "pose_landmarker_lite.task",
         val objectModelAssetPath: String = "efficientdet_lite0.tflite",
         val objectScoreThreshold: Float = 0.4f,
         val objectIntervalMs: Long = 500L,
-        val poseFallbackFps: Float = 2f,
-        val poseFallbackWarmupMs: Long = 15_000L,
         val confidence: Float = 0.95f,          // 管线健康即输出高置信，缺席用 facePresent 表达
         val lookAwayYawDeg: Float = 20f,        // 逐帧原始离屏判定（喂 OffScreenTracker 平滑）
         val lookDownPitchDeg: Float = 25f,
@@ -156,10 +153,7 @@ class MediaPipeVisionEngine(
 
     private val landmarker: FaceLandmarker
     @Volatile private var poseLandmarker: PoseLandmarker?
-    @Volatile private var poseBackend = "full"
-    private val poseSwitchLock = Any()
-    private var poseStartedAtMs = -1L
-    private var poseFallbackAttempted = false
+    @Volatile private var poseBackend = "unavailable"
     private val objectDetector: ObjectDetector?
     private val identityExtractor: IdentityEmbeddingExtractor by lazy {
         IdentityEmbeddingExtractor(appContext)
@@ -300,10 +294,7 @@ class MediaPipeVisionEngine(
             )
         }
         poseLandmarker = createPoseLandmarker(cfg.poseFullModelAssetPath)
-            ?: run {
-                poseBackend = "lite"
-                createPoseLandmarker(cfg.poseLiteModelAssetPath)
-            }
+        poseBackend = if (poseLandmarker != null) "full" else "unavailable"
         objectDetector = createObjectDetector()
     }
 
@@ -420,6 +411,8 @@ class MediaPipeVisionEngine(
         latestInputBitmap = null
         resetIdentityTracking()
         sceneRiskEvidence.reset()
+        poseRateWindow.reset()
+        latestPoseFps = 0f
     }
 
     // —— 帧处理：NV21 → Bitmap → FaceLandmarker
@@ -451,15 +444,7 @@ class MediaPipeVisionEngine(
 
     private fun onPoseResult(result: PoseLandmarkerResult) {
         val resultTsMs = result.timestampMs()
-        if (poseStartedAtMs < 0) poseStartedAtMs = resultTsMs
         latestPoseFps = poseRateWindow.record(resultTsMs)
-        if (!poseFallbackAttempted &&
-            poseBackend == "full" &&
-            resultTsMs - poseStartedAtMs >= cfg.poseFallbackWarmupMs &&
-            latestPoseFps < cfg.poseFallbackFps
-        ) {
-            switchPoseBackendToLite()
-        }
         val worlds = result.worldLandmarks()
         val normalized = result.landmarks()
         val placement = cameraPlacementOverride ?: CameraPlacement.fromStorage(baseline?.sceneTag)
@@ -483,22 +468,6 @@ class MediaPipeVisionEngine(
                 val bodyAnchor = BodyAnchorMapper.measure(points, latestInputWidth, latestInputHeight)
                 add(TimedPoseCandidate(resultTsMs, index, body, points, bodyAnchor))
             }
-        }
-    }
-
-    private fun switchPoseBackendToLite() {
-        synchronized(poseSwitchLock) {
-            if (poseFallbackAttempted || poseBackend != "full") return
-            poseFallbackAttempted = true
-            val lite = createPoseLandmarker(cfg.poseLiteModelAssetPath) ?: return
-            val old = poseLandmarker
-            poseLandmarker = lite
-            poseBackend = "lite"
-            poseRateWindow.reset()
-            poseStartedAtMs = -1L
-            latestPoseCandidates = emptyList()
-            old?.close()
-            Log.i(TAG, "Pose Full fell below ${cfg.poseFallbackFps} fps; switched to Lite")
         }
     }
 
