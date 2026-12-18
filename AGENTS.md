@@ -62,12 +62,12 @@ wb.save("任务卡.xlsx")
 - 机型参数表在 `FocusDu/docs/R3机型适配与验证.md`。
 
 **R4（算法）**：
-- ✅ 已完成：`vision/MediaPipeVisionEngine`（FaceLandmarker + Pose Full/Lite + EfficientDet-Lite0 LIVE_STREAM + NV21 解码 + 判定层调度）、
-  `vision/FaceFeatureMapper` / `vision/PosePostureMapper`（脸部与身体特征纯映射，单测锚定角度与关键点缺失）、模型资产 `assets/face_landmarker.task`、`assets/pose_landmarker_full.task`、`assets/pose_landmarker_lite.task`、`assets/efficientdet_lite0.tflite`、
+- ✅ 已完成：`vision/MediaPipeVisionEngine`（FaceLandmarker + Pose Full + EfficientDet-Lite0 LIVE_STREAM + NV21 解码 + 判定层调度）、
+  `vision/FaceFeatureMapper` / `vision/PosePostureMapper`（脸部与身体特征纯映射，单测锚定角度与关键点缺失）、模型资产 `assets/face_landmarker.task`、`assets/pose_landmarker_full.task`、`assets/efficientdet_lite0.tflite`、
   判定层 `vision/algo/`（基线/距离/姿态/久坐/光照/离屏/眨眼/困倦/分级/六态融合）；
 - **MediaPipeVisionEngine 已是默认绑定**；`AppContainer` 保留一行切换 Mock 的注释入口；
 - 真机联调时：验证 `setBaseline` 注入、真机标定 `FaceFeatureMapper` 的 PITCH/YAW/FORWARD 符号常量，并补齐精度报告；
-- ✅ 身体姿态增强（X46）：Pose Full 默认、加载失败或预热后有效更新率 <2Hz 自动回退 Lite；输出肩线、躯干/耳肩/鼻肩几何；EfficientDet-Lite0 只提供人物/手机等场景辅助证据，不新增第七态；
+- ✅ 身体姿态增强（X46/X75/X77）：Pose 固定使用 Full，移除 Lite 与自动回退；Full 加载失败时停用 Pose 并标记 unavailable；输出肩线、躯干/耳肩/鼻肩几何；EfficientDet-Lite0 在专注期提供人物/手机等场景辅助证据，P03 校准期降至 1Hz 且只保留人物多人保护；校准期取流 20fps、身份 Face+Body 2Hz，并跳过眨眼/困倦/注意力/离屏/融合/影子特征等非校准计算；校准断流按样本到达时间判断并带 1.5s 首帧宽限；
 - ✅ 侧面机位（X48）：原始头部 pitch/yaw 保留落盘，判定使用 `AngleNormalizer` 减去个人校准零点的相对角；无基线时回退原始角；
 - ✅ 机位移动提醒（X49）：专注期同时监听陀螺仪/加速度计，移动后稳定 2s 发出一次声音通知与 App 内重校准提示；重新校准后清除；
 - ✅ 姿态状态拆分（X50）：低头、身体前倾、肩线倾斜分别输出主状态，`postureEvents` 保留全部同时存在的姿态标签；提醒仍统一归 `POSTURE`；
@@ -139,7 +139,7 @@ wb.save("任务卡.xlsx")
 | `FocusDu/docs/页面清单.md` | P01–P14 页面状态镜像 |
 | `FocusDu/docs/指标口径表.md` | 指标口径 DRAFT_v0.1（4 个待确认点，D5 定稿） |
 | `FocusDu/docs/R3机型适配与验证.md` | 机型参数与采集验证记录 |
-| `FocusDu/docs/X46开源视觉模型升级.md` | Pose Full/Lite、EfficientDet、场景辅助证据与真机验收清单 |
+| `FocusDu/docs/X46开源视觉模型升级.md` | Pose Full、EfficientDet、P03 校准期模型/时序调度与真机验收清单 |
 | `FocusDu/docs/X48侧面机位相对角度归一化.md` | 个人角度零点、侧拍判定、边界与真机验收 |
 | `FocusDu/docs/X49机位移动声音重校准提醒.md` | 传感器移动检测、声音通知、App 内重校准与真机验收 |
 | `FocusDu/docs/X50姿态状态拆分.md` | 低头/前倾/肩线倾斜独立状态、多标签与兼容说明 |

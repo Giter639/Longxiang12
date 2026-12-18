@@ -255,6 +255,50 @@ class CalibrationSessionTest {
     }
 
     @Test
+    fun startupGraceHidesMissingFirstSampleWithoutCountingActiveTime() {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        session.start(clock.nowMs())
+        clock.advance(1_400)
+        session.tick(clock.nowMs())
+
+        val warmingUp = session.state.value as CalibrationState.Running
+        assertEquals(null, warmingUp.issue)
+        assertEquals(0L, warmingUp.activeValidMs)
+
+        clock.advance(200)
+        session.tick(clock.nowMs())
+        val interrupted = session.state.value as CalibrationState.Running
+        assertEquals(CalibrationIssue.STREAM_INTERRUPTED, interrupted.issue)
+        assertEquals(0L, interrupted.activeValidMs)
+    }
+
+    @Test
+    fun delayedVisionProcessingUsesArrivalTimeForStreamHealth() {
+        val clock = FakeMonotonicClock(1_000L)
+        val session = CalibrationSession(clock)
+        session.start()
+
+        clock.advance(100)
+        session.onFrame(frame(clock.nowMs()))
+        session.onVisionSample(sample(clock.nowMs()))
+        session.tick()
+
+        // 模型处理造成 1.6s 采集到送达延迟；只要样本持续到达，就不应判成断流。
+        clock.advance(1_700)
+        session.onFrame(frame(clock.nowMs() - 1_600))
+        session.onVisionSample(sample(clock.nowMs() - 1_600))
+        session.tick()
+        clock.advance(450)
+        session.tick()
+        clock.advance(450)
+        session.tick()
+
+        val state = session.state.value as CalibrationState.Running
+        assertEquals(null, state.issue)
+    }
+
+    @Test
     fun insufficientFramesFailsAfterTenActiveSeconds() {
         val clock = FakeMonotonicClock()
         val session = CalibrationSession(clock)

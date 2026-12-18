@@ -348,6 +348,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         container.visionEngine.setCameraPlacementOverride(container.cameraPlacementPreferences.placement.value)
         container.visionEngine.setTemporaryPrimaryIdentity(null)
         container.visionEngine.setIdentityEnrollmentEnabled(true)
+        container.visionEngine.setCalibrationModeEnabled(true)
         container.calibrationSession.start()
         calibrationJob = viewModelScope.launch {
             try {
@@ -361,6 +362,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
             } catch (_: Exception) {
                 container.calibrationSession.fail(CalibrationIssue.CAMERA_UNAVAILABLE)
             }
+            container.visionEngine.setCalibrationModeEnabled(false)
             container.visionEngine.setIdentityEnrollmentEnabled(false)
         }
     }
@@ -368,6 +370,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     fun stopCalibration() {
         calibrationJob?.cancel()
         calibrationJob = null
+        container.visionEngine.setCalibrationModeEnabled(false)
         container.visionEngine.setIdentityEnrollmentEnabled(false)
         container.visionEngine.setCameraPlacementOverride(null)
         container.calibrationSession.cancel()
@@ -596,8 +599,8 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private companion object {
-        /** 校准取流帧率。150 帧要在 10 秒有效时长内采满：15fps 没有任何余量（相机预热就会超时），30fps 对应 5 秒档 */
-        const val CALIBRATION_TARGET_FPS = 30
+        /** 校准取流帧率。20fps 下 150 帧约 7.5 秒，落在 5–10 秒窗口并留出模型处理余量。 */
+        const val CALIBRATION_TARGET_FPS = 20
         const val CALIBRATION_TICK_MS = 250L
 
     }
