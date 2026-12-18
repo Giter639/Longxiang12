@@ -172,12 +172,21 @@ abstract class BasePageFragment : Fragment(R.layout.fragment_page) {
         return row
     }
 
-    /** 往行里加一个等宽次级按钮 */
+    /** 往行里加一个等宽次级按钮；所有行内按钮固定同高，长文案换行时也与相邻按钮上下齐平 */
     protected fun addRowButton(row: LinearLayout, label: String, onClick: () -> Unit): MaterialButton {
-        val b = styledButton(label, filled = false).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
+        // 上一颗补上按钮间距，当前这颗默认不留右边距，让整行右缘与其他通栏按钮对齐
+        if (row.childCount > 0) {
+            val previous = row.getChildAt(row.childCount - 1)
+            val lp = previous.layoutParams as? LinearLayout.LayoutParams
+            if (lp != null && lp.marginEnd == 0) {
+                lp.marginEnd = dp(6)
+                previous.layoutParams = lp
             }
+        }
+        val b = styledButton(label, filled = false).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(60), 1f)
+            gravity = Gravity.CENTER
+            maxLines = 2
         }
         b.setOnClickListener { onClick() }
         row.addView(b)
