@@ -428,7 +428,7 @@
 
     <!-- X43 姿态调试小窗 -->
     <string name="p11_section_debug">调试工具</string>
-    <string name="p11_debug_hud_hint">开启后在 App 内显示可拖动小窗。默认显示最终状态和 3 个场景检测结果，点击展开角度、阈值、模型信息和全部检测项。</string>
+    <string name="p11_debug_hud_hint">拖动标题移动小窗，点击展开或收起详情。人脸、身体和人物框各自按当前帧编号。预览框绿色表示主用户，灰色表示背景，黄色表示待确认。</string>
     <string name="p11_debug_hud_off">姿态调试小窗：关闭</string>
     <string name="p11_debug_hud_on">姿态调试小窗：开启</string>
     <string name="debug_hud_title_fmt">姿态：%1$s · 来源：%2$s</string>
@@ -439,6 +439,20 @@
     <string name="debug_hud_source_fmt">当前来源：%1$s</string>
     <string name="debug_hud_offscreen_fmt">离屏占比（60s）：%1$.2f / 阈值 %2$.2f</string>
     <string name="debug_hud_attention_fmt">注意力判定：%1$s</string>
+    <string name="debug_hud_pair_fmt">人脸 %1$s · 身体 %2$s · 关联：%3$s</string>
+    <string name="debug_hud_index_fmt">#%1$d</string>
+    <string name="debug_hud_index_missing">—</string>
+    <string name="debug_hud_pair_off">未启用</string>
+    <string name="debug_hud_pair_matched">通过</string>
+    <string name="debug_hud_pair_no_face">缺少人脸</string>
+    <string name="debug_hud_pair_no_pose">缺少身体</string>
+    <string name="debug_hud_pair_insufficient">证据不足</string>
+    <string name="debug_hud_pair_conflict">位置冲突</string>
+    <string name="debug_hud_pair_ambiguous">多人难区分</string>
+    <string name="debug_hud_person_fmt">框%1$s %2$s</string>
+    <string name="debug_hud_person_primary">主用户</string>
+    <string name="debug_hud_person_background">背景</string>
+    <string name="debug_hud_person_pending">待确认</string>
     <string name="debug_hud_identity_off">主用户过滤：未启用</string>
     <string name="debug_hud_identity_fmt">主用户过滤：人脸%1$s · 上半身%2$s · 忽略背景 %3$d · %4$s</string>
     <string name="debug_hud_identity_pass">通过</string>

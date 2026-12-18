@@ -11,6 +11,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.focusdu.app.R
@@ -26,7 +27,9 @@ import com.focusdu.app.vision.VisionEngineMode
 import com.focusdu.app.vision.algo.PostureDetector
 import com.focusdu.app.vision.identity.AnchorStatus
 import com.focusdu.app.vision.identity.IdentityFilterTelemetry
+import com.focusdu.app.vision.identity.PairStatus
 import com.focusdu.app.vision.protocol.UnknownReason
+import com.focusdu.app.vision.protocol.VisionObject
 import com.google.android.material.card.MaterialCardView
 import kotlin.math.abs
 
@@ -46,6 +49,14 @@ class PostureDebugHud(private val activity: Activity) {
         maxWidth = dp(300)
     }
 
+    private val pairing = TextView(activity).apply {
+        setTextColor(ContextCompat.getColor(activity, R.color.focusdu_ink))
+        textSize = 12f
+        setPadding(dp(14), 0, dp(14), dp(6))
+        maxWidth = dp(300)
+        visibility = View.GONE
+    }
+
     private val collapsedObjects = TextView(activity).apply {
         setTextColor(ContextCompat.getColor(activity, R.color.focusdu_ink_secondary))
         textSize = 10.5f
@@ -60,14 +71,29 @@ class PostureDebugHud(private val activity: Activity) {
         setLineSpacing(dp(2).toFloat(), 1f)
         setPadding(dp(14), 0, dp(14), dp(12))
         maxWidth = dp(300)
+    }
+
+    // Keep the chosen pair visible when the diagnostics exceed the available height.
+    private val detailScroll = object : ScrollView(activity) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val limit = resources.displayMetrics.heightPixels * 2 / 3
+            val height = when (MeasureSpec.getMode(heightMeasureSpec)) {
+                MeasureSpec.UNSPECIFIED -> limit
+                else -> minOf(limit, MeasureSpec.getSize(heightMeasureSpec))
+            }
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST))
+        }
+    }.apply {
+        addView(details)
         visibility = View.GONE
     }
 
     private val content = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         addView(title)
+        addView(pairing)
         addView(collapsedObjects)
-        addView(details)
+        addView(detailScroll)
     }
 
     private val card = MaterialCardView(activity).apply {
@@ -140,12 +166,13 @@ class PostureDebugHud(private val activity: Activity) {
         }
         card.setOnTouchListener(touchListener)
         title.setOnTouchListener(touchListener)
+        pairing.setOnTouchListener(touchListener)
         collapsedObjects.setOnTouchListener(touchListener)
         details.setOnTouchListener(touchListener)
     }
 
     private fun applyExpandedVisibility() {
-        details.visibility = if (expanded) View.VISIBLE else View.GONE
+        detailScroll.visibility = if (expanded) View.VISIBLE else View.GONE
         collapsedObjects.visibility = if (expanded) View.GONE else View.VISIBLE
     }
 
@@ -204,16 +231,37 @@ class PostureDebugHud(private val activity: Activity) {
             else -> activity.getString(R.string.debug_hud_collapsed_fmt, stateText, sourceText)
         }
 
-        collapsedObjects.text = buildCollapsedObjectSummary(ui)
+        if (ui is StateStreamDebouncer.UiState.Live && camera.state == CameraState.STREAMING) {
+            pairing.text = pairingLine(ui.identityFilter)
+            pairing.visibility = View.VISIBLE
+            collapsedObjects.text = buildCollapsedObjectSummary(ui)
+        } else {
+            pairing.visibility = View.GONE
+            collapsedObjects.text = activity.getString(R.string.debug_hud_scene_waiting)
+        }
         details.text = buildDetails(ui, camera, sourceText, performance, mode, unknownReason)
         applyExpandedVisibility()
         if (shown) card.post { clampPosition() }
     }
 
-    private fun buildCollapsedObjectSummary(ui: StateStreamDebouncer.UiState): String {
-        if (ui !is StateStreamDebouncer.UiState.Live) {
-            return activity.getString(R.string.debug_hud_scene_waiting)
-        }
+    private fun pairingLine(filter: IdentityFilterTelemetry): String = activity.getString(
+        R.string.debug_hud_pair_fmt,
+        activity.detectionIndex(filter.faceId),
+        activity.detectionIndex(filter.poseId),
+        activity.getString(
+            when (filter.pairing) {
+                PairStatus.OFF -> R.string.debug_hud_pair_off
+                PairStatus.MATCHED -> R.string.debug_hud_pair_matched
+                PairStatus.NO_FACE -> R.string.debug_hud_pair_no_face
+                PairStatus.NO_POSE -> R.string.debug_hud_pair_no_pose
+                PairStatus.INSUFFICIENT -> R.string.debug_hud_pair_insufficient
+                PairStatus.CONFLICT -> R.string.debug_hud_pair_conflict
+                PairStatus.AMBIGUOUS -> R.string.debug_hud_pair_ambiguous
+            },
+        ),
+    )
+
+    private fun buildCollapsedObjectSummary(ui: StateStreamDebouncer.UiState.Live): String {
         if (!ui.objectDetectorAvailable) {
             return activity.getString(R.string.debug_hud_scene_unavailable)
         }
@@ -393,12 +441,7 @@ class PostureDebugHud(private val activity: Activity) {
         return lines.joinToString("\n")
     }
 
-    private fun objectLabel(item: com.focusdu.app.vision.protocol.VisionObject): String =
-        activity.getString(
-            R.string.debug_hud_scene_item_fmt,
-            item.label,
-            item.score,
-        )
+    private fun objectLabel(item: VisionObject): String = activity.detectionLabel(item)
 
     private fun metric(value: Float?): String = value?.let { "%.3f".format(it) }
         ?: activity.getString(R.string.debug_hud_value_missing)
@@ -476,7 +519,7 @@ class PostureDebugHud(private val activity: Activity) {
         val maxX = (metrics.widthPixels - card.measuredWidth).coerceAtLeast(0)
         val maxY = (metrics.heightPixels - card.measuredHeight).coerceAtLeast(0)
         x = x.coerceIn(0, maxX)
-        y = y.coerceIn(dp(24), maxY)
+        y = y.coerceIn(minOf(dp(24), maxY), maxY)
         movePopup()
     }
 
