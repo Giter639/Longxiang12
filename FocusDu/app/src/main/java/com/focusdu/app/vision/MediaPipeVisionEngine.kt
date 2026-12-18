@@ -102,6 +102,7 @@ class MediaPipeVisionEngine(
         val objectIntervalMs: Long = 500L,
         val poseFallbackFps: Float = 2f,
         val poseFallbackWarmupMs: Long = 15_000L,
+        val poseSessionGapMs: Long = 1_500L,
         val confidence: Float = 0.95f,          // 管线健康即输出高置信，缺席用 facePresent 表达
         val lookAwayYawDeg: Float = 20f,        // 逐帧原始离屏判定（喂 OffScreenTracker 平滑）
         val lookDownPitchDeg: Float = 25f,
@@ -158,7 +159,11 @@ class MediaPipeVisionEngine(
     @Volatile private var poseLandmarker: PoseLandmarker?
     @Volatile private var poseBackend = "full"
     private val poseSwitchLock = Any()
-    private var poseStartedAtMs = -1L
+    private val poseFallbackGate = PoseFallbackGate(
+        warmupMs = cfg.poseFallbackWarmupMs,
+        minFps = cfg.poseFallbackFps,
+        sessionGapMs = cfg.poseSessionGapMs,
+    )
     private var poseFallbackAttempted = false
     private val objectDetector: ObjectDetector?
     private val identityExtractor: IdentityEmbeddingExtractor by lazy {
@@ -261,7 +266,6 @@ class MediaPipeVisionEngine(
     @Volatile
     private var latestPoseCandidates: List<TimedPoseCandidate> = emptyList()
     private var lastPoseDetectAtMs = -1L
-    private val poseRateWindow = FrameRateWindow()
 
     @Volatile
     private var latestPoseFps = 0f
@@ -420,6 +424,8 @@ class MediaPipeVisionEngine(
         latestInputBitmap = null
         resetIdentityTracking()
         sceneRiskEvidence.reset()
+        poseFallbackGate.reset()
+        latestPoseFps = 0f
     }
 
     // —— 帧处理：NV21 → Bitmap → FaceLandmarker
@@ -451,12 +457,11 @@ class MediaPipeVisionEngine(
 
     private fun onPoseResult(result: PoseLandmarkerResult) {
         val resultTsMs = result.timestampMs()
-        if (poseStartedAtMs < 0) poseStartedAtMs = resultTsMs
-        latestPoseFps = poseRateWindow.record(resultTsMs)
+        val fallback = poseFallbackGate.record(resultTsMs)
+        latestPoseFps = fallback.fps
         if (!poseFallbackAttempted &&
             poseBackend == "full" &&
-            resultTsMs - poseStartedAtMs >= cfg.poseFallbackWarmupMs &&
-            latestPoseFps < cfg.poseFallbackFps
+            fallback.fallbackEligible
         ) {
             switchPoseBackendToLite()
         }
@@ -494,8 +499,7 @@ class MediaPipeVisionEngine(
             val old = poseLandmarker
             poseLandmarker = lite
             poseBackend = "lite"
-            poseRateWindow.reset()
-            poseStartedAtMs = -1L
+            poseFallbackGate.reset()
             latestPoseCandidates = emptyList()
             old?.close()
             Log.i(TAG, "Pose Full fell below ${cfg.poseFallbackFps} fps; switched to Lite")
