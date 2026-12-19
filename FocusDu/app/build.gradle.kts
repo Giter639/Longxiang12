@@ -103,3 +103,15 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }
+// X83：离线模型量化评测（测试源集，不参与生产判定；复用 debug 单测 classpath）
+tasks.register<JavaExec>("modelEvaluation") {
+    group = "verification"
+    description = "离线模型量化评测（读取 docs/评测/datasets 与 docs/评测/models/manifest.json）"
+    dependsOn("compileDebugUnitTestKotlin")
+    classpath = files(
+        layout.buildDirectory.dir("tmp/kotlin-classes/debugUnitTest"),
+        layout.buildDirectory.dir("intermediates/javac/debugUnitTest/classes"),
+    ) + configurations.getByName("debugUnitTestRuntimeClasspath")
+    mainClass.set("com.focusdu.app.evaluation.ModelEvaluationMainKt")
+    workingDir = rootProject.projectDir
+}

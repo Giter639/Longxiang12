@@ -1,0 +1,22 @@
+{
+  "datasetVersion": "v1",
+  "sourceType": "synthetic",
+  "generator": "tools/gen_eval_dataset.py",
+  "seed": 20261219,
+  "trainParticipants": [
+    "trainA",
+    "trainB"
+  ],
+  "evalParticipants": [
+    "evalC"
+  ],
+  "labelSpace": [
+    "normal",
+    "head_down",
+    "distracted_left",
+    "distracted_right",
+    "drowsy",
+    "away"
+  ],
+  "note": "可复现构造样本，不是真机数据；仅用于评测工具基线与回归对比"
+}
