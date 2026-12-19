@@ -13,6 +13,7 @@ data class RoundMetrics(
     // 风险构成
     val nearMs: Long,
     val headDownMs: Long,
+    val pastingMs: Long = 0L,
     val drowsyMs: Long,
     val lightAnomalyMs: Long,
     val sedentaryMs: Long,
@@ -48,6 +49,7 @@ object MetricsCalculator {
         var focusMs = 0L
         var nearMs = 0L
         var headDownMs = 0L
+        var pastingMs = 0L
         var drowsyMs = 0L
         var lightAnomalyMs = 0L
         var sedentaryMs = 0L
@@ -81,6 +83,7 @@ object MetricsCalculator {
                                 "SHOULDER_TILT",
                                 -> headDownMs += e.metricMs
                                 "DROWSY" -> drowsyMs += e.metricMs
+                                "PASTING" -> pastingMs += e.metricMs
                                 "LIGHT_ANOMALY" -> lightAnomalyMs += e.metricMs
                                 "DISTRACTED_LEFT",
                                 "DISTRACTED_RIGHT",
@@ -130,6 +133,7 @@ object MetricsCalculator {
             riskRate = riskRate,
             nearMs = nearMs,
             headDownMs = headDownMs,
+            pastingMs = pastingMs,
             drowsyMs = drowsyMs,
             lightAnomalyMs = lightAnomalyMs,
             sedentaryMs = sedentaryMs,

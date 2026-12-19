@@ -14,6 +14,7 @@ object MetricDefs {
         "HEAD_DOWN",
         "LEANING_FORWARD",
         "SHOULDER_TILT",
+        "PASTING",
         "DROWSY",
         "DISTRACTED_LEFT",
         "DISTRACTED_RIGHT",

@@ -21,6 +21,7 @@ object ReminderReasonResolver {
             FusionState.DISTRACTED_LEFT -> add(ReminderReason.DISTRACTED_LEFT)
             FusionState.DISTRACTED_RIGHT -> add(ReminderReason.DISTRACTED_RIGHT)
             FusionState.HEAD_DOWN -> add(ReminderReason.HEAD_DOWN)
+            FusionState.PASTING -> add(ReminderReason.PASTING)
             FusionState.LEANING_FORWARD -> add(ReminderReason.LEANING_FORWARD)
             FusionState.SHOULDER_TILT -> add(ReminderReason.SHOULDER_TILT)
             FusionState.NEAR -> add(ReminderReason.DISTANCE_NEAR)

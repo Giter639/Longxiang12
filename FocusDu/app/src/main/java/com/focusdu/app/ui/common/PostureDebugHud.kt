@@ -303,6 +303,7 @@ class PostureDebugHud(private val activity: Activity) {
                 baselinePitchDeg = ui.baselineHeadPitchDeg,
                 baselineYawDeg = ui.baselineHeadYawDeg,
                 study = ui.baselineStudyPosture,
+                baselineForwardDeg = ui.baselineForwardDeg,
             )
             val posture = zones.posture
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
@@ -324,6 +325,8 @@ class PostureDebugHud(private val activity: Activity) {
             }
             lines += activity.getString(
                 R.string.debug_hud_lean_source_fmt,
+                posture.leanForwardEnterDeg,
+                posture.leanForwardExitDeg,
                 activity.getString(leanSourceLabel(zones.leanForwardSource)),
             )
             lines += activity.getString(

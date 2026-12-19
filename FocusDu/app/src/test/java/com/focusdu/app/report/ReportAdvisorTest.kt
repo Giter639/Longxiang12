@@ -10,13 +10,14 @@ class ReportAdvisorTest {
     private fun metrics(
         focusMs: Long = 25 * 60_000L,
         riskRate: Double = 0.1,
-        nearMs: Long = 0, headDownMs: Long = 0, drowsyMs: Long = 0, lightAnomalyMs: Long = 0,
+        nearMs: Long = 0, headDownMs: Long = 0, pastingMs: Long = 0,
+        drowsyMs: Long = 0, lightAnomalyMs: Long = 0,
         reminderCount: Int = 0, improvementRate: Double = -1.0,
         breakMs: Long = 0, effectiveRestCount: Int = 0,
         completeness: Double = 1.0,
     ) = RoundMetrics(
         focusMs = focusMs, effectiveStudyMs = focusMs, highRiskMs = 0, riskRate = riskRate,
-        nearMs = nearMs, headDownMs = headDownMs, drowsyMs = drowsyMs,
+        nearMs = nearMs, headDownMs = headDownMs, pastingMs = pastingMs, drowsyMs = drowsyMs,
         lightAnomalyMs = lightAnomalyMs, sedentaryMs = 0, offScreenMs = 0, awayMs = 0,
         reminderCount = reminderCount, improvementCount = 0, improvementRate = improvementRate,
         breakMs = breakMs, effectiveRestCount = effectiveRestCount, effectiveRestMs = 0,
@@ -34,6 +35,12 @@ class ReportAdvisorTest {
     fun `低头占比最高 给出姿态建议`() {
         val tips = ReportAdvisor.advise(metrics(riskRate = 0.35, headDownMs = 8 * 60_000L))
         assertTrue(tips.any { it.contains("姿态") })
+    }
+
+    @Test
+    fun `趴着占比最高 给出趴桌建议`() {
+        val tips = ReportAdvisor.advise(metrics(riskRate = 0.35, pastingMs = 8 * 60_000L))
+        assertTrue(tips.any { it.contains("趴着") || it.contains("趴桌") })
     }
 
     @Test

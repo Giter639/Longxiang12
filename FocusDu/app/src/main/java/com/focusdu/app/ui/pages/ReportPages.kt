@@ -1077,6 +1077,7 @@ class P12RoundReportPage : BasePageFragment() {
             ReportRiskKind.HEAD_DOWN -> R.string.p12_dashboard_risk_head_down
             ReportRiskKind.LEANING_FORWARD -> R.string.p12_dashboard_risk_leaning
             ReportRiskKind.SHOULDER_TILT -> R.string.p12_dashboard_risk_shoulder
+            ReportRiskKind.PASTING -> R.string.p12_dashboard_risk_pasting
             ReportRiskKind.DISTANCE_NEAR -> R.string.p12_dashboard_risk_distance
             ReportRiskKind.DROWSINESS -> R.string.p12_dashboard_risk_drowsy
             ReportRiskKind.LIGHT -> R.string.p12_dashboard_risk_light
@@ -1092,6 +1093,7 @@ class P12RoundReportPage : BasePageFragment() {
             ReportRiskKind.HEAD_DOWN -> R.color.focusdu_warning
             ReportRiskKind.LEANING_FORWARD -> R.color.focusdu_chart_forward
             ReportRiskKind.SHOULDER_TILT -> R.color.focusdu_mint
+            ReportRiskKind.PASTING -> R.color.focusdu_warning
             ReportRiskKind.DISTANCE_NEAR -> R.color.focusdu_break_blue
             ReportRiskKind.DROWSINESS -> R.color.focusdu_danger
             ReportRiskKind.LIGHT -> R.color.focusdu_chart_light
@@ -1107,6 +1109,7 @@ class P12RoundReportPage : BasePageFragment() {
             "HEAD_DOWN" -> R.string.p12_dashboard_state_head_down
             "LEANING_FORWARD" -> R.string.p12_dashboard_state_leaning
             "SHOULDER_TILT" -> R.string.p12_dashboard_state_shoulder
+            "PASTING" -> R.string.p12_dashboard_state_pasting
             "NEAR" -> R.string.p12_dashboard_state_near
             "LOOKING_AT_DEVICE" -> R.string.p12_dashboard_state_looking_device
             "DISTRACTED_LEFT" -> R.string.p12_dashboard_state_distracted_left
@@ -1125,6 +1128,7 @@ class P12RoundReportPage : BasePageFragment() {
             "HEAD_DOWN" -> R.color.focusdu_warning
             "LEANING_FORWARD" -> R.color.focusdu_chart_forward
             "SHOULDER_TILT" -> R.color.focusdu_mint
+            "PASTING" -> R.color.focusdu_warning
             "NEAR", "LOOKING_AT_DEVICE", "DISTRACTED_LEFT", "DISTRACTED_RIGHT" ->
                 R.color.focusdu_break_blue
             "DROWSY" -> R.color.focusdu_danger

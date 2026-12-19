@@ -9,7 +9,7 @@ import org.junit.Test
 /**
  * X82 验收锚点：录了读写姿势后，低头/前倾/肩线判定线以读写姿势为下界再留余量；
  * 没录（或读写姿势没有明显更低）时与单点校准的默认阈值完全一致。
- * X82 遗留：第二步没采到前倾角时，前倾线按读写俯仰落差估算，写字姿势不再误报前倾。
+ * X82 复测修复：前倾线不低于低头线 0.6 倍；前倾角缺失/偏小/非有限时按俯仰落差估算。
  */
 class StudyPostureThresholdsTest {
 
@@ -73,11 +73,12 @@ class StudyPostureThresholdsTest {
     }
 
     @Test
-    fun `前倾和肩线判定线以读写姿势为下界`() {
+    fun `前倾线不低于低头线的0点6倍`() {
         val zones = StudyPostureThresholds.zones(uprightPitch, uprightYaw, writing)
 
-        assertEquals(26f, zones.posture.leanForwardEnterDeg)
-        assertEquals(21f, zones.posture.leanForwardExitDeg)
+        // 实测前倾 18°+8°=26°，但相对下限 51.4°×0.6=30.84° 更高
+        assertEquals(30.84f, zones.posture.leanForwardEnterDeg, 0.01f)
+        assertEquals(25.84f, zones.posture.leanForwardExitDeg, 0.01f)
         assertEquals(14f, zones.posture.shoulderTiltEnterDeg)
         assertEquals(11f, zones.posture.shoulderTiltExitDeg)
         assertEquals(StudyPostureThresholds.LeanSource.STUDY_VALUE, zones.leanForwardSource)
@@ -89,9 +90,9 @@ class StudyPostureThresholdsTest {
             uprightPitch, uprightYaw, writing.copy(forwardDeg = null),
         )
 
-        // 落差 39.4° × 0.6 = 23.64 → 取估算下限 25°，且低于低头线 51.4°
-        assertEquals(25f, zones.posture.leanForwardEnterDeg)
-        assertEquals(20f, zones.posture.leanForwardExitDeg)
+        // 落差 39.4° × 0.6 = 23.64 → 估算下限 30°，再取相对下限 30.84°
+        assertEquals(30.84f, zones.posture.leanForwardEnterDeg, 0.01f)
+        assertEquals(25.84f, zones.posture.leanForwardExitDeg, 0.01f)
         assertEquals(51.4f, zones.posture.headDownEnterDeg, 0.01f)
         assertEquals(14f, zones.posture.shoulderTiltEnterDeg)
         assertEquals(11f, zones.posture.shoulderTiltExitDeg)
@@ -99,13 +100,13 @@ class StudyPostureThresholdsTest {
     }
 
     @Test
-    fun `读写姿势缺肩线时肩线保持默认而前倾仍用实测值`() {
+    fun `读写姿势缺肩线时肩线保持默认而前倾仍按规则计算`() {
         val zones = StudyPostureThresholds.zones(
             uprightPitch, uprightYaw, writing.copy(shoulderTiltDeg = null),
         )
 
-        assertEquals(26f, zones.posture.leanForwardEnterDeg)
-        assertEquals(21f, zones.posture.leanForwardExitDeg)
+        assertEquals(30.84f, zones.posture.leanForwardEnterDeg, 0.01f)
+        assertEquals(25.84f, zones.posture.leanForwardExitDeg, 0.01f)
         assertEquals(8f, zones.posture.shoulderTiltEnterDeg)
         assertEquals(5f, zones.posture.shoulderTiltExitDeg)
         assertEquals(StudyPostureThresholds.LeanSource.STUDY_VALUE, zones.leanForwardSource)
@@ -117,11 +118,47 @@ class StudyPostureThresholdsTest {
             uprightPitch, uprightYaw, writing.copy(forwardDeg = null, shoulderTiltDeg = null),
         )
 
-        assertEquals(25f, zones.posture.leanForwardEnterDeg)
-        assertEquals(20f, zones.posture.leanForwardExitDeg)
+        assertEquals(30.84f, zones.posture.leanForwardEnterDeg, 0.01f)
+        assertEquals(25.84f, zones.posture.leanForwardExitDeg, 0.01f)
         assertEquals(8f, zones.posture.shoulderTiltEnterDeg)
         assertEquals(5f, zones.posture.shoulderTiltExitDeg)
         assertEquals(StudyPostureThresholds.LeanSource.PITCH_ESTIMATE, zones.leanForwardSource)
+    }
+
+    @Test
+    fun `实测前倾明显偏小视为采集异常并回退估算`() {
+        val zones = StudyPostureThresholds.zones(
+            baselinePitchDeg = uprightPitch,
+            baselineYawDeg = uprightYaw,
+            study = writing.copy(forwardDeg = 10f),
+            baselineForwardDeg = 2f, // 10 < 2+10，偏小异常
+        )
+
+        assertEquals(30.84f, zones.posture.leanForwardEnterDeg, 0.01f)
+        assertEquals(StudyPostureThresholds.LeanSource.PITCH_ESTIMATE, zones.leanForwardSource)
+    }
+
+    @Test
+    fun `实测前倾有效时仍采用实测值`() {
+        val zones = StudyPostureThresholds.zones(
+            baselinePitchDeg = uprightPitch,
+            baselineYawDeg = uprightYaw,
+            study = writing.copy(forwardDeg = 18f),
+            baselineForwardDeg = 2f, // 18 >= 2+10，有效
+        )
+
+        assertEquals(StudyPostureThresholds.LeanSource.STUDY_VALUE, zones.leanForwardSource)
+        assertEquals(30.84f, zones.posture.leanForwardEnterDeg, 0.01f)
+    }
+
+    @Test
+    fun `非有限前倾角回退估算`() {
+        val zones = StudyPostureThresholds.zones(
+            uprightPitch, uprightYaw, writing.copy(forwardDeg = Float.NaN),
+        )
+
+        assertEquals(StudyPostureThresholds.LeanSource.PITCH_ESTIMATE, zones.leanForwardSource)
+        assertEquals(30.84f, zones.posture.leanForwardEnterDeg, 0.01f)
     }
 
     @Test
@@ -133,8 +170,9 @@ class StudyPostureThresholdsTest {
         assertEquals(45f, zones.studyPitchRelDeg)
         assertEquals(57f, zones.posture.headDownEnterDeg, 0.01f)
         assertEquals(52f, zones.posture.headDownExitDeg, 0.01f)
-        assertEquals(27f, zones.posture.leanForwardEnterDeg, 0.01f)
-        assertEquals(22f, zones.posture.leanForwardExitDeg, 0.01f)
+        // 估算 30° 被相对下限 57×0.6=34.2° 抬高，且仍低于低头线
+        assertEquals(34.2f, zones.posture.leanForwardEnterDeg, 0.01f)
+        assertEquals(29.2f, zones.posture.leanForwardExitDeg, 0.01f)
     }
 
     @Test
@@ -143,7 +181,7 @@ class StudyPostureThresholdsTest {
             uprightPitch, uprightYaw, writing.copy(pitchDeg = uprightPitch + 10f, forwardDeg = null),
         )
 
-        // 落差 10° → 低头线 22°，估算 max(25, 6) = 25 → 前倾线夹取为 22/17
+        // 落差 10° → 低头线 22°，估算 max(30, 6) = 30 → 前倾线夹取为 22/17
         assertTrue(zones.adopted)
         assertEquals(22f, zones.posture.headDownEnterDeg)
         assertEquals(22f, zones.posture.leanForwardEnterDeg)

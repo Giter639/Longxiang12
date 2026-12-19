@@ -53,6 +53,18 @@ class ReminderReasonResolverTest {
     }
 
     @Test
+    fun `pasting maps to posture reason with 15s persist`() {
+        val reason = ReminderReasonResolver.select(
+            FusionState.PASTING,
+            LightClassifier.CLASS_DARK,
+            0L,
+        )
+        assertEquals(ReminderReason.PASTING, reason)
+        assertEquals(15_000L, ReminderReason.PASTING.persistMs)
+        assertEquals(90_000L, ReminderPolicy().cooldownMs)
+    }
+
+    @Test
     fun `configured thresholds match product decision`() {
         assertEquals(20_000L, ReminderReason.DISTANCE_NEAR.persistMs)
         assertEquals(15_000L, ReminderReason.HEAD_DOWN.persistMs)

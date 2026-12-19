@@ -81,6 +81,7 @@ class StateStreamDebouncer(
             val identityFilter: IdentityFilterTelemetry = IdentityFilterTelemetry(),
             // X82：第二校准点与距离比例，供调试小窗显示当前生效的判定线
             val baselineStudyPosture: StudyPosture? = null,
+            val baselineForwardDeg: Float? = null,
             val faceScaleRatio: Float = 0f,
         ) : UiState
 
@@ -179,6 +180,7 @@ class StateStreamDebouncer(
             phoneRiskEvidence = s.phoneRiskEvidence,
             identityFilter = s.identityFilter,
             baselineStudyPosture = s.baselineStudyPosture,
+            baselineForwardDeg = s.baselineForwardDeg,
             faceScaleRatio = s.faceScaleRatio,
         )
         lastLive = live

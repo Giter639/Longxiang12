@@ -72,6 +72,22 @@ class MetricsCalculatorTest {
     }
 
     @Test
+    fun `趴着计入高风险并独立分桶`() {
+        val events = listOf(
+            event(0, EventTypes.FOCUS_START),
+            event(40_000, EventTypes.STATE_SPAN, refId = "FOCUS", metricMs = 40_000, detail = "PASTING"),
+            event(60_000, EventTypes.FOCUS_END, metricMs = 60_000),
+        )
+        val m = MetricsCalculator.calculate(events, sampleCount = 60)
+
+        assertEquals(40_000L, m.pastingMs)
+        assertEquals(40_000L, m.highRiskMs)
+        assertEquals(0L, m.headDownMs)
+        assertEquals(0L, m.awayMs)
+        assertEquals(0L, m.offScreenMs)
+    }
+
+    @Test
     fun `重算结果与首次完全一致`() {
         val m1 = MetricsCalculator.calculate(fixture(), 1_200)
         val m2 = MetricsCalculator.calculate(fixture().shuffled(), 1_200)   // 乱序重算（内部排序）

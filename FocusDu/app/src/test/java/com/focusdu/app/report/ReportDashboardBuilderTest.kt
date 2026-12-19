@@ -69,6 +69,27 @@ class ReportDashboardBuilderTest {
         assertTrue(dashboard.timeline.none { it.state == "DISTRACTION" })
     }
 
+    @Test
+    fun `pasting maps to its own risk category`() {
+        val events = listOf(
+            TrackEvent(10L, 1_000L, EventTypes.FOCUS_START),
+            TrackEvent(10L, 3_000L, EventTypes.STATE_SPAN, "FOCUS", 2_000L, "PASTING"),
+            TrackEvent(10L, 5_000L, EventTypes.FOCUS_END, metricMs = 4_000L),
+        )
+
+        val dashboard = ReportDashboardBuilder.build(
+            report = report(),
+            session = session(),
+            events = events,
+            metrics = metrics(),
+            history = emptyList(),
+            restSummary = null,
+        )
+
+        assertEquals(2_000L, dashboard.riskMs[ReportRiskKind.PASTING])
+        assertEquals("PASTING", dashboard.timeline.first().state)
+    }
+
     private fun session() = PomodoroSessionEntity(
         sessionId = 10L,
         mode = "STANDARD",

@@ -16,7 +16,9 @@ class FusionStateMachineTest {
         drowsiness: String = "none",
         atDesk: Boolean = true,
         attention: AttentionState = AttentionState.NORMAL,
-    ) = FusionStateMachine.FusionInput(band, posture, drowsiness, atDesk, attention)
+        deskEvidence: Boolean = atDesk,
+        pasting: Boolean = false,
+    ) = FusionStateMachine.FusionInput(band, posture, drowsiness, atDesk, attention, deskEvidence, pasting)
 
     @Test
     fun `候选态保持超过最短保持时间才切态`() {
@@ -155,5 +157,44 @@ class FusionStateMachineTest {
         val m = FusionStateMachine()
         for (i in 0..3) m.update(i * 500L, input(drowsiness = "mild"))
         assertEquals(FusionState.NORMAL, m.state())
+    }
+
+    @Test
+    fun `趴着优先于困倦与姿态`() {
+        val m = FusionStateMachine()
+        var s = FusionState.NORMAL
+        repeat(4) { i ->
+            s = m.update(
+                i * 500L,
+                input(posture = PostureDetector.EVENT_HEAD_DOWN, drowsiness = "severe", pasting = true),
+            )
+        }
+        assertEquals(FusionState.PASTING, s)
+    }
+
+    @Test
+    fun `有在桌证据的趴着不判离开`() {
+        val m = FusionStateMachine()
+        var s = FusionState.UNKNOWN
+        repeat(4) { i ->
+            s = m.update(
+                i * 500L,
+                input(atDesk = false, deskEvidence = true, pasting = true),
+            )
+        }
+        assertEquals(FusionState.PASTING, s)
+    }
+
+    @Test
+    fun `无任何在桌证据仍判离开`() {
+        val m = FusionStateMachine()
+        var s = FusionState.NORMAL
+        repeat(4) { i ->
+            s = m.update(
+                i * 500L,
+                input(atDesk = false, deskEvidence = false, pasting = false),
+            )
+        }
+        assertEquals(FusionState.AWAY, s)
     }
 }

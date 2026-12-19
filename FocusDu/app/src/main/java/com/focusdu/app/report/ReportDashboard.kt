@@ -9,6 +9,7 @@ enum class ReportRiskKind {
     HEAD_DOWN,
     LEANING_FORWARD,
     SHOULDER_TILT,
+    PASTING,
     DISTANCE_NEAR,
     DROWSINESS,
     LIGHT,
@@ -87,6 +88,7 @@ object ReportDashboardBuilder {
         "HEAD_DOWN" -> ReportRiskKind.HEAD_DOWN
         "LEANING_FORWARD" -> ReportRiskKind.LEANING_FORWARD
         "SHOULDER_TILT" -> ReportRiskKind.SHOULDER_TILT
+        "PASTING" -> ReportRiskKind.PASTING
         "NEAR" -> ReportRiskKind.DISTANCE_NEAR
         "DROWSY" -> ReportRiskKind.DROWSINESS
         "LIGHT_ANOMALY" -> ReportRiskKind.LIGHT

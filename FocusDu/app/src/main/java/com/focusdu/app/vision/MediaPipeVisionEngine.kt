@@ -20,6 +20,7 @@ import com.focusdu.app.vision.algo.FaceLossHeadDownTracker
 import com.focusdu.app.vision.algo.FusionStateMachine
 import com.focusdu.app.vision.algo.LightClassifier
 import com.focusdu.app.vision.algo.OffScreenTracker
+import com.focusdu.app.vision.algo.PastingDetector
 import com.focusdu.app.vision.algo.PostureDetector
 import com.focusdu.app.vision.algo.SceneRiskEvidenceTracker
 import com.focusdu.app.vision.algo.StudyPostureThresholds
@@ -150,12 +151,17 @@ class MediaPipeVisionEngine(
     @Volatile private var postureDetector = PostureDetector()
     @Volatile private var faceLossHeadDown = FaceLossHeadDownTracker()
     @Volatile private var attentionTracker = AttentionStateTracker()
+    @Volatile private var zones = StudyPostureThresholds.zones(null, null, null)
+
+    // X82：趴着判定（有在桌证据 + 头部极低/上身前倾持续）
+    private val pastingDetector = PastingDetector()
 
     // 逐帧平滑状态
     private var headStabilityEma = 1f
     private var lastHeadYaw = 0f
     private var lastHeadPitch = 0f
     private var lastFaceAtMs = 0L
+    private var lastBodyAtMs = 0L
 
     private val landmarker: FaceLandmarker
     @Volatile private var poseLandmarker: PoseLandmarker?
@@ -369,12 +375,18 @@ class MediaPipeVisionEngine(
         cameraPlacementOverride = null
         distanceMonitor = b?.let { DistanceMonitor(it).also { m -> m.reset() } }
         // X82：录了读写姿势的基线，低头/前倾/肩线判定线以读写姿势为下界再留余量
-        val zones = StudyPostureThresholds.zones(b?.pitchDeg, b?.yawDeg, b?.studyPosture)
-        postureDetector = PostureDetector(zones.posture)
-        faceLossHeadDown = FaceLossHeadDownTracker(
-            FaceLossHeadDownTracker.Config(minObservedPitchDeg = zones.faceLossMinPitchDeg),
+        val zoneThresholds = StudyPostureThresholds.zones(
+            b?.pitchDeg,
+            b?.yawDeg,
+            b?.studyPosture,
+            b?.forwardDeg,
         )
-        attentionTracker = AttentionStateTracker(zones.attention)
+        zones = zoneThresholds
+        postureDetector = PostureDetector(zoneThresholds.posture)
+        faceLossHeadDown = FaceLossHeadDownTracker(
+            FaceLossHeadDownTracker.Config(minObservedPitchDeg = zoneThresholds.faceLossMinPitchDeg),
+        )
+        attentionTracker = AttentionStateTracker(zoneThresholds.attention)
         resetRuntimeTrackers()
         resetIdentityTracking()
         clearAdaptiveProfile()
@@ -390,9 +402,11 @@ class MediaPipeVisionEngine(
         fusion.reset()
         sceneRiskEvidence.reset()
         attentionTracker.reset()
+        pastingDetector.reset()
         headStabilityEma = 1f
         lastHeadPitch = 0f
         lastHeadYaw = 0f
+        lastBodyAtMs = 0L
     }
 
     override fun setIdentityEnrollmentEnabled(enabled: Boolean) {
@@ -824,6 +838,7 @@ class MediaPipeVisionEngine(
         val mouthSignalValid = facePresent && expression.mouthAvailable
         val lum = if (facePresent) rawLum else rawLum.copy(lumFace = 0f)
         if (facePresent) lastFaceAtMs = tsMs
+        if (body != null) lastBodyAtMs = tsMs
 
         val angles = AngleNormalizer.normalize(
             rawPitchDeg = rawPitch,
@@ -924,14 +939,31 @@ class MediaPipeVisionEngine(
         }
         val sitting = sittingMonitor.update(tsMs, atDesk)
         val present = Presence.resolve(atDesk, sitting.away)
+        // X82：在桌证据用于区分「真离开」与「趴桌」——最近 5 秒仍看到人脸/身体即视为可能的趴桌。
+        val deskEvidence = body != null || primaryPersonVisible ||
+            tsMs - lastFaceAtMs <= PASTING_DESK_GRACE_MS ||
+            tsMs - lastBodyAtMs <= PASTING_DESK_GRACE_MS
+        val pasting = pastingDetector.update(
+            tsMs = tsMs,
+            deskEvidence = deskEvidence,
+            relativePitchDeg = angles.pitchDeg,
+            forwardLeanDeg = if (upperBodyForwardValid && upperBodyLean != null) {
+                upperBodyLean.forwardDeg
+            } else {
+                0f
+            },
+            headDownEnterDeg = zones.posture.headDownEnterDeg,
+        )
         val state = fusion.update(
             tsMs,
             FusionStateMachine.FusionInput(
-                band,
-                postureEvent,
-                drowsiness,
-                present,
-                attentionState,
+                distanceBand = band,
+                postureEvent = postureEvent,
+                drowsiness = drowsiness,
+                atDesk = present,
+                attentionState = attentionState,
+                deskEvidence = deskEvidence,
+                pasting = pasting,
             ),
         )
         val trainingFeatures = buildTrainingFeatures(
@@ -1062,6 +1094,7 @@ class MediaPipeVisionEngine(
                     null
                 },
                 baselineStudyPosture = baselineSnapshot?.studyPosture,
+                baselineForwardDeg = baselineSnapshot?.forwardDeg,
                 faceScaleRatio = if (facePresent && baselineSnapshot != null &&
                     baselineSnapshot.faceScale > 1e-6f
                 ) {
@@ -1716,6 +1749,7 @@ class MediaPipeVisionEngine(
 
     private companion object {
         const val FACE_GRACE_MS = 10_000L // 人脸短暂丢失时保持在场，防离座误判（遮挡/低头出画）
+        const val PASTING_DESK_GRACE_MS = 5_000L // 趴着判定：最近 5 秒有脸/身体即视为仍在桌前
         const val POSE_INTERVAL_MS = 250L
         const val OBJECT_FRESH_MS = 1_000L
         const val TAG = "FocusDuVision"

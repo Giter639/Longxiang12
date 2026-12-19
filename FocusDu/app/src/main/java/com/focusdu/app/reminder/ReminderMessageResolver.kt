@@ -18,6 +18,7 @@ enum class ReminderScenario {
     LIGHT_UNEVEN,
     SEDENTARY,
     AWAY,
+    PASTING,
     CAMERA_MOVED,
 }
 
@@ -46,6 +47,7 @@ object ReminderMessageResolver {
         ReminderReason.LIGHT_UNEVEN -> ReminderScenario.LIGHT_UNEVEN
         ReminderReason.SEDENTARY -> ReminderScenario.SEDENTARY
         ReminderReason.AWAY -> ReminderScenario.AWAY
+        ReminderReason.PASTING -> ReminderScenario.PASTING
         ReminderReason.CAMERA_MOVED -> ReminderScenario.CAMERA_MOVED
     }
 
@@ -143,6 +145,12 @@ object ReminderMessageResolver {
             R.string.reminder_voice_away_coach,
             R.string.reminder_voice_away_strict,
         )
+        ReminderScenario.PASTING -> personaResource(
+            persona,
+            R.string.reminder_voice_pasting_gentle,
+            R.string.reminder_voice_pasting_coach,
+            R.string.reminder_voice_pasting_strict,
+        )
         ReminderScenario.CAMERA_MOVED -> personaResource(
             persona,
             R.string.reminder_voice_camera_moved_gentle,
@@ -154,6 +162,7 @@ object ReminderMessageResolver {
     fun titleResourceId(scenario: ReminderScenario): Int = when (scenario) {
         ReminderScenario.DISTANCE -> R.string.reminder_title_distance
         ReminderScenario.HEAD_DOWN,
+        ReminderScenario.PASTING,
         ReminderScenario.LEANING_FORWARD,
         ReminderScenario.SHOULDER_TILT,
         -> R.string.reminder_title_posture

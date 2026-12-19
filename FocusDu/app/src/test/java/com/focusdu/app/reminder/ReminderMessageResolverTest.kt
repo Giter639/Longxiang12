@@ -7,10 +7,11 @@ import org.junit.Test
 class ReminderMessageResolverTest {
 
     @Test
-    fun `sixteen scenarios have forty eight distinct persona resources`() {
+    fun `seventeen scenarios have fifty one distinct persona resources`() {
         val events = listOf(
             event(ReminderReason.DISTANCE_NEAR, RiskLevel.LIGHT),
             event(ReminderReason.HEAD_DOWN, RiskLevel.LIGHT),
+            event(ReminderReason.PASTING, RiskLevel.LIGHT),
             event(ReminderReason.LEANING_FORWARD, RiskLevel.LIGHT),
             event(ReminderReason.SHOULDER_TILT, RiskLevel.LIGHT),
             event(ReminderReason.LOOKING_AT_DEVICE, RiskLevel.LIGHT),
@@ -32,8 +33,8 @@ class ReminderMessageResolverTest {
             }
         }
 
-        assertEquals(48, resources.size)
-        assertEquals(48, resources.toSet().size)
+        assertEquals(51, resources.size)
+        assertEquals(51, resources.toSet().size)
         assertTrue(resources.all { it != 0 })
     }
 
@@ -50,6 +51,10 @@ class ReminderMessageResolverTest {
         assertEquals(
             ReminderScenario.SHOULDER_TILT,
             ReminderMessageResolver.scenario(event(ReminderReason.SHOULDER_TILT, RiskLevel.LIGHT)),
+        )
+        assertEquals(
+            ReminderScenario.PASTING,
+            ReminderMessageResolver.scenario(event(ReminderReason.PASTING, RiskLevel.LIGHT)),
         )
     }
 

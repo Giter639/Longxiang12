@@ -358,6 +358,7 @@
     <string name="p07_ai_looking_right">AI 判断你持续向右转头，可能正在走神。</string>
     <string name="p07_ai_drowsy">AI 检测到持续闭眼、眨眼节律变化或点头等困倦特征。</string>
     <string name="p07_ai_away">AI 暂时没有在画面中确认你仍在工位。</string>
+    <string name="p07_ai_pasting">AI 判断你正趴在桌上，画面中仍有在桌迹象，但头部和上身明显低于正常坐姿。</string>
     <string name="p07_ai_unknown">当前无法可靠判断注意力状态，请检查校准、遮挡和画面质量。</string>
     <string name="p07_ai_evidence_title">判断依据</string>
     <string name="p07_ai_duration">已持续观察 %1$d 秒。</string>
@@ -378,6 +379,7 @@
     <string name="p07_ai_signal_looking_device">头部朝向当前运行番茄钟的手机</string>
     <string name="p07_ai_signal_unknown">当前角度、校准或画面质量不足</string>
     <string name="p07_ai_signal_face_missing">当前画面未检测到完整人脸</string>
+    <string name="p07_ai_signal_pasting">头部俯仰极低或上身前倾明显，且最近仍在桌前</string>
     <string name="p07_ai_signal_imu_fallback">视觉信号不足，IMU 已接管兜底判断</string>
     <string name="p07_ai_signal_imu_posture">IMU 检测到持续低头或前倾</string>
     <string name="p07_ai_signal_imu_away">IMU 检测到离开工位</string>
@@ -484,7 +486,7 @@
     <string name="debug_hud_angle_baseline_fmt">角度校准零点：pitch %1$.1f° · yaw %2$.1f°</string>
     <string name="debug_hud_angle_uncalibrated">角度校准：未完成，暂用原始角度</string>
     <string name="debug_hud_study_baseline_fmt">读写姿势零点（X82）：比坐正低 %1$.1f° · 偏航 %2$.1f°</string>
-    <string name="debug_hud_lean_source_fmt">前倾线来源：%1$s</string>
+    <string name="debug_hud_lean_source_fmt">前倾线 %1$.1f° / %2$.1f° · 来源：%3$s</string>
     <string name="lean_source_default">默认阈值</string>
     <string name="lean_source_study_value">读写姿势实测</string>
     <string name="lean_source_estimate">按俯仰落差估算</string>
@@ -735,6 +737,9 @@
     <string name="reminder_voice_head_down_gentle">已经持续低头一段时间，轻轻抬头，让肩颈放松一下。</string>
     <string name="reminder_voice_head_down_coach">持续低头较久，请抬头坐直，让耳朵回到肩膀上方。</string>
     <string name="reminder_voice_head_down_strict">持续低头，请立即抬头坐正。</string>
+    <string name="reminder_voice_pasting_gentle">趴在桌上休息对颈椎不好，坐起来活动一下吧。</string>
+    <string name="reminder_voice_pasting_coach">检测到趴桌姿势，请坐直或站起来活动一下，别压着脖子。</string>
+    <string name="reminder_voice_pasting_strict">请立即坐起来，不要趴在桌上。</string>
 
     <string name="reminder_voice_leaning_forward_gentle">身体已经前倾一阵了，靠回椅背会轻松一些。</string>
     <string name="reminder_voice_leaning_forward_coach">身体持续前倾，请靠回椅背，放松双肩。</string>
@@ -826,6 +831,7 @@
     <string name="p12_dashboard_risk_sedentary">久坐</string>
     <string name="p12_dashboard_risk_distraction">走神</string>
     <string name="p12_dashboard_risk_away">离开</string>
+    <string name="p12_dashboard_risk_pasting">趴着</string>
     <string name="p12_dashboard_risk_other">其他</string>
     <string name="p12_dashboard_focus_detail_fmt">%1$s占本轮专注时长的 %2$d%%。</string>
     <string name="p12_dashboard_risk_detail_fmt">%1$s占高风险时间 %2$d%%，共 %3$s。</string>
@@ -845,6 +851,7 @@
     <string name="p12_dashboard_state_drowsy">困倦</string>
     <string name="p12_dashboard_state_away">离开</string>
     <string name="p12_dashboard_state_unknown">未知</string>
+    <string name="p12_dashboard_state_pasting">趴着</string>
     <string name="p12_dashboard_state_no_data">暂停或数据缺口</string>
     <string name="p12_dashboard_improvement_title">提醒改善</string>
     <string name="p12_dashboard_improvement_value_fmt">%1$d / %2$d</string>

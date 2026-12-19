@@ -18,6 +18,7 @@ enum class LiveCoachSignal {
     LOOKING_AT_DEVICE,
     UNKNOWN_STATE,
     FACE_NOT_VISIBLE,
+    PASTING,
     IMU_FALLBACK,
     IMU_HEAD_DOWN,
     IMU_AWAY,
@@ -103,6 +104,8 @@ object FocusCoachReasoner {
             } else {
                 LiveCoachSignal.FACE_NOT_VISIBLE
             }
+
+            FusionState.PASTING -> signals += LiveCoachSignal.PASTING
 
             FusionState.UNKNOWN -> {
                 if (!facePresent) signals += LiveCoachSignal.FACE_NOT_VISIBLE

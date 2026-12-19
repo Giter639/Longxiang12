@@ -29,6 +29,7 @@ object ReportAdvisor {
         val buckets = listOf(
             "近距离用眼" to m.nearMs,
             "姿态" to m.headDownMs,
+            "趴着" to m.pastingMs,
             "困倦" to m.drowsyMs,
             "光照异常" to m.lightAnomalyMs,
             "走神/离开" to (m.offScreenMs + m.awayMs),
@@ -36,6 +37,7 @@ object ReportAdvisor {
         when (buckets?.first) {
             "近距离用眼" -> tips += "近距离用眼占比最高——注意屏幕摆远一点/字调大，身体后靠"
             "姿态" -> tips += "姿态风险时间最长——建议调整椅子、屏幕高度和肩部姿势"
+            "趴着" -> tips += "趴着时间最长——趴桌休息对颈椎压力大，建议坐直或起身活动"
             "困倦" -> tips += "困倦特征明显——本轮结束后建议起身活动、补水"
             "光照异常" -> tips += "光照异常——调整台灯位置或角度，避免逆光和眩光"
             "走神/离开" -> tips += "走神或离开时间最长——先检查机位，让脸和肩部稳定留在画面内"

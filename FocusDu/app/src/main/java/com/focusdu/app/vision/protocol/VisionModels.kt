@@ -20,6 +20,7 @@ enum class FusionState(val label: String) {
     DROWSY("困倦"),
     AWAY("离开"),
     UNKNOWN("未知"),
+    PASTING("趴着"),
 }
 
 enum class UnknownReason {
@@ -143,5 +144,6 @@ data class VisionSample(
     val identityFilter: IdentityFilterTelemetry = IdentityFilterTelemetry(),
     // X82 调试遥测：第二校准点（读写姿势，未录为 null）与当前脸部尺度/基线脸部尺度（无基线或无脸为 0）
     val baselineStudyPosture: StudyPosture? = null,
+    val baselineForwardDeg: Float? = null,
     val faceScaleRatio: Float = 0f,
 )
