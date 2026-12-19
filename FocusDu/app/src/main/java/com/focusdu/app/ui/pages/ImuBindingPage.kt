@@ -1,7 +1,9 @@
 package com.focusdu.app.ui.pages
 
+import android.content.pm.PackageManager
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.focusdu.app.R
 import com.focusdu.app.imu.ble.BleImuEngine
@@ -18,19 +20,30 @@ class P15ImuBindingPage : BasePageFragment() {
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-            if (grants.values.all { it }) vm.imuRetryConnection()
+            if (grants.isNotEmpty() && grants.values.all { it }) vm.imuRetryConnection()
         }
 
     override fun onPageReady(view: View) {
-        addButton(getString(R.string.p15_request_permission)) {
-            val needed = vm.imuRequiredPermissions()
-            if (needed.isNotEmpty()) permissionLauncher.launch(needed.toTypedArray())
+        val statusFlow = vm.imuEngineStatus
+        if (statusFlow == null) {
+            binding.pageStatus.text = getString(R.string.p15_mode_fmt, vm.modeLabelForImu())
+            return
         }
-        addButton(getString(R.string.p15_rescan)) { vm.imuRetryConnection() }
+
+        addPrimaryButton(getString(R.string.p15_rescan)) {
+            val missing = vm.imuRequiredPermissions().filter {
+                ContextCompat.checkSelfPermission(requireContext(), it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) {
+                vm.imuRetryConnection()
+            } else {
+                permissionLauncher.launch(missing.toTypedArray())
+            }
+        }
         addButton(getString(R.string.p15_disconnect)) { vm.imuDisconnect() }
 
         viewLifecycleOwner.lifecycleScope.launch {
-            vm.imuEngineStatus?.collect { status ->
+            statusFlow.collect { status ->
                 binding.pageStatus.text = buildString {
                     append(getString(R.string.p15_mode_fmt, vm.modeLabelForImu()))
                     append('\n')
@@ -41,7 +54,11 @@ class P15ImuBindingPage : BasePageFragment() {
                             is BleImuEngine.Status.Scanning -> getString(R.string.p15_status_scanning)
                             is BleImuEngine.Status.ScanTimeout -> getString(R.string.p15_status_scan_timeout)
                             is BleImuEngine.Status.Connecting -> getString(R.string.p15_status_connecting, status.deviceName)
-                            is BleImuEngine.Status.Connected -> getString(R.string.p15_status_connected, status.deviceName)
+                            is BleImuEngine.Status.Connected -> getString(
+                                if (status.receivedFrame) R.string.p15_status_connected
+                                else R.string.p15_status_waiting_for_frame,
+                                status.deviceName,
+                            )
                             is BleImuEngine.Status.Reconnecting -> getString(
                                 R.string.p15_status_reconnecting, status.deviceName, status.attempt,
                             )

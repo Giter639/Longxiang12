@@ -33,6 +33,7 @@ class P05HomePage : BasePageFragment() {
         binding.pageHint.visibility = View.GONE
 
         addBrandHeader()
+        addButton(getString(R.string.p15_title)) { navigateTo(R.id.p15ImuBindingPage) }
         addSectionHeader(
             titleRes = R.string.home_next_focus,
             actionRes = R.string.home_view_plan,
