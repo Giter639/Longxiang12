@@ -336,8 +336,7 @@ object ModelEvaluationMain {
             drowsiness = drowsiness,
             atDesk = atDesk,
             attentionState = attention,
-            deskEvidence = atDesk,
-            pasting = false,
+
         )
     }
 
@@ -347,7 +346,7 @@ object ModelEvaluationMain {
         FusionState.HEAD_DOWN -> "head_down"
         FusionState.LEANING_FORWARD -> "head_down"
         FusionState.SHOULDER_TILT -> "head_down"
-        FusionState.PASTING -> "head_down"
+
         FusionState.LOOKING_AT_DEVICE -> "distracted_left"
         FusionState.DISTRACTED_LEFT -> "distracted_left"
         FusionState.DISTRACTED_RIGHT -> "distracted_right"
