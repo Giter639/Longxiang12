@@ -68,7 +68,7 @@ class BleImuEngine(
         data object Scanning : Status
         data object ScanTimeout : Status
         data class Connecting(val deviceName: String) : Status
-        data class Connected(val deviceName: String) : Status
+        data class Connected(val deviceName: String, val receivedFrame: Boolean = false) : Status
         data class Reconnecting(val deviceName: String, val attempt: Int) : Status
         data class Disconnected(val deviceName: String) : Status
         data class Error(val message: String) : Status
@@ -257,18 +257,18 @@ class BleImuEngine(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
-            handleFrame(value)
+            handleFrame(g, value)
         }
 
         @Deprecated("Deprecated in Java")
         override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
             @Suppress("DEPRECATION")
-            handleFrame(characteristic.value)
+            handleFrame(g, characteristic.value)
         }
     }
 
     /** 帧入口：解析 → 判定 → 发样本流；坏帧丢弃并计数（主线程串行，classifier 非线程安全） */
-    private fun handleFrame(bytes: ByteArray) {
+    private fun handleFrame(source: BluetoothGatt, bytes: ByteArray) {
         val parsed = ImuFrameParser.parse(bytes)
         if (parsed == null) {
             badFrames++
@@ -276,7 +276,9 @@ class BleImuEngine(
             return
         }
         scope.launch {
-            if (!notifying) return@launch
+            if (!notifying || gatt !== source) return@launch
+            val connected = _status.value as? Status.Connected ?: return@launch
+            if (!connected.receivedFrame) _status.value = connected.copy(receivedFrame = true)
             val raw = ImuSample(
                 tsMs = clock.nowMs(),          // 协议第 1 节：App 侧接收时刻（单调钟）
                 seq = parsed.seq,
