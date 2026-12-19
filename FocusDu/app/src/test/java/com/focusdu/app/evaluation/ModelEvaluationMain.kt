@@ -198,7 +198,7 @@ object ModelEvaluationMain {
         val avgLatencySec: Double,
     )
 
-    private fun metrics(
+    internal fun metrics(
         truths: List<String>,
         predictions: List<String?>,
         timestamps: List<Long>,
@@ -246,7 +246,7 @@ object ModelEvaluationMain {
         )
     }
 
-    private fun switchF1(truths: List<String>, preds: List<String>): Double {
+    internal fun switchF1(truths: List<String>, preds: List<String>): Double {
         data class Change(val index: Int, val label: String)
         val truthChanges = mutableListOf<Change>()
         val predChanges = mutableListOf<Change>()
@@ -273,7 +273,7 @@ object ModelEvaluationMain {
         return if (precision + recall == 0.0) 0.0 else 2 * precision * recall / (precision + recall)
     }
 
-    private fun averageLatency(truths: List<String>, preds: List<String>, timestamps: List<Long>): Double {
+    internal fun averageLatency(truths: List<String>, preds: List<String>, timestamps: List<Long>): Double {
         val latencies = mutableListOf<Double>()
         for (i in 1 until truths.size) {
             if (truths[i] == truths[i - 1]) continue
