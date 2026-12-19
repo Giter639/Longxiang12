@@ -33,6 +33,7 @@ import com.focusdu.app.vision.identity.FacePosePairing
 import com.focusdu.app.vision.identity.PairStatus
 import com.focusdu.app.vision.identity.PersonBoxRoles
 import com.focusdu.app.vision.identity.IdentityEmbeddingExtractor
+import com.focusdu.app.vision.identity.IdentityEvidenceTier
 import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import com.focusdu.app.vision.identity.IdentityTemporalWindow
 import com.focusdu.app.vision.identity.KeyPoint
@@ -42,6 +43,8 @@ import com.focusdu.app.vision.identity.PrimaryIdentityGate
 import com.focusdu.app.vision.identity.PrimaryIdentityGracePolicy
 import com.focusdu.app.vision.identity.PrimaryIdentityObservation
 import com.focusdu.app.vision.identity.PrimaryIdentityProfile
+import com.focusdu.app.vision.identity.PrimaryIdentityStateMachine
+import com.focusdu.app.vision.identity.PrimaryIdentityStates
 import com.focusdu.app.vision.identity.SimilarityTransform
 import com.focusdu.app.vision.protocol.VisionSample
 import com.focusdu.app.vision.protocol.VisionObject
@@ -202,6 +205,9 @@ class MediaPipeVisionEngine(
         cfg.identityTemporalWindowSize,
         cfg.identityTemporalMinVotes,
     )
+    // X83：身份裁决状态机（唯一裁决源），候选证据由最近一次人脸评估提供
+    private val identityStateMachine = PrimaryIdentityStateMachine()
+    private var latestFaceEvaluations: List<FaceCandidateEvaluation> = emptyList()
     private val adaptiveBodyTemplate = AdaptiveBodyTemplate(
         cfg.adaptiveBodyAlpha,
         cfg.adaptiveFaceMinSimilarity,
@@ -796,6 +802,8 @@ class MediaPipeVisionEngine(
             personObjects = personObjects,
             currentFaceMatch = currentFaceIdentityMatch,
             currentBodyMatch = currentBodyIdentityMatch,
+            selectedFaceIndex = selectedFace?.index,
+            selectedBodyIndex = selectedBody?.index,
         )
         val telemetry = identityAcceptance.telemetry.copy(
             faceId = selectedFace?.index?.plus(1),
@@ -815,7 +823,8 @@ class MediaPipeVisionEngine(
             PrimaryIdentityGracePolicy.update(
                 tsMs = tsMs,
                 strongEvidence = strongPrimaryEvidence,
-                weakPersonEvidence = identityAcceptance.weakPersonMatched,
+                weakPersonEvidence = identityAcceptance.weakPersonMatched ||
+                    identityAcceptance.bodyRescue,
                 previous = identityGraceState,
                 config = PrimaryIdentityGracePolicy.Config(
                     weakPersonGraceMs = cfg.identityWeakPersonGraceMs,
@@ -1114,6 +1123,7 @@ class MediaPipeVisionEngine(
         val bodyAccepted: Boolean,
         val weakPersonMatched: Boolean,
         val telemetry: IdentityFilterTelemetry,
+        val bodyRescue: Boolean = false,
     )
 
     private fun buildFaceCandidates(result: FaceLandmarkerResult): List<RawFaceCandidate> {
@@ -1287,6 +1297,7 @@ class MediaPipeVisionEngine(
                 profile,
                 observation,
                 identityGateConfig,
+                wasLocked = lastFaceIdentityMatch == PrimaryIdentityGate.Match.MATCH,
             )
             val anchorOk = candidate.centerX != null &&
                 candidate.centerY != null &&
@@ -1321,6 +1332,7 @@ class MediaPipeVisionEngine(
                 )
             },
         )?.index
+        latestFaceEvaluations = faceEvals
         val selectedFaceEval = faceEvals.firstOrNull { it.raw.index == bestFaceIndex }
         val choice = pairCandidates(selectedFaceEval?.raw ?: fallbackFace, fallbackBody, faceCandidates, poseCandidates)
         val bodyPool = if (choice.face == null) {
@@ -1341,6 +1353,7 @@ class MediaPipeVisionEngine(
                 profile,
                 observation,
                 identityGateConfig,
+                wasLocked = lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH,
             )
             val anchorOk = profile.bodyAnchor?.let { baselineAnchor ->
                 PrimaryIdentityGate.bodyGeometryMatches(
@@ -1385,7 +1398,11 @@ class MediaPipeVisionEngine(
         }
 
         if (selectedFaceEval != null) {
-            val confirmed = identityFaceWindow.add(selectedFaceEval.match)
+            val confirmed = identityFaceWindow.add(
+                selectedFaceEval.match,
+                tsMs,
+                wasLocked = lastFaceIdentityMatch == PrimaryIdentityGate.Match.MATCH,
+            )
             lastFaceIdentityAtMs = tsMs
             lastFaceIdentityMatch = confirmed
             lastFaceIdentitySimilarity = selectedFaceEval.similarity
@@ -1396,7 +1413,11 @@ class MediaPipeVisionEngine(
             }
         }
         if (selectedBodyEval != null) {
-            val confirmed = identityBodyWindow.add(selectedBodyEval.match)
+            val confirmed = identityBodyWindow.add(
+                selectedBodyEval.match,
+                tsMs,
+                wasLocked = lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH,
+            )
             lastBodyIdentityAtMs = tsMs
             lastBodyIdentityMatch = confirmed
             lastBodyIdentitySimilarity = selectedBodyEval.similarity
@@ -1513,6 +1534,8 @@ class MediaPipeVisionEngine(
         personObjects: List<VisionObject>,
         currentFaceMatch: PrimaryIdentityGate.Match,
         currentBodyMatch: PrimaryIdentityGate.Match,
+        selectedFaceIndex: Int?,
+        selectedBodyIndex: Int?,
     ): IdentityAcceptance {
         if (profile == null) {
             return IdentityAcceptance(
@@ -1545,50 +1568,89 @@ class MediaPipeVisionEngine(
             )
         val bodyCacheFresh = lastBodyIdentityAtMs >= 0L &&
             tsMs - lastBodyIdentityAtMs <= cfg.identityDecisionFreshMs
-        val bodyAccepted = rawBodyPresent && when {
-            bodyModelAvailable && profile.bodyEmbedding != null ->
-                bodyCacheFresh &&
-                    lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH &&
-                    currentBodyMatch != PrimaryIdentityGate.Match.MISMATCH
-            else -> bodyGeometryOk
-        }
-        val faceAccepted = when {
-            !rawFacePresent -> false
-            !faceModelAvailable -> faceGeometryOk
-            !faceCacheFresh -> bodyAccepted
-            currentFaceMatch == PrimaryIdentityGate.Match.MISMATCH -> false
-            lastFaceIdentityMatch == PrimaryIdentityGate.Match.MATCH ->
-                currentFaceMatch == PrimaryIdentityGate.Match.MATCH || bodyAccepted
-            lastFaceIdentityMatch == PrimaryIdentityGate.Match.UNCERTAIN && bodyAccepted -> true
-            else -> false
-        }
         val weakPersonMatched = personObjects.any { person ->
             PrimaryIdentityGate.personBoxMatches(profile, person, identityGateConfig)
         }
+        // X83：模型不可用时退回几何+锚点，并明确标记，不静默放行全部候选
+        if (!faceModelAvailable || !bodyModelAvailable) {
+            val faceAccepted = rawFacePresent && faceGeometryOk
+            val bodyAccepted = rawBodyPresent && bodyGeometryOk && faceAccepted
+            val anchorStatus = PrimaryIdentityGate.anchorStatus(
+                profile = profile,
+                faceGeometryOk = faceGeometryOk,
+                bodyGeometryOk = bodyGeometryOk,
+                identityMatched = faceAccepted || bodyAccepted,
+            )
+            return IdentityAcceptance(
+                faceAccepted = faceAccepted,
+                bodyAccepted = bodyAccepted,
+                weakPersonMatched = weakPersonMatched,
+                telemetry = IdentityFilterTelemetry(
+                    enabled = true,
+                    faceAccepted = faceAccepted,
+                    bodyAccepted = bodyAccepted,
+                    anchorStatus = anchorStatus,
+                    reason = "model_unavailable",
+                    candidateCount = if (rawFacePresent) 1 else 0,
+                    state = PrimaryIdentityStates.NO_EVIDENCE,
+                ),
+            )
+        }
+        val bodyAcceptedNow = rawBodyPresent && bodyCacheFresh &&
+            lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH &&
+            currentBodyMatch != PrimaryIdentityGate.Match.MISMATCH
+        // 本帧候选证据：人脸为主，身体只对选中候选生效
+        val stateCandidates = latestFaceEvaluations.map { eval ->
+            val bodyMatch = if (eval.raw.index == selectedBodyIndex) {
+                lastBodyIdentityMatch
+            } else {
+                PrimaryIdentityGate.Match.UNCERTAIN
+            }
+            val tier = PrimaryCandidateSelector.evidenceTier(
+                faceMatch = eval.match,
+                bodyMatch = bodyMatch,
+                faceModelAvailable = true,
+                bodyModelAvailable = true,
+                anchorOk = eval.anchorOk,
+            )
+            PrimaryIdentityStateMachine.Candidate(
+                index = eval.raw.index,
+                tier = tier,
+                faceSimilarity = eval.similarity,
+                bodySimilarity = if (eval.raw.index == selectedBodyIndex) {
+                    lastBodyIdentitySimilarity
+                } else {
+                    null
+                },
+                anchorOk = eval.anchorOk,
+                continuity = eval.continuity,
+            )
+        }
+        val verdict = identityStateMachine.update(tsMs, stateCandidates)
+        val selectedEval = latestFaceEvaluations.firstOrNull { it.raw.index == selectedFaceIndex }
+        val selectedIsPrimary = verdict.state == PrimaryIdentityStates.PRIMARY_LOCKED &&
+            verdict.primaryIndex == selectedFaceIndex
+        val faceAccepted = selectedIsPrimary && selectedEval?.match == PrimaryIdentityGate.Match.MATCH
+        val bodyRescue = selectedIsPrimary && selectedEval?.match == PrimaryIdentityGate.Match.UNCERTAIN
+        val bodyAccepted = selectedIsPrimary && bodyAcceptedNow
         val anchorStatus = PrimaryIdentityGate.anchorStatus(
             profile = profile,
             faceGeometryOk = faceGeometryOk,
             bodyGeometryOk = bodyGeometryOk,
-            identityMatched = faceAccepted || bodyAccepted,
+            identityMatched = faceAccepted || bodyAccepted || bodyRescue,
         )
-
         val reason = when {
-            faceAccepted && bodyAccepted -> "face_body_match"
-            faceAccepted -> if (!faceModelAvailable) "face_geometry_fallback" else "face_match"
-            bodyAccepted -> if (!bodyModelAvailable || profile.bodyEmbedding == null) {
-                "body_geometry_fallback"
-            } else {
-                "body_match"
-            }
-            weakPersonMatched -> "weak_person"
-            rawFacePresent -> "background_face"
-            rawBodyPresent -> "background_body"
+            verdict.state == PrimaryIdentityStates.PRIMARY_LOCKED -> verdict.reason
+            verdict.state == PrimaryIdentityStates.PENDING -> "ambiguous_multi"
+            bodyRescue -> "body_rescue"
+            weakPersonMatched || rawFacePresent -> "background_face"
             else -> "no_primary"
         }
         return IdentityAcceptance(
             faceAccepted = faceAccepted,
             bodyAccepted = bodyAccepted,
             weakPersonMatched = weakPersonMatched,
+            bodyRescue = bodyRescue,
             telemetry = IdentityFilterTelemetry(
                 enabled = true,
                 faceAccepted = faceAccepted,
@@ -1597,6 +1659,11 @@ class MediaPipeVisionEngine(
                 bodySimilarity = lastBodyIdentitySimilarity.takeIf { bodyCacheFresh && rawBodyPresent },
                 anchorStatus = anchorStatus,
                 reason = reason,
+                candidateCount = verdict.candidateCount,
+                runnerUpSimilarity = verdict.runnerUpSimilarity,
+                margin = verdict.margin,
+                evidenceTier = verdict.evidenceTier,
+                state = verdict.state,
             ),
         )
     }
@@ -1613,6 +1680,8 @@ class MediaPipeVisionEngine(
         identityGraceState = PrimaryIdentityGracePolicy.State()
         identityFaceWindow.reset()
         identityBodyWindow.reset()
+        identityStateMachine.reset()
+        latestFaceEvaluations = emptyList()
         lastPrimaryFaceCenter = null
         lastPrimaryBodyCenter = null
         lastSelectedFaceMatch = PrimaryIdentityGate.Match.UNCERTAIN
