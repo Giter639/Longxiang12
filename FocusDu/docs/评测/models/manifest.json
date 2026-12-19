@@ -1,0 +1,54 @@
+{
+  "datasetVersion": "v1",
+  "trainParticipants": [
+    "trainA",
+    "trainB"
+  ],
+  "evalParticipants": [
+    "evalC"
+  ],
+  "versions": [
+    {
+      "version": "v1_i20",
+      "datasetVersion": "v1",
+      "maxIter": 20,
+      "maxDepth": 6,
+      "learningRate": 0.08,
+      "modelPath": "docs/评测/models/hybrid_shadow_model_v1_i20_v1.json",
+      "meanMacroF1": 0.7155,
+      "leaveOnePersonOutMacroF1": [
+        0.7594,
+        0.6717
+      ],
+      "trainedAtUtc": "2026-12-19T13:08:59.600243+00:00"
+    },
+    {
+      "version": "v1_i40",
+      "datasetVersion": "v1",
+      "maxIter": 40,
+      "maxDepth": 6,
+      "learningRate": 0.08,
+      "modelPath": "docs/评测/models/hybrid_shadow_model_v1_i40_v1.json",
+      "meanMacroF1": 0.7279,
+      "leaveOnePersonOutMacroF1": [
+        0.7592,
+        0.6966
+      ],
+      "trainedAtUtc": "2026-12-19T13:09:01.757491+00:00"
+    },
+    {
+      "version": "v1_i61",
+      "datasetVersion": "v1",
+      "maxIter": 61,
+      "maxDepth": 6,
+      "learningRate": 0.08,
+      "modelPath": "docs/评测/models/hybrid_shadow_model_v1_i61_v1.json",
+      "meanMacroF1": 0.7173,
+      "leaveOnePersonOutMacroF1": [
+        0.7592,
+        0.6754
+      ],
+      "trainedAtUtc": "2026-12-19T13:09:04.054925+00:00"
+    }
+  ]
+}
