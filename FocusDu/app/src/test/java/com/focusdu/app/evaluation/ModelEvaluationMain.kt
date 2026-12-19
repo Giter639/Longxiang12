@@ -73,7 +73,12 @@ object ModelEvaluationMain {
         val ruleResult = evaluateRuleGroup(samples)
         val temporalResults = modelEntries.map { entry ->
             val modelPath = File(root, entry.getString("modelPath"))
-            evaluateHybrid(samples, modelPath, entry.getString("version"), entry.optInt("maxIter"))
+            val lopo = entry.optDouble("meanMacroF1", Double.NaN)
+                .takeIf { !it.isNaN() }
+            evaluateHybrid(
+                samples, modelPath, entry.getString("version"),
+                entry.optInt("maxIter"), lopo,
+            )
         }
 
         val report = buildReport(
@@ -179,6 +184,7 @@ object ModelEvaluationMain {
         val truths: List<String>,
         val metrics: Metrics,
         val coverage: Double,
+        val lopoMacroF1: Double? = null,
     )
 
     data class Metrics(
@@ -355,6 +361,7 @@ object ModelEvaluationMain {
         modelPath: File,
         version: String,
         maxIter: Int,
+        lopoMacroF1: Double?,
     ): ModelResult {
         val model = HybridTemporalModel.parse(modelPath.readText())
         val window = HybridFeatureWindow(
@@ -379,6 +386,7 @@ object ModelEvaluationMain {
             truths = samples.map { it.truth },
             metrics = metrics(samples.map { it.truth }, predictions, samples.map { it.tsMs }),
             coverage = predictions.size.takeIf { it > 0 }?.let { evaluated.toDouble() / it } ?: 0.0,
+            lopoMacroF1 = lopoMacroF1,
         )
     }
 
@@ -416,12 +424,12 @@ object ModelEvaluationMain {
             appendLine()
             appendLine("## 一、规则模型 vs 时序模型各版本")
             appendLine()
-            appendLine("| 模型 | 组别 | maxIter | 覆盖率 | 准确率 | 宏F1 | 切换F1 | 平均检测延迟(s) |")
-            appendLine("|---|---|---:|---:|---:|---:|---:|---:|")
-
+            appendLine("| 模型 | 组别 | maxIter | LOPO宏F1 | 覆盖率 | 准确率 | 宏F1 | 切换F1 | 平均检测延迟(s) |")
+            appendLine("|---|---|---:|---:|---:|---:|---:|---:|---:|")
             allResults.forEach { result ->
                 appendLine(
-                    "| ${result.name} | ${result.group} | ${result.maxIter ?: "-"} | ${(result.coverage * 100).roundToInt()}% | "
+                    "| ${result.name} | ${result.group} | ${result.maxIter ?: "-"} | "
+                        + "${result.lopoMacroF1?.let { f3(it) } ?: "-"} | ${(result.coverage * 100).roundToInt()}% | "
                         + "${pct(result.metrics.accuracy)} | ${f3(result.metrics.macroF1)} | "
                         + "${f3(result.metrics.switchF1)} | ${f2(result.metrics.avgLatencySec)} |",
                 )
@@ -438,8 +446,17 @@ object ModelEvaluationMain {
             appendLine("## 三、版本趋势与结论")
             appendLine()
             appendLine("- 时序模型相对规则模型宏F1提升：${"%+.3f".format(deltaVsRule)}（验收阈值 +0.030 → ${if (pass) "达标 ✅" else "未达标 ⚠️"}）")
-            appendLine("- 20→40→61 轮宏F1趋势：${if (monotonic) "单调不降 ✅" else "存在回落 ⚠️"}")
+            appendLine("- 20→40→61 轮宏F1趋势（held-out evalC）：${if (monotonic) "单调不降 ✅" else "存在回落 ⚠️"}")
             trend.joinToString(" → ") { "${it.name}:${f3(it.metrics.macroF1)}" }.let { appendLine("- 趋势明细：$it") }
+            trend.mapNotNull { result -> result.lopoMacroF1?.let { result.name to it } }
+                .joinToString(" → ") { "${it.first}:${f3(it.second)}" }
+                .takeIf { it.isNotEmpty() }
+                ?.let { appendLine("- LOPO 交叉验证趋势（训练集内）：$it") }
+            val lopoValues = trend.mapNotNull { it.lopoMacroF1 }
+            if (lopoValues.size >= 2) {
+                val lopoMonotonic = lopoValues.zipWithNext().all { (a, b) -> b + 1e-9 >= a }
+                appendLine("- LOPO 趋势判定：${if (lopoMonotonic) "单调不降 ✅" else "存在回落（说明增加轮数未带来稳定提升）⚠️"}")
+            }
             if (regressions.isNotEmpty()) {
                 appendLine("- 🔴 回归告警：")
                 regressions.forEach { appendLine("  - $it") }
@@ -488,6 +505,7 @@ object ModelEvaluationMain {
         .put("coverage", result.coverage)
         .put("accuracy", result.metrics.accuracy)
         .put("macroF1", result.metrics.macroF1)
+        .put("lopoMacroF1", result.lopoMacroF1 ?: JSONObject.NULL)
         .put("switchF1", result.metrics.switchF1)
         .put("avgLatencySec", result.metrics.avgLatencySec)
 
