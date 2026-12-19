@@ -627,6 +627,7 @@ class P07VisionMonitorPage : BasePageFragment() {
             }
             return
         }
+
         when (ui) {
             StateStreamDebouncer.UiState.Idle -> {
                 summaryView.text = getString(R.string.p07_ai_waiting)
@@ -635,6 +636,13 @@ class P07VisionMonitorPage : BasePageFragment() {
                 summaryView.text = getString(R.string.p07_ai_interrupted)
             }
             is StateStreamDebouncer.UiState.Live -> {
+                // X83：身份待确认时不显示「正常专注」，明确提示多人难区分
+                if (ui.identityFilter.enabled &&
+                    ui.identityFilter.state == com.focusdu.app.vision.identity.PrimaryIdentityStates.PENDING
+                ) {
+                    summaryView.text = getString(R.string.p07_ai_identity_pending)
+                    return
+                }
                 val explanation = FocusCoachReasoner.explain(
                     state = ui.state,
                     pitchDeg = if (ui.baselineCalibrated) ui.relativeHeadPitchDeg else ui.headPitchDeg,

@@ -513,7 +513,18 @@ class PostureDebugHud(private val activity: Activity) {
                 ),
             )
         }
-        return "$summary · ${similarities.joinToString(" · ")}"
+        val candidates = buildList {
+            if (filter.candidateCount > 0) {
+                add(activity.getString(R.string.debug_hud_identity_candidates_fmt, filter.candidateCount))
+            }
+            filter.runnerUpSimilarity?.let {
+                add(activity.getString(R.string.debug_hud_identity_runner_fmt, it))
+            }
+            filter.margin?.let {
+                add(activity.getString(R.string.debug_hud_identity_margin_fmt, it))
+            }
+        }
+        return (listOf(summary) + similarities + candidates).joinToString(" · ")
     }
 
     private fun movePopup() {

@@ -32,6 +32,36 @@ class PrimaryIdentityRuntimeTest {
     }
 
     @Test
+    fun `locked window needs five mismatch frames or one point five seconds to exit`() {
+        val window = IdentityTemporalWindow()
+        window.add(PrimaryIdentityGate.Match.MATCH, 0L)
+        window.add(PrimaryIdentityGate.Match.MATCH, 100L)
+        assertEquals(PrimaryIdentityGate.Match.MATCH, window.add(PrimaryIdentityGate.Match.MATCH, 200L))
+
+        assertEquals(
+            PrimaryIdentityGate.Match.MATCH,
+            window.add(PrimaryIdentityGate.Match.MISMATCH, 300L, wasLocked = true),
+        )
+        window.add(PrimaryIdentityGate.Match.MISMATCH, 400L, wasLocked = true)
+        window.add(PrimaryIdentityGate.Match.MISMATCH, 500L, wasLocked = true)
+        window.add(PrimaryIdentityGate.Match.MISMATCH, 600L, wasLocked = true)
+        assertEquals(
+            PrimaryIdentityGate.Match.MISMATCH,
+            window.add(PrimaryIdentityGate.Match.MISMATCH, 700L, wasLocked = true),
+        )
+
+        val timed = IdentityTemporalWindow()
+        timed.add(PrimaryIdentityGate.Match.MATCH, 0L)
+        timed.add(PrimaryIdentityGate.Match.MATCH, 100L)
+        timed.add(PrimaryIdentityGate.Match.MATCH, 200L)
+        timed.add(PrimaryIdentityGate.Match.MISMATCH, 300L, wasLocked = true)
+        assertEquals(
+            PrimaryIdentityGate.Match.MISMATCH,
+            timed.add(PrimaryIdentityGate.Match.MISMATCH, 1_900L, wasLocked = true),
+        )
+    }
+
+    @Test
     fun `candidate selector prioritizes identity then anchor and continuity`() {
         val primary = PrimaryCandidateSelector.Candidate(
             index = 0,
