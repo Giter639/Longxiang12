@@ -12,7 +12,7 @@ class PersonBoxRolesTest {
     private val phone = left.copy(label = "cell phone")
     private val nose = Point2(.75f, .2f)
     private val both = IdentityFilterTelemetry(enabled = true, faceAccepted = true, bodyAccepted = true,
-        faceId = 1, poseId = 2, pairing = PairStatus.MATCHED)
+        faceId = 1, poseId = 2, pairing = PairStatus.MATCHED, state = PrimaryIdentityStates.PRIMARY_LOCKED)
     private val pose = List(13) { KeyPoint(if (it == 11) .61f else .89f, .5f) }
 
     @Test fun lowerScoringPersonIsPrimaryAndPhoneIsUntouched() {
@@ -36,6 +36,17 @@ class PersonBoxRolesTest {
             val boxes = PersonBoxRoles.assign(listOf(right), state, nose, pose, emptyList())
             assertEquals(PersonRole.PENDING, boxes.single().role)
         }
+    }
+
+    @Test fun pendingStateFreezesAllPeopleAsPending() {
+        val pending = both.copy(state = PrimaryIdentityStates.PENDING)
+        val boxes = PersonBoxRoles.assign(listOf(left, right), pending, nose, pose, emptyList())
+        assertEquals(listOf(PersonRole.PENDING, PersonRole.PENDING), boxes.map { it.role })
+        val noEvidence = both.copy(state = PrimaryIdentityStates.NO_EVIDENCE)
+        assertEquals(
+            PersonRole.PENDING,
+            PersonBoxRoles.assign(listOf(right), noEvidence, nose, pose, emptyList()).single().role,
+        )
     }
 
     @Test fun acceptedSingleStreamNeedsSpatialEvidence() {

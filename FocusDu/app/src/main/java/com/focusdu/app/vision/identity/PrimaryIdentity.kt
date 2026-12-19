@@ -31,6 +31,8 @@ data class PrimaryIdentityProfile(
     val bodyAnchor: BodyAnchor? = null,
     val bodyEmbedding: FloatArray? = null,
     val sampleCount: Int = 0,
+    /** X83：模板版本；0 = 旧版模板（按旧阈值语义解释） */
+    val templateVersion: Int = 1,
 )
 
 data class PrimaryIdentityObservation(
@@ -63,7 +65,29 @@ data class IdentityFilterTelemetry(
     val faceId: Int? = null,
     val poseId: Int? = null,
     val pairing: PairStatus = PairStatus.OFF,
+    // X83：候选竞争与裁决可解释信息
+    val candidateCount: Int = 0,
+    val runnerUpSimilarity: Float? = null,
+    val margin: Float? = null,
+    val evidenceTier: String = "none",
+    val state: String = "no_evidence",
 )
+
+/** X83：主用户身份裁决状态（调试与 UI 用字符串，协议层不引入强枚举）。 */
+object PrimaryIdentityStates {
+    const val NO_EVIDENCE = "no_evidence"
+    const val PENDING = "pending"
+    const val PRIMARY_LOCKED = "primary_locked"
+}
+
+/** X83：单个候选的证据分级。 */
+enum class IdentityEvidenceTier {
+    FACE_BODY_MATCH,
+    FACE_MATCH,
+    BODY_RESCUE,
+    BACKGROUND,
+    NONE,
+}
 
 data class SimilarityTransform(
     val a: Float,
@@ -238,6 +262,7 @@ object PrimaryIdentityCodec {
             .put("faceScale", profile.faceScale.toDouble())
             .put("faceEmbedding", JSONArray(profile.faceEmbedding.toList()))
             .put("sampleCount", profile.sampleCount)
+            .put("templateVersion", profile.templateVersion)
         profile.bodyAnchor?.let { anchor ->
             json.put(
                 "bodyAnchor",
@@ -276,6 +301,7 @@ object PrimaryIdentityCodec {
                 bodyAnchor = bodyAnchor,
                 bodyEmbedding = bodyEmbedding,
                 sampleCount = json.optInt("sampleCount", 0),
+                templateVersion = json.optInt("templateVersion", 0),
             )
         }.getOrNull()
     }
@@ -344,6 +370,7 @@ class PrimaryIdentityAccumulator(
             bodyAnchor = bodyAnchor,
             bodyEmbedding = bodyEmbedding,
             sampleCount = faces.size,
+            templateVersion = 1,
         )
     }
 }
@@ -358,9 +385,12 @@ object PrimaryIdentityGate {
         val bodyCenterTolerance: Float = 0.40f,
         val bodyScaleMinRatio: Float = 0.50f,
         val bodyScaleMaxRatio: Float = 1.80f,
-        val faceMatchSimilarity: Float = 0.42f,
+        /** X83：人脸进入/退出双阈值（已锁定时用退出阈值维持） */
+        val faceEnterSimilarity: Float = 0.50f,
+        val faceExitSimilarity: Float = 0.36f,
         val faceRejectSimilarity: Float = 0.18f,
-        val bodyMatchSimilarity: Float = 0.65f,
+        val bodyEnterSimilarity: Float = 0.72f,
+        val bodyExitSimilarity: Float = 0.50f,
         val bodyRejectSimilarity: Float = 0.40f,
         val personCenterTolerance: Float = 0.42f,
         val personScaleMinRatio: Float = 0.35f,
@@ -393,21 +423,33 @@ object PrimaryIdentityGate {
         profile: PrimaryIdentityProfile,
         observation: PrimaryIdentityObservation,
         config: Config = Config(),
+        wasLocked: Boolean = false,
     ): Pair<Match, Float?> {
         val embedding = observation.faceEmbedding ?: return Match.UNCERTAIN to null
         val similarity = PrimaryIdentityMath.cosineSimilarity(profile.faceEmbedding, embedding)
-        return classify(similarity, config.faceMatchSimilarity, config.faceRejectSimilarity) to similarity
+        return classify(
+            similarity,
+            if (wasLocked) config.faceExitSimilarity else config.faceEnterSimilarity,
+            config.faceRejectSimilarity,
+            if (wasLocked) config.faceExitSimilarity else null,
+        ) to similarity
     }
 
     fun matchBody(
         profile: PrimaryIdentityProfile,
         observation: PrimaryIdentityObservation,
         config: Config = Config(),
+        wasLocked: Boolean = false,
     ): Pair<Match, Float?> {
         val profileEmbedding = profile.bodyEmbedding ?: return Match.UNCERTAIN to null
         val embedding = observation.bodyEmbedding ?: return Match.UNCERTAIN to null
         val similarity = PrimaryIdentityMath.cosineSimilarity(profileEmbedding, embedding)
-        return classify(similarity, config.bodyMatchSimilarity, config.bodyRejectSimilarity) to similarity
+        return classify(
+            similarity,
+            if (wasLocked) config.bodyExitSimilarity else config.bodyEnterSimilarity,
+            config.bodyRejectSimilarity,
+            if (wasLocked) config.bodyExitSimilarity else null,
+        ) to similarity
     }
 
     fun faceGeometryMatches(
@@ -473,8 +515,14 @@ object PrimaryIdentityGate {
         else -> AnchorStatus.UNAVAILABLE
     }
 
-    private fun classify(similarity: Float, matchThreshold: Float, rejectThreshold: Float): Match = when {
+    private fun classify(
+        similarity: Float,
+        matchThreshold: Float,
+        rejectThreshold: Float,
+        exitThreshold: Float? = null,
+    ): Match = when {
         similarity >= matchThreshold -> Match.MATCH
+        exitThreshold != null && similarity >= exitThreshold -> Match.MATCH
         similarity < rejectThreshold -> Match.MISMATCH
         else -> Match.UNCERTAIN
     }
