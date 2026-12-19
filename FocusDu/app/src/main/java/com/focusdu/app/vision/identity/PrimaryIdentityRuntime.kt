@@ -2,25 +2,61 @@ package com.focusdu.app.vision.identity
 
 import kotlin.math.hypot
 
-/** X68：最多保留最近 3 次身份结果，至少 2 次一致才确认，避免单帧抖动。 */
+/**
+ * X68/X83：时间窗口投票。
+ * 进入：最近 3 帧至少 2 帧 MATCH；退出：已锁定时需连续 5 帧或 1.5s 非 MATCH 才降级，避免单帧抖动。
+ */
 class IdentityTemporalWindow(
     private val windowSize: Int = 3,
     private val minVotes: Int = 2,
+    private val exitFrames: Int = 5,
+    private val exitHoldMs: Long = 1_500L,
 ) {
     private val history = ArrayDeque<PrimaryIdentityGate.Match>()
     private var lastConfirmed = PrimaryIdentityGate.Match.UNCERTAIN
+    private var exitSinceMs: Long? = null
+    private var consecutiveMismatch = 0
 
-    fun add(result: PrimaryIdentityGate.Match): PrimaryIdentityGate.Match {
+    fun add(
+        result: PrimaryIdentityGate.Match,
+        tsMs: Long = 0L,
+        wasLocked: Boolean = false,
+    ): PrimaryIdentityGate.Match {
         history.addLast(result)
         while (history.size > windowSize) history.removeFirst()
+        if (result == PrimaryIdentityGate.Match.MISMATCH) {
+            consecutiveMismatch++
+        } else if (result == PrimaryIdentityGate.Match.MATCH) {
+            consecutiveMismatch = 0
+        }
+        if (wasLocked) {
+            when (result) {
+                PrimaryIdentityGate.Match.MATCH -> {
+                    exitSinceMs = null
+                    lastConfirmed = PrimaryIdentityGate.Match.MATCH
+                }
+
+                else -> {
+                    val since = exitSinceMs ?: tsMs.also { exitSinceMs = it }
+                    val exit = consecutiveMismatch >= exitFrames || tsMs - since >= exitHoldMs
+                    if (exit) {
+                        lastConfirmed = PrimaryIdentityGate.Match.MISMATCH
+                        exitSinceMs = null
+                    } else {
+                        lastConfirmed = PrimaryIdentityGate.Match.MATCH
+                    }
+                }
+            }
+            return lastConfirmed
+        }
         val matches = history.count { it == PrimaryIdentityGate.Match.MATCH }
         val mismatches = history.count { it == PrimaryIdentityGate.Match.MISMATCH }
         lastConfirmed = when {
             matches >= minVotes -> PrimaryIdentityGate.Match.MATCH
             mismatches >= minVotes -> PrimaryIdentityGate.Match.MISMATCH
-            history.size >= windowSize -> PrimaryIdentityGate.Match.UNCERTAIN
             else -> PrimaryIdentityGate.Match.UNCERTAIN
         }
+        exitSinceMs = null
         return lastConfirmed
     }
 
@@ -29,10 +65,12 @@ class IdentityTemporalWindow(
     fun reset() {
         history.clear()
         lastConfirmed = PrimaryIdentityGate.Match.UNCERTAIN
+        exitSinceMs = null
+        consecutiveMismatch = 0
     }
 }
 
-/** X68：身份相似度为主，位置锚点和上一帧连续性只作为候选排序的辅助分。 */
+/** X68/X83：身份相似度为主，位置锚点和上一帧连续性只作为候选排序的辅助分。 */
 object PrimaryCandidateSelector {
     data class Candidate(
         val index: Int,
@@ -40,6 +78,8 @@ object PrimaryCandidateSelector {
         val similarity: Float?,
         val anchorOk: Boolean,
         val continuity: Float,
+        /** X83：人脸相似度（分差计算用），缺省与 similarity 一致 */
+        val faceSimilarity: Float? = similarity,
     )
 
     fun choose(candidates: List<Candidate>): Candidate? = candidates.maxByOrNull(::score)
@@ -57,6 +97,38 @@ object PrimaryCandidateSelector {
     } + ((candidate.similarity ?: 0f).coerceIn(-1f, 1f) * 0.5f) +
         (if (candidate.anchorOk) 0.35f else 0f) +
         (candidate.continuity.coerceIn(0f, 1f) * 0.4f)
+
+    /**
+     * X83 证据分级：以脸为准。
+     * - 人脸 MISMATCH → BACKGROUND，禁止上半身升级；
+     * - 仅人脸 UNCERTAIN 且上半身严格匹配 + 锚点正常 → BODY_RESCUE（只维持在场）；
+     * - 模型不可用 → NONE（调用方退回几何模式）。
+     */
+    fun evidenceTier(
+        faceMatch: PrimaryIdentityGate.Match,
+        bodyMatch: PrimaryIdentityGate.Match,
+        faceModelAvailable: Boolean,
+        bodyModelAvailable: Boolean,
+        anchorOk: Boolean,
+    ): IdentityEvidenceTier = when {
+        !faceModelAvailable || !bodyModelAvailable -> IdentityEvidenceTier.NONE
+        faceMatch == PrimaryIdentityGate.Match.MISMATCH -> IdentityEvidenceTier.BACKGROUND
+        faceMatch == PrimaryIdentityGate.Match.MATCH &&
+            bodyMatch == PrimaryIdentityGate.Match.MATCH && anchorOk -> IdentityEvidenceTier.FACE_BODY_MATCH
+
+        faceMatch == PrimaryIdentityGate.Match.MATCH -> IdentityEvidenceTier.FACE_MATCH
+        faceMatch == PrimaryIdentityGate.Match.UNCERTAIN &&
+            bodyMatch == PrimaryIdentityGate.Match.MATCH && anchorOk -> IdentityEvidenceTier.BODY_RESCUE
+
+        else -> IdentityEvidenceTier.NONE
+    }
+
+    /** X83：前两名候选人的人脸相似度分差。 */
+    fun margin(top: Candidate, second: Candidate): Float? {
+        val topSimilarity = top.faceSimilarity ?: return null
+        val secondSimilarity = second.faceSimilarity ?: return null
+        return topSimilarity - secondSimilarity
+    }
 
     fun continuityScore(
         centerX: Float?,

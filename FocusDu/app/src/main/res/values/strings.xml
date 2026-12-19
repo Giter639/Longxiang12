@@ -346,6 +346,7 @@
     <string name="p07_ai_drowsy">AI 检测到持续闭眼、眨眼节律变化或点头等困倦特征。</string>
     <string name="p07_ai_away">AI 暂时没有在画面中确认你仍在工位。</string>
     <string name="p07_ai_unknown">当前无法可靠判断注意力状态，请检查校准、遮挡和画面质量。</string>
+    <string name="p07_ai_identity_pending">待确认（多人）：画面里有多人，难区分</string>
     <string name="p07_ai_evidence_title">判断依据</string>
     <string name="p07_ai_duration">已持续观察 %1$d 秒。</string>
     <string name="p07_ai_source_fmt">信号来源：%1$s</string>
@@ -455,6 +456,9 @@
     <string name="debug_hud_person_pending">待确认</string>
     <string name="debug_hud_identity_off">主用户过滤：未启用</string>
     <string name="debug_hud_identity_fmt">主用户过滤：人脸%1$s · 上半身%2$s · 忽略背景 %3$d · %4$s</string>
+    <string name="debug_hud_identity_candidates_fmt">候选 %1$d 人</string>
+    <string name="debug_hud_identity_runner_fmt">次选相似度 %1$.2f</string>
+    <string name="debug_hud_identity_margin_fmt">分差 %1$.2f</string>
     <string name="debug_hud_identity_pass">通过</string>
     <string name="debug_hud_identity_reject">未通过</string>
     <string name="debug_hud_identity_face_short">人脸</string>

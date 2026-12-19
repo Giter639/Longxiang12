@@ -14,7 +14,14 @@ internal object PersonBoxRoles {
     ): List<VisionObject> {
         val people = objects.indices.filter { objects[it].label.equals("person", ignoreCase = true) }
         if (people.isEmpty()) return objects
-        val reliable = telemetry.enabled && when (telemetry.pairing) {
+        // X83：只有状态机锁定主用户时才允许出现绿色 PRIMARY；待确认/无证据一律 PENDING 冻结。
+        if (!telemetry.enabled || telemetry.state != PrimaryIdentityStates.PRIMARY_LOCKED) {
+            var pendingId = 0
+            return objects.mapIndexed { i, obj ->
+                if (i in people) obj.copy(personId = ++pendingId, role = PersonRole.PENDING) else obj
+            }
+        }
+        val reliable = when (telemetry.pairing) {
             PairStatus.MATCHED -> telemetry.faceAccepted && telemetry.bodyAccepted
             PairStatus.NO_POSE -> telemetry.faceAccepted
             PairStatus.NO_FACE -> telemetry.bodyAccepted

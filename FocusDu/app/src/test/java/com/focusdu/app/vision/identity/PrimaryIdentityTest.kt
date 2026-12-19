@@ -83,6 +83,27 @@ class PrimaryIdentityTest {
         assertEquals(profile.bodyAnchor, decoded.bodyAnchor)
         assertTrue(profile.faceEmbedding.contentEquals(decoded.faceEmbedding))
         assertTrue(profile.bodyEmbedding!!.contentEquals(decoded.bodyEmbedding!!))
+        assertEquals(1, decoded.templateVersion)
+    }
+
+    @Test
+    fun `old template without version is treated as version zero`() {
+        val faceEmbedding = FloatArray(PrimaryIdentityMath.FACE_DIM) { index -> (index + 1) / 128f }
+        val profile = PrimaryIdentityProfile(
+            faceCenterX = 0.48f,
+            faceCenterY = 0.42f,
+            faceScale = 0.21f,
+            faceEmbedding = PrimaryIdentityMath.l2Normalize(faceEmbedding),
+            sampleCount = 8,
+        )
+        val withoutVersion = PrimaryIdentityCodec.encode(profile)
+            .replace("\"templateVersion\":1,", "")
+            .replace("\"templateVersion\":1", "")
+
+        val decoded = PrimaryIdentityCodec.decode(withoutVersion)
+
+        assertNotNull(decoded)
+        assertEquals(0, decoded!!.templateVersion)
     }
 
     @Test
