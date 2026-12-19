@@ -484,6 +484,10 @@
     <string name="debug_hud_angle_baseline_fmt">角度校准零点：pitch %1$.1f° · yaw %2$.1f°</string>
     <string name="debug_hud_angle_uncalibrated">角度校准：未完成，暂用原始角度</string>
     <string name="debug_hud_study_baseline_fmt">读写姿势零点（X82）：比坐正低 %1$.1f° · 偏航 %2$.1f°</string>
+    <string name="debug_hud_lean_source_fmt">前倾线来源：%1$s</string>
+    <string name="lean_source_default">默认阈值</string>
+    <string name="lean_source_study_value">读写姿势实测</string>
+    <string name="lean_source_estimate">按俯仰落差估算</string>
     <string name="debug_hud_distance_fmt">距离比例：%1$.2f（偏近 ≥%2$.2f，过近 ≥%3$.2f）</string>
     <string name="debug_hud_forward_fmt">身体前倾：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_upperbody_components_fmt">耳肩向量变化：%1$.1f° · 侧向分量：%2$.1f°</string>

@@ -323,6 +323,10 @@ class PostureDebugHud(private val activity: Activity) {
                 )
             }
             lines += activity.getString(
+                R.string.debug_hud_lean_source_fmt,
+                activity.getString(leanSourceLabel(zones.leanForwardSource)),
+            )
+            lines += activity.getString(
                 R.string.debug_hud_pitch_fmt,
                 ui.relativeHeadPitchDeg,
                 posture.headDownEnterDeg,
@@ -474,6 +478,12 @@ class PostureDebugHud(private val activity: Activity) {
 
     private fun metric(value: Float?): String = value?.let { "%.3f".format(it) }
         ?: activity.getString(R.string.debug_hud_value_missing)
+
+    private fun leanSourceLabel(source: StudyPostureThresholds.LeanSource): Int = when (source) {
+        StudyPostureThresholds.LeanSource.DEFAULT -> R.string.lean_source_default
+        StudyPostureThresholds.LeanSource.STUDY_VALUE -> R.string.lean_source_study_value
+        StudyPostureThresholds.LeanSource.PITCH_ESTIMATE -> R.string.lean_source_estimate
+    }
 
     private fun postureEventLabel(event: String): String = activity.getString(
         when (event) {
