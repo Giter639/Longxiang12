@@ -79,6 +79,7 @@ wb.save("任务卡.xlsx")
 - ✅ 混合模型影子模式（X58）：MediaPipe 输出 19 维原始特征，过去 3 秒统计接便携树模型；P11 默认关闭，只写 CSV 日志，不改变 UI/提醒；`HybridStatePolicy` 已预留第三阶段路由与连续多帧保护；
 - ✅ 七场景训练数据采集（X59）：P17 进入先弹全过程指南；按正面/左右约30°/低高机位/背光弱光/换场景的清单采集，参与者自选 1～10 轮（默认2轮），自动用普通话语音提示 8 个动作阶段（语音不可用回退提示音），逐场景保存特征 CSV 并提供“发送到电脑”；
 - ✅ 主用户身份识别（X83）：身份过滤以脸为准，脸 MISMATCH 时禁止上半身升级；仅脸 UNCERTAIN 且上半身严格匹配 + 锚点正常时允许 `body_rescue` 只维持在场、不赋予主用户数据权限。新增 `vision/identity/PrimaryIdentityStateMachine`（无证据/待确认/已锁定），双人同框需分差 ≥0.10 且连续 3 帧才锁定，否则待确认冻结、3s 后提示「画面里有多人，难区分」；双阈值迟滞（脸 0.50/0.36、半身 0.72/0.50，退出连续 5 帧或 1.5s）；人脸短暂丢失 ≤1.2s 保持锁定；模板带版本号，旧模板按 v0 语义兼容；调试小窗显示候选数、次选相似度与分差。
+- ✅ 模型量化评测（X84）：离线评测中心 `./gradlew :app:modelEvaluation --args="--datasets docs/评测/datasets --manifest docs/评测/models/manifest.json --out docs/评测 --commit=<sha>"`，同一 held-out 数据集对比规则模型与时序模型 i20/i40/i61；输出 `docs/评测/模型评测报告.md` + `history.json`（当前 vs 上一版本、F1 下降 ≥0.02 标红）；数据集必须标注 `synthetic` / `real-device` 来源，禁止伪造。
 - ✅ 已完成（X24/X26）：`imu/ImuStateClassifier`（IMU 规则状态机，五态判定）+ `imu/VisionImuArbiter`（视觉×IMU 主备切换仲裁）——
   双源经仲裁输出单一状态流喂 StateStreamDebouncer，埋点/提醒无双计；视觉断流/遮挡时 IMU 兜底（规则与参数见 docs/接口协议IMU-v0.md 第 6/8 节）；
 - 算法事件源（PostureDetector.activeEvent / SittingMonitor.sedentaryEvent）就绪后，用事件流替换 `reminder/RiskEventWire.kt`（当前是骨架演示接线）。
@@ -90,7 +91,7 @@ wb.save("任务卡.xlsx")
 
 ### 测试要求（CI 是硬闸门）
 
-- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **370 个测试全绿**才算完成；
+- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **374 个测试全绿**才算完成；
 - 测试是验收锚点：`PomodoroEngineTest`（息屏恢复<2s）、`ReminderEngineTest`（冷却/上限）、`MetricsCalculatorTest`（口径重算）、`RestValidatorTest`、`ReportAdvisorTest`、`CalibrationSessionTest` 等——改引擎行为必须同步更新/新增测试；
 - CI（`.github/workflows/ci.yml`）在每个 PR 上跑同一套；分支保护要求 **CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（对 ADMIN 同样生效）。
 

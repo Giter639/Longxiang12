@@ -1,0 +1,298 @@
+[
+  {
+    "models": [
+      {
+        "coverage": 1,
+        "avgLatencySec": 0.5647058823529412,
+        "macroF1": 0.8460407554834798,
+        "switchF1": 0.5,
+        "maxIter": null,
+        "name": "规则模型组",
+        "accuracy": 0.85,
+        "group": "RULE"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 20,
+        "name": "时序模型 v1_i20",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 40,
+        "name": "时序模型 v1_i40",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.99405987644543,
+        "switchF1": 0.8095238095238095,
+        "maxIter": 61,
+        "name": "时序模型 v1_i61",
+        "accuracy": 0.9940740740740741,
+        "group": "TEMPORAL"
+      }
+    ],
+    "datasetVersion": "v1",
+    "sourceType": "synthetic",
+    "commit": "unknown",
+    "evaluatedAt": "2026-12-19T21:10:46.262060600+08:00"
+  },
+  {
+    "models": [
+      {
+        "coverage": 1,
+        "avgLatencySec": 0.5647058823529412,
+        "macroF1": 0.8460407554834798,
+        "switchF1": 0.5,
+        "maxIter": null,
+        "name": "规则模型组",
+        "accuracy": 0.85,
+        "group": "RULE"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 20,
+        "name": "时序模型 v1_i20",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 40,
+        "name": "时序模型 v1_i40",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.99405987644543,
+        "switchF1": 0.8095238095238095,
+        "maxIter": 61,
+        "name": "时序模型 v1_i61",
+        "accuracy": 0.9940740740740741,
+        "group": "TEMPORAL"
+      }
+    ],
+    "datasetVersion": "v1",
+    "sourceType": "synthetic",
+    "commit": "unknown",
+    "evaluatedAt": "2026-12-19T21:11:24.734757100+08:00"
+  },
+  {
+    "models": [
+      {
+        "coverage": 1,
+        "avgLatencySec": 0.5647058823529412,
+        "macroF1": 0.8460407554834798,
+        "switchF1": 0.5,
+        "maxIter": null,
+        "name": "规则模型组",
+        "accuracy": 0.85,
+        "group": "RULE"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 20,
+        "name": "时序模型 v1_i20",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 40,
+        "name": "时序模型 v1_i40",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.99405987644543,
+        "switchF1": 0.8095238095238095,
+        "maxIter": 61,
+        "name": "时序模型 v1_i61",
+        "accuracy": 0.9940740740740741,
+        "group": "TEMPORAL"
+      }
+    ],
+    "datasetVersion": "v1",
+    "sourceType": "synthetic",
+    "commit": "af7ebae",
+    "evaluatedAt": "2026-12-19T21:12:07.776460100+08:00"
+  },
+  {
+    "models": [
+      {
+        "coverage": 1,
+        "avgLatencySec": 0.5647058823529412,
+        "macroF1": 0.8460407554834798,
+        "switchF1": 0.5,
+        "maxIter": null,
+        "name": "规则模型组",
+        "accuracy": 0.85,
+        "group": "RULE"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 20,
+        "name": "时序模型 v1_i20",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 40,
+        "name": "时序模型 v1_i40",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "macroF1": 0.99405987644543,
+        "switchF1": 0.8095238095238095,
+        "maxIter": 61,
+        "name": "时序模型 v1_i61",
+        "accuracy": 0.9940740740740741,
+        "group": "TEMPORAL"
+      }
+    ],
+    "datasetVersion": "v1",
+    "sourceType": "synthetic",
+    "commit": "0e15821",
+    "evaluatedAt": "2026-12-19T21:14:34.943046900+08:00"
+  },
+  {
+    "models": [
+      {
+        "coverage": 1,
+        "avgLatencySec": 0.5647058823529412,
+        "lopoMacroF1": null,
+        "macroF1": 0.8460407554834798,
+        "switchF1": 0.5,
+        "maxIter": null,
+        "name": "规则模型组",
+        "accuracy": 0.85,
+        "group": "RULE"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "lopoMacroF1": 0.7155,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 20,
+        "name": "时序模型 v1_i20",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "lopoMacroF1": 0.7279,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 40,
+        "name": "时序模型 v1_i40",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "lopoMacroF1": 0.7173,
+        "macroF1": 0.99405987644543,
+        "switchF1": 0.8095238095238095,
+        "maxIter": 61,
+        "name": "时序模型 v1_i61",
+        "accuracy": 0.9940740740740741,
+        "group": "TEMPORAL"
+      }
+    ],
+    "datasetVersion": "v1",
+    "sourceType": "synthetic",
+    "commit": "0e15821",
+    "evaluatedAt": "2026-12-19T21:15:11.947496100+08:00"
+  },
+  {
+    "models": [
+      {
+        "coverage": 1,
+        "avgLatencySec": 0.5647058823529412,
+        "lopoMacroF1": null,
+        "macroF1": 0.8460407554834798,
+        "switchF1": 0.5,
+        "maxIter": null,
+        "name": "规则模型组",
+        "accuracy": 0.85,
+        "group": "RULE"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "lopoMacroF1": 0.7155,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 20,
+        "name": "时序模型 v1_i20",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "lopoMacroF1": 0.7279,
+        "macroF1": 0.9866571784380004,
+        "switchF1": 0.6799999999999999,
+        "maxIter": 40,
+        "name": "时序模型 v1_i40",
+        "accuracy": 0.9866666666666667,
+        "group": "TEMPORAL"
+      },
+      {
+        "coverage": 0.9375,
+        "avgLatencySec": 0,
+        "lopoMacroF1": 0.7173,
+        "macroF1": 0.99405987644543,
+        "switchF1": 0.8095238095238095,
+        "maxIter": 61,
+        "name": "时序模型 v1_i61",
+        "accuracy": 0.9940740740740741,
+        "group": "TEMPORAL"
+      }
+    ],
+    "datasetVersion": "v1",
+    "sourceType": "synthetic",
+    "commit": "697c46c",
+    "evaluatedAt": "2026-12-19T21:39:13.116964800+08:00"
+  }
+]
