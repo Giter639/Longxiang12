@@ -21,9 +21,11 @@ import com.focusdu.app.ui.common.CameraPreviewBox
 import com.focusdu.app.ui.common.PlacementDiagramView
 import com.focusdu.app.ui.common.poseDiagnosticLines
 import com.focusdu.app.vision.CalibrationIssue
+import com.focusdu.app.vision.CalibrationStage
 import com.focusdu.app.vision.CalibrationState
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.CameraPlacement
+import com.focusdu.app.vision.algo.AngleNormalizer
 import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
 
@@ -443,6 +445,10 @@ class P03CalibrationPage : BasePageFragment() {
     private lateinit var previewView: PreviewView
     private lateinit var cameraPreviewBox: CameraPreviewBox
     private var nextButton: com.google.android.material.button.MaterialButton? = null
+    private var skipButton: com.google.android.material.button.MaterialButton? = null
+
+    /** 本次进入页面后第一步的基线是否已保存生效；之后无论第二步录完、跳过还是失败都可以进下一步 */
+    private var uprightSaved = false
 
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -468,6 +474,7 @@ class P03CalibrationPage : BasePageFragment() {
         binding.pageBody.addView(previewCard, 0)
 
         vm.prepareCalibration()
+        uprightSaved = false
         val startButton = addButton(getString(R.string.p03_start)) {
             if (hasCameraPermission()) {
                 startCalibration()
@@ -475,29 +482,59 @@ class P03CalibrationPage : BasePageFragment() {
                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             }
         }
-        nextButton = addButton(getString(R.string.p03_next)) {
-            if (vm.calibration.value is CalibrationState.Completed) navigateTo(R.id.p04BaselinePage)
-        }.also { it.isEnabled = false }
+        nextButton = addButton(getString(R.string.p03_next)) { leaveForBaseline() }
+            .also { it.isEnabled = false }
+        // X82：第二步（读写姿势）可跳过——跳过后沿用单点校准的固定阈值
+        skipButton = addButton(getString(R.string.p03_study_skip)) { leaveForBaseline() }
+            .also { it.visibility = android.view.View.GONE }
 
         viewLifecycleOwner.lifecycleScope.launch {
             kotlinx.coroutines.flow.combine(vm.calibration, vm.visionUi) { state, ui ->
                 state to ui
             }.collect { (state, ui) ->
+                val studyRunning = state is CalibrationState.Running &&
+                    state.stage == CalibrationStage.STUDY_POSTURE
+                val studyPending = state is CalibrationState.Completed && state.baseline.studyPosture == null
+                val studyFailed = state is CalibrationState.Failed &&
+                    state.stage == CalibrationStage.STUDY_POSTURE
+                val studyDone = state is CalibrationState.Completed && state.baseline.studyPosture != null
+                if (state is CalibrationState.Completed || studyFailed) uprightSaved = true
+                startButton.text = getString(
+                    when {
+                        studyPending -> R.string.p03_study_capture
+                        studyFailed -> R.string.p03_study_recapture
+                        studyDone -> R.string.p03_restart
+                        else -> R.string.p03_start
+                    }
+                )
                 startButton.isEnabled = state !is CalibrationState.Saving
-                nextButton?.isEnabled = state is CalibrationState.Completed
+                nextButton?.isEnabled = studyDone || studyFailed
+                // 第二步进行中也可能一直看不到脸，所以采集时同样允许跳过
+                skipButton?.visibility = if (studyPending || studyRunning) {
+                    android.view.View.VISIBLE
+                } else {
+                    android.view.View.GONE
+                }
                 val statusText = when (state) {
                     CalibrationState.Idle -> getString(R.string.p03_idle)
                     is CalibrationState.Running -> runningText(state)
                     CalibrationState.Saving -> getString(R.string.p03_saving)
-                    is CalibrationState.Completed -> {
+                    is CalibrationState.Completed -> if (studyDone) {
+                        val baseline = state.baseline
                         getString(
-                            R.string.p03_completed,
-                            state.frameCount,
-                            state.activeValidMs / 1000f,
+                            R.string.p03_study_completed,
+                            AngleNormalizer.deltaDegrees(
+                                requireNotNull(baseline.studyPosture).pitchDeg,
+                                baseline.pitchDeg,
+                            ),
                         )
+                    } else {
+                        getString(R.string.p03_study_intro)
                     }
-                    is CalibrationState.Failed -> {
-                        getString(R.string.p03_failed, issueText(state.reason))
+                    is CalibrationState.Failed -> if (studyFailed) {
+                        getString(R.string.p03_study_failed, issueText(state.reason, study = true))
+                    } else {
+                        getString(R.string.p03_failed, issueText(state.reason, study = false))
                     }
                 }
                 binding.pageStatus.text = if (state is CalibrationState.Running) {
@@ -531,7 +568,19 @@ class P03CalibrationPage : BasePageFragment() {
 
     private fun startCalibration() {
         nextButton?.isEnabled = false
-        vm.startCalibration(viewLifecycleOwner, previewView)
+        val state = vm.calibration.value
+        // X82：第一步刚完成（还没录读写姿势）或第二步失败时，这颗按钮采集的是第二步
+        val studyStage = (state is CalibrationState.Completed && state.baseline.studyPosture == null) ||
+            (state is CalibrationState.Failed && state.stage == CalibrationStage.STUDY_POSTURE)
+        if (studyStage) {
+            vm.startStudyPostureCalibration(viewLifecycleOwner, previewView)
+        } else {
+            vm.startCalibration(viewLifecycleOwner, previewView)
+        }
+    }
+
+    private fun leaveForBaseline() {
+        if (uprightSaved) navigateTo(R.id.p04BaselinePage)
     }
 
     private fun hasCameraPermission(): Boolean =
@@ -541,8 +590,8 @@ class P03CalibrationPage : BasePageFragment() {
         ) == PackageManager.PERMISSION_GRANTED
 
     private fun runningText(state: CalibrationState.Running): String {
-        val issue = state.issue?.let(::issueText)
-        return if (issue == null) {
+        val issue = state.issue?.let { issueText(it, study = state.stage == CalibrationStage.STUDY_POSTURE) }
+        val body = if (issue == null) {
             getString(
                 R.string.p03_running,
                 state.frameCount,
@@ -557,6 +606,11 @@ class P03CalibrationPage : BasePageFragment() {
                 issue,
             )
         }
+        return if (state.stage == CalibrationStage.STUDY_POSTURE) {
+            getString(R.string.p03_study_running, body)
+        } else {
+            body
+        }
     }
 
     private fun poseDiagnosticLine(ui: StateStreamDebouncer.UiState): String? {
@@ -564,18 +618,21 @@ class P03CalibrationPage : BasePageFragment() {
         return poseDiagnosticLines(requireContext(), live.poseBackend, live.poseDiagnostics).lastOrNull()
     }
 
-    private fun issueText(issue: CalibrationIssue): String = getString(
+    /** 第二步（读写姿势）遇到「看不到脸/帧数不足」时给更有针对性的提示 */
+    private fun issueText(issue: CalibrationIssue, study: Boolean): String = getString(
         when (issue) {
-            CalibrationIssue.OCCLUDED -> R.string.p03_issue_occluded
+            CalibrationIssue.OCCLUDED -> if (study) R.string.p03_study_issue_occluded else R.string.p03_issue_occluded
+            CalibrationIssue.INSUFFICIENT_FRAMES ->
+                if (study) R.string.p03_study_issue_frames else R.string.p03_issue_frames
             CalibrationIssue.MULTIPLE_PEOPLE -> R.string.p03_issue_multiple_people
             CalibrationIssue.LOW_CONFIDENCE -> R.string.p03_issue_low_confidence
             CalibrationIssue.CAMERA_MOVING -> R.string.p03_issue_moving
             CalibrationIssue.STREAM_INTERRUPTED -> R.string.p03_issue_interrupted
-            CalibrationIssue.INSUFFICIENT_FRAMES -> R.string.p03_issue_frames
             CalibrationIssue.INSUFFICIENT_UPPER_BODY -> R.string.p03_issue_upper_body
             CalibrationIssue.MISSING_IDENTITY -> R.string.p03_issue_identity
             CalibrationIssue.SAVE_FAILED -> R.string.p03_issue_save
             CalibrationIssue.CAMERA_UNAVAILABLE -> R.string.p03_issue_camera
+            CalibrationIssue.STUDY_POSTURE_NOT_LOWER -> R.string.p03_issue_study_not_lower
         }
     )
 
@@ -612,6 +669,15 @@ class P04BaselinePage : BasePageFragment() {
         if (state is CalibrationState.Saving) return getString(R.string.p03_saving)
         if (state is CalibrationState.Completed) {
             val baseline = state.baseline
+            val study = baseline.studyPosture
+            val studyLine = if (study == null) {
+                getString(R.string.p04_study_missing)
+            } else {
+                getString(
+                    R.string.p04_study_recorded,
+                    AngleNormalizer.deltaDegrees(study.pitchDeg, baseline.pitchDeg),
+                )
+            }
             return getString(
                 R.string.p04_ready,
                 baseline.faceScale,
@@ -619,7 +685,7 @@ class P04BaselinePage : BasePageFragment() {
                 baseline.yawDeg,
                 baseline.sampleCount,
                 vm.cameraPlacementLabel(baseline.sceneTag),
-            )
+            ) + "\n" + studyLine
         }
         return getString(R.string.p04_none)
     }

@@ -344,6 +344,14 @@ class P11PersonaThemePage : BasePageFragment() {
                         )
                     }
 
+                    // X82：旧基线没录读写姿势，只提示不拦截
+                    status.hasBaseline && !status.hasStudyPosture -> {
+                        calibrationStatusText.setText(R.string.camera_calibration_status_study_missing)
+                        calibrationStatusText.setTextColor(
+                            ContextCompat.getColor(requireContext(), R.color.focusdu_ink_secondary),
+                        )
+                    }
+
                     status.hasBaseline -> {
                         calibrationStatusText.setText(R.string.camera_calibration_status_ready)
                         calibrationStatusText.setTextColor(

@@ -7,6 +7,18 @@ import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
 import com.focusdu.app.vision.identity.PrimaryIdentityCodec
 import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 
+/**
+ * X82 第二校准点：平时读书、写字时的头部和上身姿势（相机坐标，与 [PersonalBaseline.pitchDeg] 同一参考系）。
+ * 录了它，低头/前倾/肩线判定线才以读写姿势为下界再留余量；没录则沿用单点校准的固定阈值。
+ */
+data class StudyPosture(
+    val pitchDeg: Float,
+    val yawDeg: Float,
+    val forwardDeg: Float?,      // 读写姿势下的上身前倾角（相对第一零点）；肩膀不可见时为 null
+    val shoulderTiltDeg: Float?, // 读写姿势下的肩线倾角（带符号）；肩膀不可见时为 null
+    val sampleCount: Int,
+)
+
 /** 个人基线（T1-04 算法侧字段，R1 存储侧对齐） */
 data class PersonalBaseline(
     val faceScale: Float,
@@ -22,6 +34,7 @@ data class PersonalBaseline(
     val sceneTag: String,             // X71：复用原列保存机位模式（front/left/right）
     val upperBodyLean: UpperBodyLeanAnalyzer.Baseline? = null,
     val primaryIdentity: PrimaryIdentityProfile? = null,
+    val studyPosture: StudyPosture? = null,
 )
 
 /**
@@ -77,6 +90,17 @@ class BaselineStore(private val db: AppDatabase) {
             null
         },
         primaryIdentity = PrimaryIdentityCodec.decode(primaryIdentityJson),
+        studyPosture = if (studyPitchDeg != null && studyYawDeg != null) {
+            StudyPosture(
+                pitchDeg = studyPitchDeg,
+                yawDeg = studyYawDeg,
+                forwardDeg = studyForwardDeg,
+                shoulderTiltDeg = studyShoulderTiltDeg,
+                sampleCount = studySampleCount ?: 0,
+            )
+        } else {
+            null
+        },
     )
 
     private fun PersonalBaseline.toEntity() = BaselineEntity(
@@ -97,5 +121,10 @@ class BaselineStore(private val db: AppDatabase) {
         bodyShoulderWidthMeters = upperBodyLean?.shoulderWidthMeters,
         bodyShoulderTiltDeg = upperBodyLean?.shoulderTiltDeg,
         primaryIdentityJson = primaryIdentity?.let(PrimaryIdentityCodec::encode),
+        studyPitchDeg = studyPosture?.pitchDeg,
+        studyYawDeg = studyPosture?.yawDeg,
+        studyForwardDeg = studyPosture?.forwardDeg,
+        studyShoulderTiltDeg = studyPosture?.shoulderTiltDeg,
+        studySampleCount = studyPosture?.sampleCount,
     )
 }

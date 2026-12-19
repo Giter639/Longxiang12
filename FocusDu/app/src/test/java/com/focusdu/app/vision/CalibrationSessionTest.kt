@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -370,6 +371,100 @@ class CalibrationSessionTest {
             (session.state.value as CalibrationState.Failed).reason,
         )
         assertEquals(0, writes)
+    }
+
+    @Test
+    fun `X82 第二步把读写姿势合并进第一步的基线 身份模板不变`() = runBlocking {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        assertFalse(session.startStudyPosture(clock.nowMs())) // 第一步没做完，第二步不可用
+
+        collectRound(session, clock)
+        session.savePending("front", 1L, { it }) {}
+        val uprightState = session.state.value as CalibrationState.Completed
+        assertEquals(CalibrationStage.UPRIGHT, uprightState.stage)
+        val upright = uprightState.baseline
+        assertEquals(null, upright.studyPosture)
+        assertTrue(session.studyPostureAvailable())
+
+        assertTrue(session.startStudyPosture(clock.nowMs()))
+        repeat(150) {
+            clock.advance(40)
+            val now = clock.nowMs()
+            session.onVisionSample(sample(now).copy(
+                headPitchDeg = upright.pitchDeg + 39f, // 比坐正低 39°：真机实测写作业的幅度
+                headYawDeg = upright.yawDeg - 2f,
+                upperBodyForwardDeg = 18f,
+                upperBodyForwardValid = true,
+                upperBodyShoulderTiltDeg = -6f,
+                upperBodyShoulderTiltValid = true,
+            ))
+            session.onFrame(frame(now))
+            session.tick()
+        }
+        assertEquals(CalibrationState.Saving, session.state.value)
+
+        var applied: PersonalBaseline? = null
+        session.savePending("front", 2L, { it }) { applied = it }
+
+        val done = session.state.value as CalibrationState.Completed
+        assertEquals(CalibrationStage.STUDY_POSTURE, done.stage)
+        val study = requireNotNull(done.baseline.studyPosture)
+        assertEquals(upright.pitchDeg + 39f, study.pitchDeg)
+        assertEquals(18f, study.forwardDeg)
+        assertEquals(-6f, study.shoulderTiltDeg)
+        assertEquals(150, study.sampleCount)
+        assertEquals(upright.pitchDeg, done.baseline.pitchDeg) // 第一零点不变
+        assertEquals(upright.primaryIdentity, done.baseline.primaryIdentity)
+        assertTrue(applied === done.baseline)
+        assertFalse(session.studyPostureAvailable())
+    }
+
+    @Test
+    fun `X82 第二步姿势没有更低时提示重新摆姿势 第一步结果保留可重试`() = runBlocking {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        collectRound(session, clock)
+        session.savePending("front", 1L, { it }) {}
+        assertTrue(session.startStudyPosture(clock.nowMs()))
+
+        // 没有低头，和坐正时一样
+        repeat(150) {
+            clock.advance(40)
+            val now = clock.nowMs()
+            session.onVisionSample(sample(now))
+            session.onFrame(frame(now))
+            session.tick()
+        }
+        var writes = 1
+        session.savePending("front", 2L, { writes++; it }) {}
+
+        val failed = session.state.value as CalibrationState.Failed
+        assertEquals(CalibrationIssue.STUDY_POSTURE_NOT_LOWER, failed.reason)
+        assertEquals(CalibrationStage.STUDY_POSTURE, failed.stage)
+        assertEquals(1, writes) // 没有覆盖第一步的基线
+        assertTrue(session.studyPostureAvailable()) // 可以重新采集
+
+        assertTrue(session.startStudyPosture(clock.nowMs()))
+        val restarted = session.state.value as CalibrationState.Running
+        assertEquals(CalibrationStage.STUDY_POSTURE, restarted.stage)
+        assertEquals(0, restarted.frameCount) // 上一次第二步的帧不带入重试
+    }
+
+    @Test
+    fun `X82 跳过第二步后第一步的基线保持可用 离开后第二步作废`() = runBlocking {
+        val clock = FakeMonotonicClock()
+        val session = CalibrationSession(clock)
+        collectRound(session, clock)
+        session.savePending("front", 1L, { it }) {}
+
+        val completed = session.state.value as CalibrationState.Completed
+        assertEquals(null, completed.baseline.studyPosture)
+        assertTrue(session.studyPostureAvailable())
+
+        session.invalidateCompleted() // 页面直接「下一步」离开后再回来：从头校准
+        assertEquals(CalibrationState.Idle, session.state.value)
+        assertFalse(session.startStudyPosture(clock.nowMs()))
     }
 
     private fun frame(now: Long, moving: Boolean = false) = CameraFrame(

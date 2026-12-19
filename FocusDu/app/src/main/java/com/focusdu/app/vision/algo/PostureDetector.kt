@@ -24,7 +24,12 @@ class PostureDetector(config: Config = Config()) {
         val confirmMs: Long = 800L,
         val releaseMs: Long = 500L,
         val minValidConf: Float = 0.5f,
-    )
+    ) {
+        /** 进入线与解除线之间的滞回宽度（X82：判定线整体下移时保持原宽度） */
+        val headDownHysteresisDeg: Float get() = headDownEnterDeg - headDownExitDeg
+        val leanForwardHysteresisDeg: Float get() = leanForwardEnterDeg - leanForwardExitDeg
+        val shoulderTiltHysteresisDeg: Float get() = shoulderTiltEnterDeg - shoulderTiltExitDeg
+    }
 
     companion object {
         const val EVENT_NONE = "none"

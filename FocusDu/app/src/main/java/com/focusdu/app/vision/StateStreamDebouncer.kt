@@ -79,6 +79,9 @@ class StateStreamDebouncer(
             val objectDetectorAvailable: Boolean = false,
             val phoneRiskEvidence: Boolean = false,
             val identityFilter: IdentityFilterTelemetry = IdentityFilterTelemetry(),
+            // X82：第二校准点与距离比例，供调试小窗显示当前生效的判定线
+            val baselineStudyPosture: StudyPosture? = null,
+            val faceScaleRatio: Float = 0f,
         ) : UiState
 
         /** 断流兜底：显示层据此提示「检测中断」并置灰，不白屏 */
@@ -175,6 +178,8 @@ class StateStreamDebouncer(
             objectDetectorAvailable = s.objectDetectorAvailable,
             phoneRiskEvidence = s.phoneRiskEvidence,
             identityFilter = s.identityFilter,
+            baselineStudyPosture = s.baselineStudyPosture,
+            faceScaleRatio = s.faceScaleRatio,
         )
         lastLive = live
         _ui.value = live

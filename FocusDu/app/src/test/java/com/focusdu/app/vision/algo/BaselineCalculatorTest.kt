@@ -102,4 +102,33 @@ class BaselineCalculatorTest {
         assertNotNull(baseline?.upperBodyLean)
         assertEquals(-1f, baseline!!.upperBodyLean!!.upY, 0.001f)
     }
+
+    @Test
+    fun `X82 读写姿势取中位数 肩膀可见帧不足时不记前倾和肩线`() {
+        val frames = (0 until 160).map {
+            truth.copy(
+                tsMs = it * 33L,
+                pitchDeg = if (it < 5) 60f else 29f, // 5 帧检测跳变
+                yawDeg = -4.5f,
+                upperBodyForwardDeg = if (it < 150) 18f else null,
+                upperBodyShoulderTiltDeg = if (it < 150) -6f else null,
+            )
+        }
+
+        val study = BaselineCalculator.computeStudyPosture(frames)!!
+
+        assertEquals(29f, study.pitchDeg)
+        assertEquals(-4.5f, study.yawDeg)
+        assertEquals(18f, study.forwardDeg)
+        assertEquals(-6f, study.shoulderTiltDeg)
+        assertEquals(160, study.sampleCount)
+
+        val noUpperBody = frames.map { it.copy(upperBodyForwardDeg = null, upperBodyShoulderTiltDeg = null) }
+        val partial = BaselineCalculator.computeStudyPosture(noUpperBody)!!
+        assertEquals(29f, partial.pitchDeg)
+        assertNull(partial.forwardDeg)
+        assertNull(partial.shoulderTiltDeg)
+
+        assertNull(BaselineCalculator.computeStudyPosture(frames.take(149)))
+    }
 }

@@ -10,6 +10,8 @@ data class CameraCalibrationStatus(
     val hasBaseline: Boolean = false,
     val needsRecalibration: Boolean = false,
     val needsIdentityEnrollment: Boolean = false,
+    /** X82：当前基线是否录了读写姿势；没录时页面提示重新校准（不拦截使用） */
+    val hasStudyPosture: Boolean = false,
 )
 
 /**
@@ -28,7 +30,7 @@ class CameraCalibrationStateStore(context: Context) {
     )
     val status: StateFlow<CameraCalibrationStatus> = _status.asStateFlow()
 
-    fun setBaselineLoaded(present: Boolean, identityReady: Boolean = true) {
+    fun setBaselineLoaded(present: Boolean, identityReady: Boolean = true, hasStudyPosture: Boolean = false) {
         synchronized(this) {
             if (!present) preferences.edit().putBoolean(KEY_NEEDS_RECALIBRATION, false).apply()
             val hasIdentity = present && identityReady
@@ -37,6 +39,7 @@ class CameraCalibrationStateStore(context: Context) {
                     hasBaseline = present,
                     needsIdentityEnrollment = present && !identityReady,
                     needsRecalibration = hasIdentity && it.needsRecalibration,
+                    hasStudyPosture = present && hasStudyPosture,
                 )
             }
         }
@@ -55,13 +58,14 @@ class CameraCalibrationStateStore(context: Context) {
         }
     }
 
-    fun markCalibrated() {
+    fun markCalibrated(hasStudyPosture: Boolean = false) {
         synchronized(this) {
             preferences.edit().putBoolean(KEY_NEEDS_RECALIBRATION, false).apply()
             _status.value = CameraCalibrationStatus(
                 hasBaseline = true,
                 needsRecalibration = false,
                 needsIdentityEnrollment = false,
+                hasStudyPosture = hasStudyPosture,
             )
         }
     }

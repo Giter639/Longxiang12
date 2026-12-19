@@ -22,6 +22,7 @@ import com.focusdu.app.vision.algo.LightClassifier
 import com.focusdu.app.vision.algo.OffScreenTracker
 import com.focusdu.app.vision.algo.PostureDetector
 import com.focusdu.app.vision.algo.SceneRiskEvidenceTracker
+import com.focusdu.app.vision.algo.StudyPostureThresholds
 import com.focusdu.app.vision.algo.UpperBodyLeanAnalyzer
 import com.focusdu.app.vision.identity.AdaptiveBodyTemplate
 import com.focusdu.app.vision.identity.BodyAnchor
@@ -138,15 +139,17 @@ class MediaPipeVisionEngine(
 
     // setBaseline 在主线程调用，判定在 MediaPipe 回调线程读取，必须保证可见性
     @Volatile private var distanceMonitor: DistanceMonitor? = null
-    private val postureDetector = PostureDetector()
     private val blinkCounter = BlinkCounter()
     private val drowsinessDetector = DrowsinessDetector()
-    private val faceLossHeadDown = FaceLossHeadDownTracker()
     private val offScreenTracker = OffScreenTracker()
     private val sittingMonitor = com.focusdu.app.vision.algo.SittingMonitor()
     private val fusion = FusionStateMachine()
     private val sceneRiskEvidence = SceneRiskEvidenceTracker()
-    private val attentionTracker = AttentionStateTracker()
+
+    // X82：阈值随个人基线重建（录了读写姿势时低头/前倾/肩线判定线下移），同样在回调线程读取
+    @Volatile private var postureDetector = PostureDetector()
+    @Volatile private var faceLossHeadDown = FaceLossHeadDownTracker()
+    @Volatile private var attentionTracker = AttentionStateTracker()
 
     // 逐帧平滑状态
     private var headStabilityEma = 1f
@@ -365,6 +368,13 @@ class MediaPipeVisionEngine(
         baseline = b
         cameraPlacementOverride = null
         distanceMonitor = b?.let { DistanceMonitor(it).also { m -> m.reset() } }
+        // X82：录了读写姿势的基线，低头/前倾/肩线判定线以读写姿势为下界再留余量
+        val zones = StudyPostureThresholds.zones(b?.pitchDeg, b?.yawDeg, b?.studyPosture)
+        postureDetector = PostureDetector(zones.posture)
+        faceLossHeadDown = FaceLossHeadDownTracker(
+            FaceLossHeadDownTracker.Config(minObservedPitchDeg = zones.faceLossMinPitchDeg),
+        )
+        attentionTracker = AttentionStateTracker(zones.attention)
         resetRuntimeTrackers()
         resetIdentityTracking()
         clearAdaptiveProfile()
@@ -619,6 +629,11 @@ class MediaPipeVisionEngine(
             val rawLum = selectedFace?.lum ?: currentLumStats(null)
             val lum = if (facePresent) rawLum else rawLum.copy(lumFace = 0f)
             val body = selectedBody?.value
+            // X82：第二步（读写姿势）要记录相对第一零点的前倾/肩线角，与专注期同一算法。
+            // 第一步采集时基线还是上一份（或为空），这两个值不参与坐正基线，无人读取。
+            val calibrationLean = body?.upperBody?.let {
+                UpperBodyLeanAnalyzer.measure(it, baselineSnapshot?.upperBodyLean)
+            }
             flow.tryEmit(
                 VisionSample(
                     tsMs = tsMs,
@@ -645,6 +660,10 @@ class MediaPipeVisionEngine(
                     distanceBand = "normal",
                     postureEvent = "none",
                     upperBodyGeometry = body?.upperBody,
+                    upperBodyForwardDeg = calibrationLean?.forwardDeg ?: 0f,
+                    upperBodyForwardValid = calibrationLean?.forwardValid == true,
+                    upperBodyShoulderTiltDeg = calibrationLean?.shoulderTiltDeg ?: 0f,
+                    upperBodyShoulderTiltValid = calibrationLean?.shoulderTiltValid == true,
                     attentionState = "unknown",
                     drowsiness = "none",
                     state = FusionState.UNKNOWN,
@@ -663,6 +682,14 @@ class MediaPipeVisionEngine(
                     objects = personObjects,
                     objectDetectorAvailable = objectDetector != null,
                     primaryIdentityObservation = identityObservation,
+                    baselineStudyPosture = baselineSnapshot?.studyPosture,
+                    faceScaleRatio = if (facePresent && baselineSnapshot != null &&
+                        (selectedFace?.scale ?: 0f) > 0f && baselineSnapshot.faceScale > 1e-6f
+                    ) {
+                        (selectedFace?.scale ?: 0f) / baselineSnapshot.faceScale
+                    } else {
+                        0f
+                    },
                 ),
             )
             return
@@ -809,7 +836,11 @@ class MediaPipeVisionEngine(
         val upperBodyLean = body?.upperBody?.let {
             UpperBodyLeanAnalyzer.measure(it, baselineSnapshot?.upperBodyLean)
         }
-        val attentionState = attentionTracker.update(
+        // 同一帧内固定用同一批判定器，避免中途被 setBaseline 换掉
+        val attention = attentionTracker
+        val detector = postureDetector
+        val faceLoss = faceLossHeadDown
+        val attentionState = attention.update(
             tsMs = tsMs,
             rawYawDeg = rawYaw,
             rawPitchDeg = rawPitch,
@@ -822,7 +853,7 @@ class MediaPipeVisionEngine(
             ?: DistanceMonitor.BAND_NORMAL // 无基线不判距离（上层引导校准）
         val upperBodyForwardValid = upperBodyLean?.forwardValid == true
         val upperBodyShoulderTiltValid = upperBodyLean?.shoulderTiltValid == true
-        val directPostureEvent = postureDetector.update(
+        val directPostureEvent = detector.update(
             tsMs,
             angles.pitchDeg,
             if (upperBodyForwardValid && upperBodyLean != null) upperBodyLean.forwardDeg else 0f,
@@ -833,7 +864,7 @@ class MediaPipeVisionEngine(
             },
             cfg.confidence,
         )
-        val faceLossHeadDownActive = faceLossHeadDown.update(
+        val faceLossHeadDownActive = faceLoss.update(
             tsMs = tsMs,
             facePresent = facePresent,
             pitchDeg = angles.pitchDeg,
@@ -848,7 +879,7 @@ class MediaPipeVisionEngine(
             directPostureEvent
         }
         val postureEvents = buildSet {
-            addAll(postureDetector.activeEvents)
+            addAll(detector.activeEvents)
             if (directPostureEvent == PostureDetector.EVENT_NONE && faceLossHeadDownActive) {
                 add(PostureDetector.EVENT_HEAD_DOWN)
             }
@@ -1029,6 +1060,14 @@ class MediaPipeVisionEngine(
                     identityObservation
                 } else {
                     null
+                },
+                baselineStudyPosture = baselineSnapshot?.studyPosture,
+                faceScaleRatio = if (facePresent && baselineSnapshot != null &&
+                    baselineSnapshot.faceScale > 1e-6f
+                ) {
+                    scale / baselineSnapshot.faceScale
+                } else {
+                    0f
                 },
                 identityFilter = telemetry.copy(ignoredPeople = debugObjects.count {
                     it.role == com.focusdu.app.vision.protocol.PersonRole.BACKGROUND

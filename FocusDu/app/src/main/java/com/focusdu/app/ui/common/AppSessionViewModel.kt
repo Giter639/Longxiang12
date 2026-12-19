@@ -350,6 +350,23 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
         container.visionEngine.setIdentityEnrollmentEnabled(true)
         container.visionEngine.setCalibrationModeEnabled(true)
         container.calibrationSession.start()
+        launchCalibrationCapture(owner, previewView, enrollment = true)
+    }
+
+    /** X82 第二步：在第一步的基线之上采集读写姿势；身份模板沿用第一步，不重复采集。 */
+    fun startStudyPostureCalibration(owner: LifecycleOwner, previewView: PreviewView) {
+        calibrationJob?.cancel()
+        container.visionEngine.setCameraPlacementOverride(container.cameraPlacementPreferences.placement.value)
+        container.visionEngine.setCalibrationModeEnabled(true)
+        if (!container.calibrationSession.startStudyPosture()) {
+            container.visionEngine.setCalibrationModeEnabled(false)
+            return
+        }
+        launchCalibrationCapture(owner, previewView, enrollment = false)
+    }
+
+    /** 开相机并按固定节拍驱动校准会话，直到采满或失败；期间 P03 一直留在前台。 */
+    private fun launchCalibrationCapture(owner: LifecycleOwner, previewView: PreviewView, enrollment: Boolean) {
         calibrationJob = viewModelScope.launch {
             try {
                 container.sessionCamera.startCalibration(owner, previewView, CALIBRATION_TARGET_FPS)
@@ -363,7 +380,7 @@ class AppSessionViewModel(private val container: AppContainer) : ViewModel() {
                 container.calibrationSession.fail(CalibrationIssue.CAMERA_UNAVAILABLE)
             }
             container.visionEngine.setCalibrationModeEnabled(false)
-            container.visionEngine.setIdentityEnrollmentEnabled(false)
+            if (enrollment) container.visionEngine.setIdentityEnrollmentEnabled(false)
         }
     }
 

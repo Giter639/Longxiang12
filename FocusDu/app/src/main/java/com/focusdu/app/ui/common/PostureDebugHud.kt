@@ -24,7 +24,8 @@ import com.focusdu.app.vision.MediaPipeVisionEngine
 import com.focusdu.app.vision.PosePostureMapper
 import com.focusdu.app.vision.StateStreamDebouncer
 import com.focusdu.app.vision.VisionEngineMode
-import com.focusdu.app.vision.algo.PostureDetector
+import com.focusdu.app.vision.algo.DistanceMonitor
+import com.focusdu.app.vision.algo.StudyPostureThresholds
 import com.focusdu.app.vision.identity.AnchorStatus
 import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import com.focusdu.app.vision.identity.PairStatus
@@ -38,7 +39,6 @@ class PostureDebugHud(private val activity: Activity) {
 
     private val density = activity.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
-    private val postureConfig = PostureDetector.Config()
     private val visionConfig = MediaPipeVisionEngine.Config()
 
     private val title = TextView(activity).apply {
@@ -298,7 +298,88 @@ class PostureDebugHud(private val activity: Activity) {
                 R.string.debug_hud_status_fmt,
                 unknownReason?.let { unknownStateLabel(activity, it) } ?: ui.stateLabel,
             )
+            // X82：角度和当前生效的判定线放在最前面——横屏时小窗下半部分会被屏幕底边截掉，关键读数要先看到
+            val zones = StudyPostureThresholds.zones(
+                baselinePitchDeg = ui.baselineHeadPitchDeg,
+                baselineYawDeg = ui.baselineHeadYawDeg,
+                study = ui.baselineStudyPosture,
+            )
+            val posture = zones.posture
             lines += activity.getString(R.string.debug_hud_source_fmt, sourceText)
+            if (ui.baselineCalibrated) {
+                lines += activity.getString(
+                    R.string.debug_hud_angle_baseline_fmt,
+                    ui.baselineHeadPitchDeg ?: 0f,
+                    ui.baselineHeadYawDeg ?: 0f,
+                )
+            } else {
+                lines += activity.getString(R.string.debug_hud_angle_uncalibrated)
+            }
+            if (zones.adopted) {
+                lines += activity.getString(
+                    R.string.debug_hud_study_baseline_fmt,
+                    zones.studyPitchRelDeg,
+                    zones.attention.studyYawDeg,
+                )
+            }
+            lines += activity.getString(
+                R.string.debug_hud_pitch_fmt,
+                ui.relativeHeadPitchDeg,
+                posture.headDownEnterDeg,
+                posture.headDownExitDeg,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_yaw_fmt,
+                ui.relativeHeadYawDeg,
+                visionConfig.lookAwayYawDeg,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_raw_angles_fmt,
+                ui.headPitchDeg,
+                ui.headYawDeg,
+            )
+            lines += activity.getString(
+                R.string.debug_hud_distance_fmt,
+                ui.faceScaleRatio,
+                DistanceMonitor.Config().nearEnterRatio,
+                DistanceMonitor.Config().veryNearEnterRatio,
+            )
+            if (ui.upperBodyForwardValid) {
+                lines += activity.getString(
+                    R.string.debug_hud_forward_fmt,
+                    ui.upperBodyForwardDeg,
+                    posture.leanForwardEnterDeg,
+                    posture.leanForwardExitDeg,
+                )
+                lines += activity.getString(
+                    R.string.debug_hud_upperbody_components_fmt,
+                    ui.upperBodyVectorAngleDeg,
+                    ui.upperBodySideDeg,
+                )
+            } else {
+                lines += activity.getString(R.string.debug_hud_upperbody_unavailable)
+            }
+            if (ui.upperBodyShoulderTiltValid) {
+                lines += activity.getString(
+                    R.string.debug_hud_shoulder_fmt,
+                    abs(ui.upperBodyShoulderTiltDeg),
+                    posture.shoulderTiltEnterDeg,
+                    posture.shoulderTiltExitDeg,
+                )
+            } else {
+                lines += activity.getString(R.string.debug_hud_shoulder_unavailable)
+            }
+            lines += activity.getString(
+                R.string.debug_hud_event_fmt,
+                postureEventLabel(ui.postureEvent),
+            )
+            if (ui.postureEvents.isNotEmpty()) {
+                lines += activity.getString(
+                    R.string.debug_hud_posture_tags_fmt,
+                    ui.postureEvents.joinToString("、", transform = ::postureEventLabel),
+                )
+            }
+            // —— 诊断信息：机位、注意力、身份、目标检测
             lines.addAll(poseDiagnosticLines(activity, ui.poseBackend, ui.poseDiagnostics))
             if (calibration.needsRecalibration && unknownReason != UnknownReason.STALE_CALIBRATION) {
                 lines += activity.getString(R.string.camera_calibration_status_moved)
@@ -317,66 +398,6 @@ class PostureDebugHud(private val activity: Activity) {
             }
             if (ui.phoneRiskEvidence) {
                 lines += activity.getString(R.string.debug_hud_phone_risk)
-            }
-            if (ui.baselineCalibrated) {
-                lines += activity.getString(
-                    R.string.debug_hud_angle_baseline_fmt,
-                    ui.baselineHeadPitchDeg ?: 0f,
-                    ui.baselineHeadYawDeg ?: 0f,
-                )
-            } else {
-                lines += activity.getString(R.string.debug_hud_angle_uncalibrated)
-            }
-            lines += activity.getString(
-                R.string.debug_hud_pitch_fmt,
-                ui.relativeHeadPitchDeg,
-                postureConfig.headDownEnterDeg,
-                postureConfig.headDownExitDeg,
-            )
-            lines += activity.getString(
-                R.string.debug_hud_yaw_fmt,
-                ui.relativeHeadYawDeg,
-                visionConfig.lookAwayYawDeg,
-            )
-            lines += activity.getString(
-                R.string.debug_hud_raw_angles_fmt,
-                ui.headPitchDeg,
-                ui.headYawDeg,
-            )
-            if (ui.upperBodyForwardValid) {
-                lines += activity.getString(
-                    R.string.debug_hud_forward_fmt,
-                    ui.upperBodyForwardDeg,
-                    postureConfig.leanForwardEnterDeg,
-                    postureConfig.leanForwardExitDeg,
-                )
-                lines += activity.getString(
-                    R.string.debug_hud_upperbody_components_fmt,
-                    ui.upperBodyVectorAngleDeg,
-                    ui.upperBodySideDeg,
-                )
-            } else {
-                lines += activity.getString(R.string.debug_hud_upperbody_unavailable)
-            }
-            if (ui.upperBodyShoulderTiltValid) {
-                lines += activity.getString(
-                    R.string.debug_hud_shoulder_fmt,
-                    kotlin.math.abs(ui.upperBodyShoulderTiltDeg),
-                    postureConfig.shoulderTiltEnterDeg,
-                    postureConfig.shoulderTiltExitDeg,
-                )
-            } else {
-                lines += activity.getString(R.string.debug_hud_shoulder_unavailable)
-            }
-            lines += activity.getString(
-                R.string.debug_hud_event_fmt,
-                postureEventLabel(ui.postureEvent),
-            )
-            if (ui.postureEvents.isNotEmpty()) {
-                lines += activity.getString(
-                    R.string.debug_hud_posture_tags_fmt,
-                    ui.postureEvents.joinToString("、", transform = ::postureEventLabel),
-                )
             }
             lines += activity.getString(
                 R.string.debug_hud_face_fmt,

@@ -37,9 +37,20 @@
     <string name="p03_running">校准中：%1$d / %2$d 帧，有效时长 %3$.1f 秒</string>
     <string name="p03_running_issue">校准已暂停：已采集 %1$d / %2$d 帧\n%3$s</string>
     <string name="p03_saving">正在保存个人基线和主用户特征，请稍候…</string>
-    <string name="p03_completed">校准完成，个人基线和主用户特征已保存：%1$d 帧，有效时长 %2$.1f 秒</string>
     <string name="p03_failed">校准未完成：%1$s</string>
     <string name="p03_permission_denied">未获得相机权限，无法采集校准数据</string>
+    <!-- X82 两点校准：第二步录「平时读书写字的姿势」，低头线随之下移；可跳过 -->
+    <string name="p03_restart">重新校准</string>
+    <string name="p03_study_capture">采集读写姿势</string>
+    <string name="p03_study_recapture">重新采集读写姿势</string>
+    <string name="p03_study_skip">跳过这一步（按固定角度判断低头）</string>
+    <string name="p03_study_intro">第一步完成：主用户特征和坐正时的角度零点已保存。\n第二步：请像平时读书、写字那样自然低头，保持这个姿势，再点「采集读写姿势」。录了它，写作业就不会被误判成低头。</string>
+    <string name="p03_study_running">第二步 · 读写姿势：请保持平时的读写姿势不动\n%1$s</string>
+    <string name="p03_study_completed">校准完成：已记录读写姿势（比坐正时低 %1$.1f°）。\n头比读写姿势再低一截才会提醒低头。</string>
+    <string name="p03_study_failed">读写姿势没有采集成功：%1$s\n可以重新采集，或者直接下一步（按固定角度判断低头）。</string>
+    <string name="p03_issue_study_not_lower">这个姿势和坐正时差不多，请像平时写字那样低下头保持住再采集</string>
+    <string name="p03_study_issue_occluded">读写姿势下看不到完整的脸。请稍微抬一点头，或把手机往桌子中间挪、调低一点再试</string>
+    <string name="p03_study_issue_frames">这个姿势下有效画面不够。请保持不动几秒；一直看不到脸就调整手机位置，或跳过这一步</string>
     <string name="p03_issue_occluded">画面中未检测到完整人脸，请调整机位</string>
     <string name="p03_issue_multiple_people">画面中检测到多人，请确保只有主用户一人</string>
     <string name="p03_issue_low_confidence">当前检测置信度过低，请改善光照或调整机位</string>
@@ -56,6 +67,8 @@
     <string name="p04_hint">基线记录的是你在 P03 校准时的自然坐姿、距离和头部角度零点。之后用相对变化判断姿态，因此手机可以放在脸部正面或侧面；换了机位或座位后请重新校准。</string>
     <string name="p04_ready">个人基线已就绪\n脸部尺度 %1$.3f｜俯仰 %2$.1f°｜偏航 %3$.1f°\n样本 %4$d 帧｜机位 %5$s</string>
     <string name="p04_none">本次没有可确认的校准结果，请返回校准页重新采集。</string>
+    <string name="p04_study_recorded">读写姿势：比坐正时低 %1$.1f°（低头提醒要低于它才触发）</string>
+    <string name="p04_study_missing">还没录入读写姿势：写作业时容易被判成低头。建议回到校准页，完成第二步</string>
     <string name="p04_demo_baseline">写入演示基线（仅限无基线时调试）</string>
     <string name="p04_demo_skipped">已有个人基线，未写入演示数据。</string>
     <string name="p04_demo_written">已写入演示基线。它是一组固定数值，只适合没有相机时联调；真机使用请重新做 P03 校准。</string>
@@ -470,6 +483,8 @@
     <string name="debug_hud_raw_angles_fmt">原始头部 pitch / yaw：%1$.1f° / %2$.1f°</string>
     <string name="debug_hud_angle_baseline_fmt">角度校准零点：pitch %1$.1f° · yaw %2$.1f°</string>
     <string name="debug_hud_angle_uncalibrated">角度校准：未完成，暂用原始角度</string>
+    <string name="debug_hud_study_baseline_fmt">读写姿势零点（X82）：比坐正低 %1$.1f° · 偏航 %2$.1f°</string>
+    <string name="debug_hud_distance_fmt">距离比例：%1$.2f（偏近 ≥%2$.2f，过近 ≥%3$.2f）</string>
     <string name="debug_hud_forward_fmt">身体前倾：%1$.1f° / 触发 ≥%2$.0f° / 解除 ≤%3$.0f°</string>
     <string name="debug_hud_upperbody_components_fmt">耳肩向量变化：%1$.1f° · 侧向分量：%2$.1f°</string>
     <string name="debug_hud_upperbody_unavailable">上身前倾：关键点或校准向量不足</string>
@@ -626,6 +641,7 @@
     <string name="p11_open_positioning">固定机位与坐姿校准</string>
     <string name="camera_calibration_status_unconfigured">机位状态：尚未完成个人校准</string>
     <string name="camera_calibration_status_ready">机位状态：已校准</string>
+    <string name="camera_calibration_status_study_missing">机位状态：已校准（还没录入读写姿势，建议重新校准，写作业时判得更准）</string>
     <string name="camera_calibration_status_moved">检测到手机移动：当前机位需要重新校准</string>
     <string name="camera_calibration_status_identity_required">机位状态：需要重新校准主用户身份</string>
 

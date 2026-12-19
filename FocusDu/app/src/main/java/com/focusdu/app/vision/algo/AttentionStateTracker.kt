@@ -34,6 +34,12 @@ class AttentionStateTracker(
         val normalConfirmMs: Long = 1_000L,
         val deviceConfirmMs: Long = 1_000L,
         val positiveYawMeansRight: Boolean = true,
+        /**
+         * X82：读写姿势相对零点的俯仰/偏航。0 表示未录（偏航不做偏移，行为不变）。
+         * 头往读写姿势低下去时，偏航参考按比例过渡到读写姿势的偏航。
+         */
+        val studyPitchDeg: Float = 0f,
+        val studyYawDeg: Float = 0f,
     )
 
     private var current = AttentionState.UNKNOWN
@@ -65,27 +71,35 @@ class AttentionStateTracker(
             config.deviceYawToleranceDeg &&
             abs(rawPitchDeg - config.devicePitchOffsetDeg) <=
             config.devicePitchToleranceDeg
+        // X82：头往读写姿势低下去时，偏航参考平滑过渡到读写姿势的偏航——
+        // 写字时头略偏向一侧（本子不在正前方）不算走神；未录读写姿势时 zoneYawDeg ≡ relativeYawDeg。
+        val studyBlend = if (config.studyPitchDeg > 0f) {
+            (relativePitchDeg / config.studyPitchDeg).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val zoneYawDeg = relativeYawDeg - config.studyYawDeg * studyBlend
         val side = when {
-            relativeYawDeg >= config.distractionYawAbsDeg ->
+            zoneYawDeg >= config.distractionYawAbsDeg ->
                 if (config.positiveYawMeansRight) AttentionState.DISTRACTED_RIGHT
                 else AttentionState.DISTRACTED_LEFT
 
-            relativeYawDeg <= -config.distractionYawAbsDeg ->
+            zoneYawDeg <= -config.distractionYawAbsDeg ->
                 if (config.positiveYawMeansRight) AttentionState.DISTRACTED_LEFT
                 else AttentionState.DISTRACTED_RIGHT
 
             else -> null
         }
-        val inNormalZone = abs(relativeYawDeg) <= config.normalYawAbsDeg &&
+        val inNormalZone = abs(zoneYawDeg) <= config.normalYawAbsDeg &&
             relativePitchDeg in config.normalPitchMinDeg..config.normalPitchMaxDeg
-        val inBuffer = abs(relativeYawDeg) <= config.normalYawExitDeg
+        val inBuffer = abs(zoneYawDeg) <= config.normalYawExitDeg
 
         val candidate = when {
             deviceFacing -> AttentionState.LOOKING_AT_DEVICE
             side != null -> side
             inNormalZone -> AttentionState.NORMAL
             current == AttentionState.NORMAL && inBuffer -> AttentionState.NORMAL
-            current.isDistracted() && currentSideMatches(current, relativeYawDeg) && inBuffer ->
+            current.isDistracted() && currentSideMatches(current, zoneYawDeg) && inBuffer ->
                 current
             else -> AttentionState.UNKNOWN
         }

@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlanItemEntity::class,
         PlanSubtaskEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -118,9 +118,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v6→v7（X82）：保存第二校准点（读写姿势）的头部俯仰/偏航和上身角度，全部可空。 */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE baseline ADD COLUMN studyPitchDeg REAL")
+                db.execSQL("ALTER TABLE baseline ADD COLUMN studyYawDeg REAL")
+                db.execSQL("ALTER TABLE baseline ADD COLUMN studyForwardDeg REAL")
+                db.execSQL("ALTER TABLE baseline ADD COLUMN studyShoulderTiltDeg REAL")
+                db.execSQL("ALTER TABLE baseline ADD COLUMN studySampleCount INTEGER")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "focusdu.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(
+                    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+                )
                 .build()
     }
 }

@@ -1,6 +1,8 @@
 package com.focusdu.app.vision.algo
 
+import com.focusdu.app.vision.StudyPosture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -93,5 +95,24 @@ class PostureDetectorTest {
 
         assertEquals(PostureDetector.EVENT_NONE, event)
         assertTrue(d.activeEvents.isEmpty())
+    }
+
+    @Test
+    fun `X82 判定线下移后写作业不再触发低头 比读写姿势更低才触发`() {
+        val zones = StudyPostureThresholds.zones(-10.8f, -2.1f, StudyPosture(28.6f, -4.5f, null, null, 150))
+        val d = PostureDetector(zones.posture)
+        // 真机实测写作业 pitch 在 37°～41° 之间波动，持续 30 秒
+        var fired = false
+        for (t in 0..299) {
+            d.update(t * 100L, if (t % 2 == 0) 41f else 37f, 4f, 2f, 0.95f)
+            if (d.activeEvent != null) fired = true
+        }
+        assertFalse(fired)
+        // 头比读写姿势再低一截（52°）持续 0.8 秒才触发；回落到滞回区（48°）维持，46° 以下才解除
+        for (t in 300..308) d.update(t * 100L, 52f, 4f, 2f, 0.95f)
+        assertNotNull(d.activeEvent)
+        assertEquals(PostureDetector.EVENT_HEAD_DOWN, d.update(31_000L, 48f, 4f, 2f, 0.95f))
+        assertEquals(PostureDetector.EVENT_NONE, d.update(31_700L, 46f, 4f, 2f, 0.95f))
+        assertNull(d.activeEvent)
     }
 }

@@ -73,6 +73,7 @@ wb.save("任务卡.xlsx")
 - ✅ 姿态状态拆分（X50）：低头、身体前倾、肩线倾斜分别输出主状态，`postureEvents` 保留全部同时存在的姿态标签；提醒仍统一归 `POSTURE`；
 - ✅ 注意力重分类（X51）：删除实时 `OFF_SCREEN`，新增正常、看本机、左右走神和未知；上身前倾使用 P03 耳肩三维向量与身体前向轴，不依赖髋部；
 - ✅ 近距与肩线校准（X52）：偏近进入/退出改为 1.15/1.10；前倾角改为前向正、后仰负；肩线使用三维肩轴相对个人正常肩线角，Room v5；
+- ✅ 两点校准（X82）：真机实测写作业时头比「正对手机」的校准零点低 37°～41°，而低头线只有 20°。P03 改两步：第一步坐正照旧，第二步摆出平时读写姿势再采一次（可跳过）；`PersonalBaseline.studyPosture` 入库（Room v7），`vision/algo/StudyPostureThresholds.zones()` 按读写姿势推导低头/前倾/肩线判定线并延伸注意力正常区，引擎在 `setBaseline` 时重建判定器；**没录读写姿势的基线沿用旧阈值**。调阈值先改余量常量并同步 `StudyPostureThresholdsTest`；
 - ✅ 未知原因（X53）：`UNKNOWN` 保持唯一主状态，实时窗口按“未知（原因）”显示未校准、机位移动、脸部遮挡、在场确认、状态未定义、信号弱、相机不可用和检测中断；
 - ✅ 按原因语音提醒（X56）：具体原因单独持续计时与 90s 冷却，默认不限全局次数；接入注意力、光照、久坐、离开和机位移动，本地普通话 TTS + 通知/振动，TTS 不可用回退默认通知音；
 - ✅ 本轮报告可视化（X57）：P12 改为交互式环形图、风险前五类+其他、专注时间线、提醒/休息指标、近 7 轮对比和折叠 AI；低可信度只显示数据不足，不伪造图表；
@@ -89,7 +90,7 @@ wb.save("任务卡.xlsx")
 
 ### 测试要求（CI 是硬闸门）
 
-- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **305 个测试全绿**才算完成；
+- 改任何代码后必须本地跑：`cd FocusDu && ./gradlew :app:testDebugUnitTest`，当前 **376 个测试全绿**才算完成；
 - 测试是验收锚点：`PomodoroEngineTest`（息屏恢复<2s）、`ReminderEngineTest`（冷却/上限）、`MetricsCalculatorTest`（口径重算）、`RestValidatorTest`、`ReportAdvisorTest`、`CalibrationSessionTest` 等——改引擎行为必须同步更新/新增测试；
 - CI（`.github/workflows/ci.yml`）在每个 PR 上跑同一套；分支保护要求 **CI 绿 + 至少 1 人 Approve + 手动合并**，三者缺一不可（对 ADMIN 同样生效）。
 

@@ -21,5 +21,7 @@ fun VisionSample.toCalibrationFeatures(): CalibrationFrameFeatures? {
         lumBackground = lumBackground,
         conf = conf,
         upperBody = upperBodyGeometry,
+        upperBodyForwardDeg = upperBodyForwardDeg.takeIf { upperBodyForwardValid },
+        upperBodyShoulderTiltDeg = upperBodyShoulderTiltDeg.takeIf { upperBodyShoulderTiltValid },
     )
 }

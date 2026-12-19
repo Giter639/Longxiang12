@@ -113,4 +113,10 @@ data class BaselineEntity(
     val bodyShoulderWidthMeters: Float? = null,
     val bodyShoulderTiltDeg: Float? = null,
     val primaryIdentityJson: String? = null,
+    // X82：第二校准点（读写姿势）。旧行全为 null = 未录，判定沿用单点校准的固定阈值。
+    val studyPitchDeg: Float? = null,
+    val studyYawDeg: Float? = null,
+    val studyForwardDeg: Float? = null,
+    val studyShoulderTiltDeg: Float? = null,
+    val studySampleCount: Int? = null,
 )

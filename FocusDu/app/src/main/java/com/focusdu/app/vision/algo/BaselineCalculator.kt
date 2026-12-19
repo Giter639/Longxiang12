@@ -1,6 +1,7 @@
 package com.focusdu.app.vision.algo
 
 import com.focusdu.app.vision.PersonalBaseline
+import com.focusdu.app.vision.StudyPosture
 import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 import com.focusdu.app.vision.protocol.UpperBodyGeometry
 
@@ -19,6 +20,9 @@ data class CalibrationFrameFeatures(
     val lumBackground: Float,
     val conf: Float,
     val upperBody: UpperBodyGeometry? = null,
+    // X82：相对第一零点的上身前倾/肩线角（与专注期判定同一算法）；不可见的帧为 null
+    val upperBodyForwardDeg: Float? = null,
+    val upperBodyShoulderTiltDeg: Float? = null,
 )
 
 /**
@@ -36,6 +40,9 @@ object BaselineCalculator {
     const val MIN_VALID_FRAMES = 150
     const val MIN_VALID_UPPER_BODY_FRAMES = 20
     const val MIN_VALID_CONF = 0.5f
+
+    /** 第二步里肩膀可见的帧达到这个数，才记录读写姿势的前倾/肩线角 */
+    const val MIN_STUDY_UPPER_BODY_FRAMES = 20
 
     /**
      * 由校准帧算基线。无效输入（帧数不足 / 无有效帧）返回 null，
@@ -83,6 +90,27 @@ object BaselineCalculator {
             rel(truth.shoulderTiltDeg, baseline.shoulderTiltDeg),
             rel(truth.lumFace, baseline.lumFace),
             rel(truth.lumBackground, baseline.lumBackground),
+        )
+    }
+
+    /**
+     * X82：由第二步（读写姿势）校准帧算第二校准点。帧数不足返回 null。
+     * 俯仰/偏航取中位数；肩膀可见帧不足 [MIN_STUDY_UPPER_BODY_FRAMES] 时前倾、肩线记为 null
+     * （此时前倾/肩线判定线不下移，但不会用几帧的偶然值去定线）。
+     */
+    fun computeStudyPosture(frames: List<CalibrationFrameFeatures>): StudyPosture? {
+        val valid = frames.filter { it.conf >= MIN_VALID_CONF && it.faceScale > 0f }
+        if (valid.size < MIN_VALID_FRAMES) return null
+        fun medianOf(pick: (CalibrationFrameFeatures) -> Float) = median(valid.map(pick))
+        fun medianOrNull(pick: (CalibrationFrameFeatures) -> Float?) = valid.mapNotNull(pick)
+            .takeIf { it.size >= MIN_STUDY_UPPER_BODY_FRAMES }
+            ?.let(::median)
+        return StudyPosture(
+            pitchDeg = medianOf { it.pitchDeg },
+            yawDeg = medianOf { it.yawDeg },
+            forwardDeg = medianOrNull { it.upperBodyForwardDeg },
+            shoulderTiltDeg = medianOrNull { it.upperBodyShoulderTiltDeg },
+            sampleCount = valid.size,
         )
     }
 

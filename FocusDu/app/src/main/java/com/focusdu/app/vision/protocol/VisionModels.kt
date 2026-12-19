@@ -1,5 +1,6 @@
 package com.focusdu.app.vision.protocol
 
+import com.focusdu.app.vision.StudyPosture
 import com.focusdu.app.vision.identity.IdentityFilterTelemetry
 import com.focusdu.app.vision.identity.PrimaryIdentityObservation
 
@@ -140,4 +141,7 @@ data class VisionSample(
     val trainingFeatures: TrainingRawFeatures? = null,
     val primaryIdentityObservation: PrimaryIdentityObservation? = null,
     val identityFilter: IdentityFilterTelemetry = IdentityFilterTelemetry(),
+    // X82 调试遥测：第二校准点（读写姿势，未录为 null）与当前脸部尺度/基线脸部尺度（无基线或无脸为 0）
+    val baselineStudyPosture: StudyPosture? = null,
+    val faceScaleRatio: Float = 0f,
 )

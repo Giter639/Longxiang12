@@ -201,6 +201,7 @@ class AppContainer(context: Context) {
             cameraCalibrationState.setBaselineLoaded(
                 present = baseline != null,
                 identityReady = baseline?.primaryIdentity != null,
+                hasStudyPosture = baseline?.studyPosture != null,
             )
             _activeCameraPlacement.value = CameraPlacement.fromStorage(baseline?.sceneTag)
             visionEngine.setBaseline(baseline)
@@ -285,7 +286,7 @@ class AppContainer(context: Context) {
     private fun onBaselineUpdated(baseline: com.focusdu.app.vision.PersonalBaseline) {
         _activeCameraPlacement.value = CameraPlacement.fromStorage(baseline.sceneTag)
         visionEngine.setBaseline(baseline)
-        cameraCalibrationState.markCalibrated()
+        cameraCalibrationState.markCalibrated(baseline.studyPosture != null)
         cameraMoveTracker.reset()
         cameraMoveNotifier.clear()
     }
