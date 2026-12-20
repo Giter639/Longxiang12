@@ -116,6 +116,63 @@ class PrimaryIdentityRuntimeTest {
     }
 
     @Test
+    fun `tracked primary policy follows the locked center and ignores far candidates`() {
+        val lockedCenter = Point2(0.50f, 0.40f)
+        val primary = PrimaryIdentityCandidatePolicy.CandidateInfo(0, 0.51f, 0.41f, 0.45f)
+        val farStranger = PrimaryIdentityCandidatePolicy.CandidateInfo(1, 0.90f, 0.40f, 0.90f)
+        assertEquals(
+            0,
+            PrimaryIdentityCandidatePolicy.trackedPrimaryIndex(
+                locked = true,
+                lockedCenter = lockedCenter,
+                candidates = listOf(primary, farStranger),
+            ),
+        )
+        assertEquals(
+            null,
+            PrimaryIdentityCandidatePolicy.trackedPrimaryIndex(
+                locked = false,
+                lockedCenter = lockedCenter,
+                candidates = listOf(primary, farStranger),
+            ),
+        )
+        assertEquals(
+            null,
+            PrimaryIdentityCandidatePolicy.trackedPrimaryIndex(
+                locked = true,
+                lockedCenter = null,
+                candidates = listOf(primary),
+            ),
+        )
+    }
+
+    @Test
+    fun `exit threshold is only used for tracked primary candidates`() {
+        val config = PrimaryIdentityGate.Config()
+        // 0.45 在进入阈值 0.50 与退出阈值 0.36 之间：陌生人不能靠低阈值过关。
+        assertEquals(
+            PrimaryIdentityGate.Match.UNCERTAIN,
+            PrimaryIdentityGate.classifyFace(0.45f, wasLocked = false, config = config),
+        )
+        assertEquals(
+            PrimaryIdentityGate.Match.MATCH,
+            PrimaryIdentityGate.classifyFace(0.45f, wasLocked = true, config = config),
+        )
+        assertEquals(
+            PrimaryIdentityGate.Match.MISMATCH,
+            PrimaryIdentityGate.classifyFace(0.15f, wasLocked = true, config = config),
+        )
+        assertEquals(
+            PrimaryIdentityGate.Match.UNCERTAIN,
+            PrimaryIdentityGate.classifyBody(0.60f, wasLocked = false, config = config),
+        )
+        assertEquals(
+            PrimaryIdentityGate.Match.MATCH,
+            PrimaryIdentityGate.classifyBody(0.60f, wasLocked = true, config = config),
+        )
+    }
+
+    @Test
     fun `adaptive body template updates only from confident primary evidence`() {
         val template = FloatArray(PrimaryIdentityMath.BODY_DIM) { index -> if (index == 0) 1f else 0f }
         val candidate = FloatArray(PrimaryIdentityMath.BODY_DIM) { index -> if (index == 1) 1f else 0f }

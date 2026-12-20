@@ -427,12 +427,7 @@ object PrimaryIdentityGate {
     ): Pair<Match, Float?> {
         val embedding = observation.faceEmbedding ?: return Match.UNCERTAIN to null
         val similarity = PrimaryIdentityMath.cosineSimilarity(profile.faceEmbedding, embedding)
-        return classify(
-            similarity,
-            if (wasLocked) config.faceExitSimilarity else config.faceEnterSimilarity,
-            config.faceRejectSimilarity,
-            if (wasLocked) config.faceExitSimilarity else null,
-        ) to similarity
+        return classifyFace(similarity, wasLocked, config) to similarity
     }
 
     fun matchBody(
@@ -444,13 +439,31 @@ object PrimaryIdentityGate {
         val profileEmbedding = profile.bodyEmbedding ?: return Match.UNCERTAIN to null
         val embedding = observation.bodyEmbedding ?: return Match.UNCERTAIN to null
         val similarity = PrimaryIdentityMath.cosineSimilarity(profileEmbedding, embedding)
-        return classify(
-            similarity,
-            if (wasLocked) config.bodyExitSimilarity else config.bodyEnterSimilarity,
-            config.bodyRejectSimilarity,
-            if (wasLocked) config.bodyExitSimilarity else null,
-        ) to similarity
+        return classifyBody(similarity, wasLocked, config) to similarity
     }
+
+    /** X85：双阈值只用于已锁定的主用户候选；其他候选必须达到进入阈值。 */
+    fun classifyFace(
+        similarity: Float,
+        wasLocked: Boolean,
+        config: Config = Config(),
+    ): Match = classify(
+        similarity,
+        if (wasLocked) config.faceExitSimilarity else config.faceEnterSimilarity,
+        config.faceRejectSimilarity,
+        if (wasLocked) config.faceExitSimilarity else null,
+    )
+
+    fun classifyBody(
+        similarity: Float,
+        wasLocked: Boolean,
+        config: Config = Config(),
+    ): Match = classify(
+        similarity,
+        if (wasLocked) config.bodyExitSimilarity else config.bodyEnterSimilarity,
+        config.bodyRejectSimilarity,
+        if (wasLocked) config.bodyExitSimilarity else null,
+    )
 
     fun faceGeometryMatches(
         profile: PrimaryIdentityProfile,
