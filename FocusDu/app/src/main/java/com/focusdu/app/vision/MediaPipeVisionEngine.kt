@@ -37,8 +37,10 @@ import com.focusdu.app.vision.identity.IdentityTemporalWindow
 import com.focusdu.app.vision.identity.KeyPoint
 import com.focusdu.app.vision.identity.Point2
 import com.focusdu.app.vision.identity.PrimaryCandidateSelector
+import com.focusdu.app.vision.identity.PrimaryIdentityCandidatePolicy
 import com.focusdu.app.vision.identity.PrimaryIdentityGate
 import com.focusdu.app.vision.identity.PrimaryIdentityGracePolicy
+import com.focusdu.app.vision.identity.PrimaryIdentityMath
 import com.focusdu.app.vision.identity.PrimaryIdentityObservation
 import com.focusdu.app.vision.identity.PrimaryIdentityProfile
 import com.focusdu.app.vision.identity.PrimaryIdentityStateMachine
@@ -127,6 +129,8 @@ class MediaPipeVisionEngine(
         val identityTemporalMinVotes: Int = 2,
         val adaptiveBodyAlpha: Float = 0.05f,
         val adaptiveFaceMinSimilarity: Float = 0.58f,
+        /** X85：锁定后跨帧关联主用户候选的中心容差。 */
+        val identityLockCenterTolerance: Float = 0.22f,
     )
 
     private val cfg = config
@@ -199,6 +203,9 @@ class MediaPipeVisionEngine(
     // X83：身份裁决状态机（唯一裁决源），候选证据由最近一次人脸评估提供
     private val identityStateMachine = PrimaryIdentityStateMachine()
     private var latestFaceEvaluations: List<FaceCandidateEvaluation> = emptyList()
+    private var latestFaceEvaluationTsMs = -1L
+    private var latestSelectedBodyEvaluation: BodyCandidateEvaluation? = null
+    private var lastIdentityVerdict: PrimaryIdentityStateMachine.Verdict? = null
     private val adaptiveBodyTemplate = AdaptiveBodyTemplate(
         cfg.adaptiveBodyAlpha,
         cfg.adaptiveFaceMinSimilarity,
@@ -207,11 +214,16 @@ class MediaPipeVisionEngine(
     private var adaptiveSourceProfile: PrimaryIdentityProfile? = null
     private var adaptedProfile: PrimaryIdentityProfile? = null
     private var lastPrimaryFaceCenter: Point2? = null
+    private var lastPrimaryFaceScale: Float? = null
     private var lastPrimaryBodyCenter: Point2? = null
+    private var lastFaceWindowCenter: Point2? = null
+    private var lastBodyWindowCenter: Point2? = null
     private var lastSelectedFaceMatch = PrimaryIdentityGate.Match.UNCERTAIN
     private var lastSelectedBodyMatch = PrimaryIdentityGate.Match.UNCERTAIN
     private var lastSelectedFaceCenter: Point2? = null
+    private var lastSelectedFaceScale: Float? = null
     private var lastSelectedBodyCenter: Point2? = null
+    private var lastSelectedBodyScale: Float? = null
     private val cameraRateWindow = FrameRateWindow()
     @Volatile private var latestCameraFps = 0f
     private val faceRateWindow = FrameRateWindow()
@@ -247,6 +259,8 @@ class MediaPipeVisionEngine(
         val similarity: Float?,
         val anchorOk: Boolean,
         val continuity: Float,
+        /** X85：该候选是否就是当前锁定的主用户（只有它可以走 0.36 退出阈值）。 */
+        val isTrackedPrimary: Boolean = false,
     )
 
     private data class BodyCandidateEvaluation(
@@ -256,6 +270,8 @@ class MediaPipeVisionEngine(
         val similarity: Float?,
         val anchorOk: Boolean,
         val continuity: Float,
+        /** X85：该身体候选是否就是当前锁定的主用户。 */
+        val isTrackedPrimary: Boolean = false,
     )
 
     private data class CandidateFrameChoice(
@@ -738,14 +754,18 @@ class MediaPipeVisionEngine(
         val currentFaceIdentityMatch = recentCandidateMatch(
             candidateX = faceCenterX,
             candidateY = faceCenterY,
+            candidateScale = rawScale.takeIf { it > 0f },
             lastCenter = lastSelectedFaceCenter,
+            lastScale = lastSelectedFaceScale,
             lastMatch = lastSelectedFaceMatch,
             tsMs = tsMs,
         )
         val currentBodyIdentityMatch = recentCandidateMatch(
             candidateX = rawBodyAnchor?.centerX,
             candidateY = rawBodyAnchor?.centerY,
+            candidateScale = rawBodyAnchor?.width,
             lastCenter = lastSelectedBodyCenter,
+            lastScale = lastSelectedBodyScale,
             lastMatch = lastSelectedBodyMatch,
             tsMs = tsMs,
         )
@@ -1206,49 +1226,37 @@ class MediaPipeVisionEngine(
         fallbackBody: PoseCandidate?,
     ): CandidateFrameChoice {
         val bitmap = latestInputBitmap
-        val faceLimit = if (allowSecondCandidate) cfg.maxFaceCandidates else 1
-        val bodyLimit = if (allowSecondCandidate) cfg.maxPoseCandidates else 1
-        val facePool = orderFaceCandidates(faceCandidates, profile).take(faceLimit)
+        val identityLocked = identityStateMachine.currentState() == PrimaryIdentityStates.PRIMARY_LOCKED
+        val orderedFaces = orderFaceCandidates(faceCandidates, profile)
+        // 画面里只要出现多张脸，就评估最多两张：单张候选漏掉主用户时无法靠位置补救。
+        val faceLimit = cfg.maxFaceCandidates
+        latestFaceEvaluationTsMs = tsMs
 
-        val faceEvals = facePool.mapNotNull { candidate ->
-            val transform = buildFaceTransform(candidate, bitmap) ?: return@mapNotNull null
-            val embedding = bitmap?.let { identityExtractor.extractFace(it, transform) }
-                ?: return@mapNotNull null
-            val observation = PrimaryIdentityObservation(
-                tsMs = tsMs,
-                faceCenterX = candidate.centerX,
-                faceCenterY = candidate.centerY,
-                faceScale = candidate.scale,
-                faceEmbedding = embedding,
-            )
-            val (match, similarity) = PrimaryIdentityGate.matchFace(
-                profile,
-                observation,
-                identityGateConfig,
-                wasLocked = lastFaceIdentityMatch == PrimaryIdentityGate.Match.MATCH,
-            )
-            val anchorOk = candidate.centerX != null &&
-                candidate.centerY != null &&
-                PrimaryIdentityGate.faceGeometryMatches(
-                    profile,
-                    candidate.centerX,
-                    candidate.centerY,
-                    candidate.scale,
-                    identityGateConfig,
+        val evaluatedFaces = orderedFaces.take(faceLimit).mapNotNull { candidate ->
+            evaluateFaceCandidate(candidate, profile, bitmap)
+        }
+
+        val trackedFaceIndex = PrimaryIdentityCandidatePolicy.trackedPrimaryIndex(
+            locked = identityLocked,
+            lockedCenter = lastPrimaryFaceCenter,
+            candidates = evaluatedFaces.map { eval ->
+                PrimaryIdentityCandidatePolicy.CandidateInfo(
+                    index = eval.raw.index,
+                    centerX = eval.raw.centerX,
+                    centerY = eval.raw.centerY,
+                    similarity = eval.similarity,
                 )
-            FaceCandidateEvaluation(
-                raw = candidate,
-                embedding = embedding,
-                match = match,
-                similarity = similarity,
-                anchorOk = anchorOk,
-                continuity = PrimaryCandidateSelector.continuityScore(
-                    candidate.centerX,
-                    candidate.centerY,
-                    lastPrimaryFaceCenter,
-                ),
+            },
+            maxDistance = cfg.identityLockCenterTolerance,
+        )
+        val faceEvals = evaluatedFaces.map { eval ->
+            val tracked = eval.raw.index == trackedFaceIndex
+            eval.copy(
+                match = PrimaryIdentityGate.classifyFace(eval.similarity ?: -1f, tracked),
+                isTrackedPrimary = tracked,
             )
         }
+        latestFaceEvaluations = faceEvals
         val bestFaceIndex = PrimaryCandidateSelector.choose(
             faceEvals.map { eval ->
                 PrimaryCandidateSelector.Candidate(
@@ -1260,50 +1268,48 @@ class MediaPipeVisionEngine(
                 )
             },
         )?.index
-        latestFaceEvaluations = faceEvals
         val selectedFaceEval = faceEvals.firstOrNull { it.raw.index == bestFaceIndex }
-        val choice = pairCandidates(selectedFaceEval?.raw ?: fallbackFace, fallbackBody, faceCandidates, poseCandidates)
+        val choice = pairCandidates(
+            selectedFaceEval?.raw ?: fallbackFace,
+            fallbackBody,
+            faceCandidates,
+            poseCandidates,
+        )
+
         val bodyPool = if (choice.face == null) {
-            orderBodyCandidates(poseCandidates, profile).take(bodyLimit)
+            orderBodyCandidates(poseCandidates, profile)
+                .take(if (allowSecondCandidate || identityLocked) cfg.maxPoseCandidates else 1)
         } else {
             listOfNotNull(choice.body)
         }
-        val bodyEvals = bodyPool.mapNotNull { candidate ->
-            val anchor = candidate.bodyAnchor ?: return@mapNotNull null
-            val embedding = bitmap?.let { identityExtractor.extractBody(it, anchor) }
-                ?: return@mapNotNull null
-            val observation = PrimaryIdentityObservation(
-                tsMs = tsMs,
-                bodyAnchor = anchor,
-                bodyEmbedding = embedding,
-            )
-            val (match, similarity) = PrimaryIdentityGate.matchBody(
-                profile,
-                observation,
-                identityGateConfig,
-                wasLocked = lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH,
-            )
-            val anchorOk = profile.bodyAnchor?.let { baselineAnchor ->
-                PrimaryIdentityGate.bodyGeometryMatches(
-                    baselineAnchor,
-                    anchor,
-                    identityGateConfig,
+        val evaluatedBodies = bodyPool.mapNotNull { candidate ->
+            evaluateBodyCandidate(candidate, profile, bitmap)
+        }
+        val trackedBodyIndex = PrimaryIdentityCandidatePolicy.trackedPrimaryIndex(
+            locked = identityLocked,
+            lockedCenter = lastPrimaryBodyCenter,
+            candidates = evaluatedBodies.map { eval ->
+                val anchor = eval.raw.bodyAnchor
+                PrimaryIdentityCandidatePolicy.CandidateInfo(
+                    index = eval.raw.index,
+                    centerX = anchor?.centerX,
+                    centerY = anchor?.centerY,
+                    similarity = eval.similarity,
                 )
-            } == true
-            BodyCandidateEvaluation(
-                raw = candidate,
-                embedding = embedding,
-                match = match,
-                similarity = similarity,
-                anchorOk = anchorOk,
-                continuity = PrimaryCandidateSelector.continuityScore(
-                    anchor.centerX,
-                    anchor.centerY,
-                    lastPrimaryBodyCenter,
-                ),
+            },
+            maxDistance = cfg.identityLockCenterTolerance,
+        )
+        val bodyEvals = evaluatedBodies.map { eval ->
+            val tracked = eval.raw.index == trackedBodyIndex
+            eval.copy(
+                match = if (eval.similarity != null) {
+                    PrimaryIdentityGate.classifyBody(eval.similarity, tracked)
+                } else {
+                    PrimaryIdentityGate.Match.UNCERTAIN
+                },
+                isTrackedPrimary = tracked,
             )
         }
-
         val bestBodyIndex = PrimaryCandidateSelector.choose(
             bodyEvals.map { eval ->
                 PrimaryCandidateSelector.Candidate(
@@ -1320,45 +1326,130 @@ class MediaPipeVisionEngine(
         lastSelectedFaceCenter = selectedFaceEval?.raw?.let { candidate ->
             candidate.centerX?.let { x -> candidate.centerY?.let { y -> Point2(x, y) } }
         }
+        lastSelectedFaceScale = selectedFaceEval?.raw?.scale
         lastSelectedBodyMatch = selectedBodyEval?.match ?: PrimaryIdentityGate.Match.UNCERTAIN
         lastSelectedBodyCenter = selectedBodyEval?.raw?.bodyAnchor?.let { anchor ->
             Point2(anchor.centerX, anchor.centerY)
         }
+        lastSelectedBodyScale = selectedBodyEval?.raw?.bodyAnchor?.width
 
         if (selectedFaceEval != null) {
+            if (candidateJumped(
+                    selectedFaceEval.raw.centerX,
+                    selectedFaceEval.raw.centerY,
+                    lastFaceWindowCenter,
+                )
+            ) {
+                identityFaceWindow.reset()
+            }
             val confirmed = identityFaceWindow.add(
                 selectedFaceEval.match,
                 tsMs,
-                wasLocked = lastFaceIdentityMatch == PrimaryIdentityGate.Match.MATCH,
+                wasLocked = selectedFaceEval.isTrackedPrimary,
             )
             lastFaceIdentityAtMs = tsMs
             lastFaceIdentityMatch = confirmed
             lastFaceIdentitySimilarity = selectedFaceEval.similarity
             if (confirmed == PrimaryIdentityGate.Match.MATCH) {
-                lastPrimaryFaceCenter = selectedFaceEval.raw.centerX?.let { x ->
+                lastFaceWindowCenter = selectedFaceEval.raw.centerX?.let { x ->
                     selectedFaceEval.raw.centerY?.let { y -> Point2(x, y) }
                 }
             }
         }
         if (selectedBodyEval != null) {
+            val anchor = selectedBodyEval.raw.bodyAnchor
+            if (candidateJumped(anchor?.centerX, anchor?.centerY, lastBodyWindowCenter)) {
+                identityBodyWindow.reset()
+            }
             val confirmed = identityBodyWindow.add(
                 selectedBodyEval.match,
                 tsMs,
-                wasLocked = lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH,
+                wasLocked = selectedBodyEval.isTrackedPrimary,
             )
             lastBodyIdentityAtMs = tsMs
             lastBodyIdentityMatch = confirmed
             lastBodyIdentitySimilarity = selectedBodyEval.similarity
             if (confirmed == PrimaryIdentityGate.Match.MATCH) {
-                selectedBodyEval.raw.bodyAnchor?.let { anchor ->
-                    lastPrimaryBodyCenter = Point2(anchor.centerX, anchor.centerY)
-                }
+                anchor?.let { lastBodyWindowCenter = Point2(it.centerX, it.centerY) }
             }
         }
+        latestSelectedBodyEvaluation = selectedBodyEval
         if (choice.pairing == PairStatus.MATCHED && selectedBodyEval?.match == PrimaryIdentityGate.Match.MATCH) {
             maybeAdaptBodyTemplate(selectedFaceEval, selectedBodyEval)
         }
         return choice.copy(body = selectedBodyEval?.raw ?: choice.body)
+    }
+
+    private fun evaluateFaceCandidate(
+        candidate: RawFaceCandidate,
+        profile: PrimaryIdentityProfile,
+        bitmap: Bitmap?,
+    ): FaceCandidateEvaluation? {
+        val transform = buildFaceTransform(candidate, bitmap) ?: return null
+        val embedding = bitmap?.let { identityExtractor.extractFace(it, transform) } ?: return null
+        val similarity = PrimaryIdentityMath.cosineSimilarity(profile.faceEmbedding, embedding)
+        val anchorOk = candidate.centerX != null &&
+            candidate.centerY != null &&
+            PrimaryIdentityGate.faceGeometryMatches(
+                profile,
+                candidate.centerX,
+                candidate.centerY,
+                candidate.scale,
+                identityGateConfig,
+            )
+        return FaceCandidateEvaluation(
+            raw = candidate,
+            embedding = embedding,
+            match = PrimaryIdentityGate.Match.UNCERTAIN,
+            similarity = similarity,
+            anchorOk = anchorOk,
+            continuity = PrimaryCandidateSelector.continuityScore(
+                candidate.centerX,
+                candidate.centerY,
+                lastPrimaryFaceCenter,
+            ),
+        )
+    }
+
+    private fun evaluateBodyCandidate(
+        candidate: PoseCandidate,
+        profile: PrimaryIdentityProfile,
+        bitmap: Bitmap?,
+    ): BodyCandidateEvaluation? {
+        val anchor = candidate.bodyAnchor ?: return null
+        val embedding = bitmap?.let { identityExtractor.extractBody(it, anchor) } ?: return null
+        val similarity = profile.bodyEmbedding?.let { template ->
+            PrimaryIdentityMath.cosineSimilarity(template, embedding)
+        }
+        val anchorOk = profile.bodyAnchor?.let { baselineAnchor ->
+            PrimaryIdentityGate.bodyGeometryMatches(baselineAnchor, anchor, identityGateConfig)
+        } == true
+        return BodyCandidateEvaluation(
+            raw = candidate,
+            embedding = embedding,
+            match = PrimaryIdentityGate.Match.UNCERTAIN,
+            similarity = similarity,
+            anchorOk = anchorOk,
+            continuity = PrimaryCandidateSelector.continuityScore(
+                anchor.centerX,
+                anchor.centerY,
+                lastPrimaryBodyCenter,
+            ),
+        )
+    }
+
+    private fun candidateJumped(
+        centerX: Float?,
+        centerY: Float?,
+        previous: Point2?,
+        maxDistance: Float = 0.18f,
+    ): Boolean {
+        if (centerX == null || centerY == null || previous == null) return false
+        val distance = kotlin.math.hypot(
+            (centerX - previous.x).toDouble(),
+            (centerY - previous.y).toDouble(),
+        ).toFloat()
+        return distance > maxDistance
     }
 
     private fun maybeAdaptBodyTemplate(
@@ -1389,7 +1480,9 @@ class MediaPipeVisionEngine(
     private fun recentCandidateMatch(
         candidateX: Float?,
         candidateY: Float?,
+        candidateScale: Float?,
         lastCenter: Point2?,
+        lastScale: Float?,
         lastMatch: PrimaryIdentityGate.Match,
         tsMs: Long,
     ): PrimaryIdentityGate.Match {
@@ -1400,6 +1493,11 @@ class MediaPipeVisionEngine(
             tsMs - lastIdentityInferenceAtMs > cfg.identityIntervalMs * 2
         ) {
             return PrimaryIdentityGate.Match.UNCERTAIN
+        }
+        // X85：距离和尺度同时连续才算同一个人；站位前后变化（尺度明显不同）不能沿用主用户身份。
+        if (candidateScale != null && lastScale != null && lastScale > 0f) {
+            val ratio = candidateScale / lastScale
+            if (ratio !in 0.72f..1.38f) return PrimaryIdentityGate.Match.MISMATCH
         }
         val distance = kotlin.math.hypot(
             (candidateX - lastCenter.x).toDouble(),
@@ -1527,39 +1625,106 @@ class MediaPipeVisionEngine(
         val bodyAcceptedNow = rawBodyPresent && bodyCacheFresh &&
             lastBodyIdentityMatch == PrimaryIdentityGate.Match.MATCH &&
             currentBodyMatch != PrimaryIdentityGate.Match.MISMATCH
+        val bodyEvaluation = latestSelectedBodyEvaluation
         // 本帧候选证据：人脸为主，身体只对选中候选生效
-        val stateCandidates = latestFaceEvaluations.map { eval ->
-            val bodyMatch = if (eval.raw.index == selectedBodyIndex) {
-                lastBodyIdentityMatch
-            } else {
-                PrimaryIdentityGate.Match.UNCERTAIN
-            }
-            val tier = PrimaryCandidateSelector.evidenceTier(
-                faceMatch = eval.match,
-                bodyMatch = bodyMatch,
-                faceModelAvailable = true,
-                bodyModelAvailable = true,
-                anchorOk = eval.anchorOk,
-            )
-            PrimaryIdentityStateMachine.Candidate(
-                index = eval.raw.index,
-                tier = tier,
-                faceSimilarity = eval.similarity,
-                bodySimilarity = if (eval.raw.index == selectedBodyIndex) {
-                    lastBodyIdentitySimilarity
+        val stateCandidates = buildList {
+            latestFaceEvaluations.forEach { eval ->
+                val bodyMatch = if (eval.raw.index == selectedBodyIndex) {
+                    bodyEvaluation?.match ?: PrimaryIdentityGate.Match.UNCERTAIN
                 } else {
-                    null
-                },
-                anchorOk = eval.anchorOk,
-                continuity = eval.continuity,
-            )
+                    PrimaryIdentityGate.Match.UNCERTAIN
+                }
+                val tier = PrimaryCandidateSelector.evidenceTier(
+                    faceMatch = eval.match,
+                    bodyMatch = bodyMatch,
+                    faceModelAvailable = true,
+                    bodyModelAvailable = true,
+                    anchorOk = eval.anchorOk,
+                )
+                add(
+                    PrimaryIdentityStateMachine.Candidate(
+                        index = eval.raw.index,
+                        tier = tier,
+                        faceSimilarity = eval.similarity,
+                        bodySimilarity = if (eval.raw.index == selectedBodyIndex) {
+                            bodyEvaluation?.similarity
+                        } else {
+                            null
+                        },
+                        anchorOk = eval.anchorOk,
+                        continuity = eval.continuity,
+                        centerX = eval.raw.centerX,
+                        centerY = eval.raw.centerY,
+                    ),
+                )
+            }
+            // 人脸短丢或被背景人脸占据时，把仍匹配主用户模板的上半身作为救援证据喂给锁定分支。
+            val hasNearbyMatchedFace = latestFaceEvaluations.any { eval ->
+                eval.match == PrimaryIdentityGate.Match.MATCH &&
+                    centersClose(
+                        eval.raw.centerX,
+                        eval.raw.centerY,
+                        lastPrimaryFaceCenter?.x,
+                        lastPrimaryFaceCenter?.y,
+                        cfg.identityLockCenterTolerance,
+                    )
+            }
+            if (!hasNearbyMatchedFace && bodyEvaluation != null &&
+                bodyEvaluation.match == PrimaryIdentityGate.Match.MATCH
+            ) {
+                add(
+                    PrimaryIdentityStateMachine.Candidate(
+                        index = bodyEvaluation.raw.index,
+                        tier = IdentityEvidenceTier.BODY_RESCUE,
+                        bodySimilarity = bodyEvaluation.similarity,
+                        anchorOk = bodyEvaluation.anchorOk,
+                        continuity = bodyEvaluation.continuity,
+                        centerX = bodyEvaluation.raw.bodyAnchor?.centerX,
+                        centerY = bodyEvaluation.raw.bodyAnchor?.centerY,
+                    ),
+                )
+            }
         }
-        val verdict = identityStateMachine.update(tsMs, stateCandidates)
-        val selectedEval = latestFaceEvaluations.firstOrNull { it.raw.index == selectedFaceIndex }
-        val selectedIsPrimary = verdict.state == PrimaryIdentityStates.PRIMARY_LOCKED &&
+        val hasNewFaceEvaluation = latestFaceEvaluationTsMs == tsMs
+        // X85：状态机只在新的身份推理帧投票，禁止同一份评估被几十个视频帧重复计数。
+        val verdict = if (hasNewFaceEvaluation) {
+            identityStateMachine.update(tsMs, stateCandidates).also { lastIdentityVerdict = it }
+        } else {
+            lastIdentityVerdict
+                ?: identityStateMachine.update(tsMs, stateCandidates).also { lastIdentityVerdict = it }
+        }
+        if (verdict.state == PrimaryIdentityStates.PRIMARY_LOCKED &&
+            verdict.evidenceTier != "body_rescue"
+        ) {
+            latestFaceEvaluations.firstOrNull { it.raw.index == verdict.primaryIndex }?.raw?.let { face ->
+                face.centerX?.let { x ->
+                    face.centerY?.let { y -> lastPrimaryFaceCenter = Point2(x, y) }
+                }
+                lastPrimaryFaceScale = face.scale
+            }
+            if (verdict.primaryIndex == selectedBodyIndex) {
+                rawBodyAnchor?.let { lastPrimaryBodyCenter = Point2(it.centerX, it.centerY) }
+            }
+        }
+        val selectedEval = latestFaceEvaluations.firstOrNull { eval ->
+            eval.raw.index == selectedFaceIndex &&
+                centersClose(eval.raw.centerX, eval.raw.centerY, faceCenterX, faceCenterY)
+        }
+        val selectedFaceMatch = selectedEval?.match ?: currentFaceMatch
+        // 新推理帧用评估 index；非推理帧 FaceLandmarker 序号可能交换，只能按锁定中心认人。
+        val indexMatch = hasNewFaceEvaluation && selectedEval != null &&
             verdict.primaryIndex == selectedFaceIndex
-        val faceAccepted = selectedIsPrimary && selectedEval?.match == PrimaryIdentityGate.Match.MATCH
-        val bodyRescue = selectedIsPrimary && selectedEval?.match == PrimaryIdentityGate.Match.UNCERTAIN
+        val centerMatch = selectedFaceIndex != null &&
+            centersClose(faceCenterX, faceCenterY, lastPrimaryFaceCenter?.x, lastPrimaryFaceCenter?.y) &&
+            scalesClose(faceScale, lastPrimaryFaceScale)
+        val bodyIndexMatch = verdict.primaryIndex != null &&
+            selectedBodyIndex == verdict.primaryIndex &&
+            (selectedFaceIndex == null || verdict.evidenceTier == "body_rescue")
+        val selectedIsPrimary = verdict.state == PrimaryIdentityStates.PRIMARY_LOCKED &&
+            (indexMatch || centerMatch || bodyIndexMatch)
+        val faceAccepted = selectedIsPrimary && selectedFaceMatch == PrimaryIdentityGate.Match.MATCH
+        val bodyRescue = selectedIsPrimary && selectedFaceMatch != PrimaryIdentityGate.Match.MATCH &&
+            bodyAcceptedNow
         val bodyAccepted = selectedIsPrimary && bodyAcceptedNow
         val anchorStatus = PrimaryIdentityGate.anchorStatus(
             profile = profile,
@@ -1596,6 +1761,27 @@ class MediaPipeVisionEngine(
         )
     }
 
+    private fun centersClose(
+        x1: Float?,
+        y1: Float?,
+        x2: Float?,
+        y2: Float?,
+        maxDistance: Float = 0.15f,
+    ): Boolean {
+        if (x1 == null || y1 == null || x2 == null || y2 == null) return false
+        val distance = kotlin.math.hypot(
+            (x1 - x2).toDouble(),
+            (y1 - y2).toDouble(),
+        ).toFloat()
+        return distance <= maxDistance
+    }
+
+    private fun scalesClose(current: Float?, reference: Float?, maxRatio: Float = 1.35f): Boolean {
+        if (current == null || reference == null || reference <= 0f) return true
+        val ratio = current / reference
+        return ratio in (1f / maxRatio)..maxRatio
+    }
+
     private fun resetIdentityTracking() {
         latestIdentityObservation = null
         lastIdentityInferenceAtMs = -1L
@@ -1610,12 +1796,20 @@ class MediaPipeVisionEngine(
         identityBodyWindow.reset()
         identityStateMachine.reset()
         latestFaceEvaluations = emptyList()
+        latestFaceEvaluationTsMs = -1L
+        latestSelectedBodyEvaluation = null
+        lastIdentityVerdict = null
         lastPrimaryFaceCenter = null
+        lastPrimaryFaceScale = null
         lastPrimaryBodyCenter = null
+        lastFaceWindowCenter = null
+        lastBodyWindowCenter = null
         lastSelectedFaceMatch = PrimaryIdentityGate.Match.UNCERTAIN
         lastSelectedBodyMatch = PrimaryIdentityGate.Match.UNCERTAIN
         lastSelectedFaceCenter = null
+        lastSelectedFaceScale = null
         lastSelectedBodyCenter = null
+        lastSelectedBodyScale = null
     }
 
     private fun buildTrainingFeatures(

@@ -70,6 +70,42 @@ class IdentityTemporalWindow(
     }
 }
 
+/**
+ * X85：锁定后只允许“锁定中心附近的那个候选”使用退出阈值（脸 0.36 / 半身 0.50）。
+ * 其他候选一律使用进入阈值（脸 0.50 / 半身 0.72），避免室友站得近或站到镜头前时
+ * 因 0.36 的低阈值被误判为主用户。
+ */
+object PrimaryIdentityCandidatePolicy {
+    data class CandidateInfo(
+        val index: Int,
+        val centerX: Float?,
+        val centerY: Float?,
+        val similarity: Float?,
+    )
+
+    fun trackedPrimaryIndex(
+        locked: Boolean,
+        lockedCenter: Point2?,
+        candidates: List<CandidateInfo>,
+        maxDistance: Float = 0.22f,
+    ): Int? {
+        if (!locked || lockedCenter == null || candidates.isEmpty()) return null
+        val within = candidates.mapNotNull { candidate ->
+            val x = candidate.centerX ?: return@mapNotNull null
+            val y = candidate.centerY ?: return@mapNotNull null
+            val distance = hypot((x - lockedCenter.x).toDouble(), (y - lockedCenter.y).toDouble())
+                .toFloat()
+            if (distance <= maxDistance) candidate to distance else null
+        }
+        if (within.isEmpty()) return null
+        // 同一位置附近有多张脸时取相似度更高者，分差并列时取中心更近者。
+        return within.sortedWith(
+            compareByDescending<Pair<CandidateInfo, Float>> { it.first.similarity ?: -1f }
+                .thenBy { it.second },
+        ).first().first.index
+    }
+}
+
 /** X68/X83：身份相似度为主，位置锚点和上一帧连续性只作为候选排序的辅助分。 */
 object PrimaryCandidateSelector {
     data class Candidate(
