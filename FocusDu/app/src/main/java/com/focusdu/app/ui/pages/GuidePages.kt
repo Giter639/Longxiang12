@@ -18,7 +18,6 @@ import com.focusdu.app.guard.GuardPermissionState
 import com.focusdu.app.ui.common.AppSessionViewModel
 import com.focusdu.app.ui.common.BasePageFragment
 import com.focusdu.app.ui.common.CameraPreviewBox
-import com.focusdu.app.ui.common.PlacementDiagramView
 import com.focusdu.app.ui.common.poseDiagnosticLines
 import com.focusdu.app.vision.CalibrationIssue
 import com.focusdu.app.vision.CalibrationState
@@ -348,12 +347,6 @@ class P02PositioningPage : BasePageFragment() {
             setText(R.string.p02_intro)
             textSize = 22f
             setTextColor(ContextCompat.getColor(requireContext(), R.color.focusdu_ink))
-        })
-        binding.pageBody.addView(PlacementDiagramView(requireContext()).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(240),
-            ).apply { topMargin = dp(16) }
         })
 
         addSectionLabel(getString(R.string.p02_placement_label))
